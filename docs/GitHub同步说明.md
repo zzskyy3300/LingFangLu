@@ -79,7 +79,9 @@ git push --tags
 | `dist/` | 构建产物，可复现 |
 | `release/` | 打包产物，约 200MB，改走 Releases |
 | `.tmp_*` / `*.log` | 临时文件 |
-| `.workbuddy/` | 本地会话与记忆，含路径等本机信息 |
+| `.workbuddy/backup/` / `.workbuddy/tmp*` | 历史快照与临时目录 |
+
+`.workbuddy/memory/` 是**有意保留**的：`MEMORY.md` 记录工程约定（根目录、版本号四处同步、打包命令），每日日志记录踩过的坑（CSS 特异性、巡检断言落错页面、生图脚本坑位）。换机器时它是恢复项目约定最快的入口，而且全是纯文本，仅 101KB。已确认不含密钥与本机绝对路径。
 
 **入库的**：`src/`、`public/assets/`（218+218 张图 + 8 段音频，约 13MB）、`docs/`、`scripts/`、`electron/`、配置文件。仓库 `.git` 约 41MB。
 
@@ -124,10 +126,17 @@ git config --local https.proxy ""
 ## 七、当前仓库状态
 
 ```
-分支      main
-提交      chore: 初始化仓库（v2.26 开发前基线）
+分支      main（已设为默认分支，origin/main 已跟踪）
+提交      4 个（初始化 → README/同步说明 → git-sync.sh → github-init.mjs）
+远程      830 个文件
+          public 444（final 218 + placeholder 218 + audio 8）
+          tests 145 · src 105 · docs 97 · scripts 21 · electron 2 · 根 8
+资源      final 218 张（198 PNG + 20 WebP）、placeholder 218 张、音频 8 段
 标签      暂无（建议 v2.26 开发完成后打第一个）
-排除      node_modules / dist / release / .workbuddy / 临时文件
 ```
 
+推送已实测通过并逐项校验：关键文件全部在位，`node_modules/`、`dist/`、`release/` 零泄漏；远程 `origin` 地址不含凭据。
+
 初始化提交已包含：v2.25 全部源码、218×2 张图片、8 段音频、v1.4~v2.26 全部文档、v2.26 新增的 `scripts/asset-audit.mjs`。
+
+> 已知的两个大文件在 `docs/`：`v2.14_音色对比试听.html`（4.5MB）与 `v2.14_背景音乐与效果音试听.html`（4.2MB），是历史音频试听页，内嵌 base64 音频。不影响使用，若想瘦身可删或移到 Releases。
