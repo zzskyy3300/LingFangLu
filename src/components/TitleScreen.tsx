@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AssetImage } from './AssetImage';
+import { sealName } from '../engine/assetNames';
 import { monthLabel } from '../engine/data';
 import type { SaveSlotInfo, EndingSnapshotInfo } from '../types/game';
 
@@ -50,11 +51,13 @@ export function TitleScreen({ slots, endingSnapshots, lastSlot, onNew, onLoad, o
 
   return (
     <div className="title-screen">
-      <AssetImage name="bg_title.webp" className="bg" alt="" />
+      {/* v2.27：不再自铺一张 18% 透明度的背景，改由 SceneBackdrop 铺满整屏 */}
       <div className="content">
-        <h1>散修灵坊录</h1>
+        <div className="title-title-wrap">
+          <h1>散修灵坊录</h1>
+          <AssetImage name={sealName('lingfang')} className="title-seal" alt="" />
+        </div>
         <div className="version-line">V{__APP_VERSION__}</div>
-        <div className="copyright">© ZS. All Rights Reserved. Developed with WorkBuddy.</div>
         <div className="subtitle">流程验证版 · 因果簿第一行</div>
 
         {panel === 'main' && (
@@ -122,12 +125,16 @@ export function TitleScreen({ slots, endingSnapshots, lastSlot, onNew, onLoad, o
           </div>
         )}
 
-        <p className="muted" style={{ marginTop: 18 }}>
+        <p className="muted title-note" style={{ marginTop: 18 }}>
           五个手动存档位 + 一个每月自动存档位；退出游戏或回主菜单会自动存到当前槽位。
         </p>
-        <button className="ghost small" style={{ marginTop: 20 }} onClick={onDebug}>调试面板</button>
-        <p className="muted" style={{ marginTop: 36 }}>
+        <button className="ghost small" style={{ marginTop: 16 }} onClick={onDebug}>调试面板</button>
+        <p className="muted title-note" style={{ marginTop: 28 }}>
           无固定月数 · 阶段推进 · 五幕 · 四结局
+        </p>
+        {/* v2.27：版权与制作方从主视觉区移到页脚，主菜单只留标题与操作 */}
+        <p className="copyright">
+          © ZS. All Rights Reserved. Developed with WorkBuddy.
         </p>
       </div>
     </div>

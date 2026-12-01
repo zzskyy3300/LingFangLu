@@ -1,6 +1,5 @@
 import type { GameState, ContactKey } from '../types/game';
 import { CONTACTS_DEF, contractFactionName, npcEffectName } from '../engine/data';
-import { PageBanner } from './PageBanner';
 import { AssetImage } from './AssetImage';
 import { contactImageName } from '../engine/assetNames';
 
@@ -17,7 +16,6 @@ export function ContactsPage({ state, onBack }: Props) {
         <span style={{ flex: 1 }} />
         <button className="ghost small" onClick={onBack}>← 返回玄圃玉</button>
       </div>
-      <PageBanner name="bg_contacts.webp" alt="人脉" height={92} />
       <p className="muted">人物关系影响对应买家的预算、熟客榜文的出现，以及关键线索的获取方式。履约、赠品与事件会改变关系。</p>
       <div className="grid-2" style={{ marginTop: 12 }}>
         {CONTACTS_DEF.map(def => {

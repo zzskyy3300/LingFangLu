@@ -15,6 +15,8 @@
 
 * { box-sizing: border-box; }
 
+/* v2.27：画布改透明，纸色交给 .app-shell 承担 —— 否则 z-index:-1 的场景层会被整块盖住。
+   全局四向白描边已撤除：它把浅底与深底压成同一平面，视觉层次全丢（深底上还会吃掉笔画）。 */
 html, body, #root {
   margin: 0;
   padding: 0;
@@ -22,14 +24,7 @@ html, body, #root {
   font-family: var(--font);
   font-size: 16px;
   color: var(--ink);
-  background: var(--paper);
-  /* 白色描边：让文字在底图/色块上依然清晰 */
-  text-shadow:
-    1px 1px 0 rgba(255,255,255,.95),
-    -1px 1px 0 rgba(255,255,255,.95),
-    1px -1px 0 rgba(255,255,255,.95),
-    -1px -1px 0 rgba(255,255,255,.95),
-    0 0 5px rgba(255,255,255,.9);
+  background: transparent;
 }
 
 button {
@@ -154,8 +149,8 @@ button.small { padding: 5px 12px; font-size: 13px; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 
+/* v2.27：去四边框，改由 theme-v227.css 的左侧色条承担层次 */
 .card {
-  border: 1px solid var(--line);
   border-radius: 3px;
   padding: 12px;
   background: #fff;

@@ -1,6 +1,6 @@
 // v1.06 引擎自检：打包真实 TS 引擎，在 Node 中验证炼丹 + 经济 + 时间 + 阶段等机制
 import { build } from 'esbuild';
-import { readFileSync, unlinkSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, unlinkSync, existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -293,7 +293,7 @@ console.log('\n13) 成丹率封顶与连败补偿');
 }
 
 console.log('\n14) 初始状态');
-ok(initial.version === '2.25', '初始存档版本为 2.25');
+ok(initial.version === '2.27', '初始存档版本为 2.27');
 ok(initial.resources.clean === 100 && Object.keys(initial.inventory).length === 12, '初始香火 100，12 味药材库存');
 ok(JSON.stringify(initial.brew) === '{"inputs":[],"heat":"medium"}', 'brew 初始状态正确');
 ok(Array.isArray(initial.garden) && initial.garden.length === 3, '药圃 3 块地');
@@ -1003,7 +1003,7 @@ console.log('\n24) v2.7 功德堂消业');
       'v2.7：migrate 补 absolveUsed 时未清空业障');
     const init = read('src/data/initialState.json');
     ok(init.absolveUsed === 0, 'v2.7：新档自带 absolveUsed = 0');
-    ok(migrateSeg.includes("next.version = '2.25'"), 'v2.25：migrate 将旧档版本号升级为 2.25');
+    ok(migrateSeg.includes("next.version = '2.27'"), 'v2.25：migrate 将旧档版本号升级为 2.27');
   }
 
   // 10) 消业降警戒：走 meritVirtue 规则
@@ -1461,10 +1461,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     // CR-07：版本号四处同步
     const srcState = readFileSync('src/engine/state.ts', 'utf8');
     const migrateSeg2 = srcState.slice(srcState.indexOf('function migrate('), srcState.indexOf('export function loadGame()'));
-    ok(read('version.json').version === '2.25', 'v2.25：version.json 为 2.25');
-    ok(read('package.json').version === '2.25', 'v2.25：package.json 为 2.25');
-    ok(initial.version === '2.25', 'v2.25：initialState.json 为 2.25');
-    ok(migrateSeg2.includes("next.version = '2.25'"), 'v2.25：migrate 升级版本号为 2.25');
+    ok(read('version.json').version === '2.27', 'v2.25：version.json 为 2.27');
+    ok(read('package.json').version === '2.27', 'v2.25：package.json 为 2.27');
+    ok(initial.version === '2.27', 'v2.25：initialState.json 为 2.27');
+    ok(migrateSeg2.includes("next.version = '2.27'"), 'v2.25：migrate 升级版本号为 2.27');
   }
 
   // ========== v2.20：死事件激活 / 条件修正 / 频率 / 设置页按钮 ==========
@@ -1562,7 +1562,7 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(stateSrc.includes('savedAt: saveTimeStamp()') && stateSrc.includes('saveMonth: state.month'),
       'v2.21 CR-04：写盘时记录真实时间与游戏内月/日');
     const slotSrc = readFileSync('src/data/initialState.json', 'utf8');
-    ok(JSON.parse(slotSrc).version === '2.25', 'v2.25：初始存档版本 2.25');
+    ok(JSON.parse(slotSrc).version === '2.27', 'v2.25：初始存档版本 2.27');
 
     // CR-05：静修逐日推进与遇挂起即停
     const s = E.freshState(); s.phase = 'playing'; s.day = 5; s.resources.tainted = 0;
@@ -2006,6 +2006,68 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(tplV25.sect.basePrice === 100 && tplV25.guild.basePrice === 185 && tplV25.ghost.basePrice === 300,
       'v2.25 Q1：三类 BASE 为 100/185/300');
   }
+
+// ===== v2.27 视觉体系（CR-29 ~ CR-32）=====
+console.log('\n11) v2.27 视觉体系');
+{
+  const g = readFileSync('src/styles/global.css', 'utf8');
+  const t = readFileSync('src/styles/theme-v227.css', 'utf8');
+  const mainSrc = readFileSync('src/main.tsx', 'utf8');
+  const appSrc = readFileSync('src/App.tsx', 'utf8');
+  const namesSrc = readFileSync('src/engine/assetNames.ts', 'utf8');
+  const sceneSrc = readFileSync('src/components/SceneBackdrop.tsx', 'utf8');
+  const portraitSrc = readFileSync('src/components/PortraitSlot.tsx', 'utf8');
+  const weatherSrc = readFileSync('src/components/WeatherLayer.tsx', 'utf8');
+  const actSrc = readFileSync('src/components/ActIntro.tsx', 'utf8');
+  const allTsx = readdirSync('src/components')
+    .filter(f => f.endsWith('.tsx'))
+    .map(f => readFileSync(join('src/components', f), 'utf8'))
+    .join('\n') + appSrc;
+
+  // 全局白描边必须撤掉：它把浅底与深底压成同一平面
+  ok(!/html,\s*body,\s*#root\s*\{[^}]*text-shadow/.test(g),
+    'v2.27 CR-29：全局四向白描边已撤除');
+  ok(/html,\s*body,\s*#root\s*\{[^}]*background:\s*transparent/.test(g),
+    'v2.27 CR-29：画布透明，场景层才不会被纸色盖住');
+  ok(mainSrc.includes("theme-v227.css"), 'v2.27：主题层已在 main.tsx 引入');
+  ok(/\.app-shell\s*\{[^}]*background:\s*rgba\(243,\s*241,\s*232,\s*\.90\)/.test(t),
+    'v2.27 CR-29：外壳为半透明宣纸（0.90）');
+  ok(/\.app-shell\.shell-bare\s*\{[^}]*background:\s*transparent/.test(t),
+    'v2.27 CR-29：标题页/结局页不铺纸面');
+  ok(sceneSrc.includes('scene-layer') && sceneSrc.includes('sceneImageName'),
+    'v2.27 CR-29：场景层组件按映射表取图');
+  ok(!/bg_\$\{page\}/.test(sceneSrc) && namesSrc.includes('const SCENE_MAP'),
+    'v2.27 CR-29：场景图走映射表，未用 bg_${page} 拼接');
+  ok(appSrc.includes('<SceneBackdrop') && appSrc.includes('PAGE_SCENE'),
+    'v2.27 CR-29：App 已挂场景层并推导场景键');
+  ok(!/PageBanner[^>]*height=\{9[0-9]\}/.test(allTsx),
+    'v2.27 CR-29：页面已无 92px 页首横幅');
+  ok(/\.paper-tex\s*\{[^}]*mix-blend-mode:\s*multiply/.test(t),
+    'v2.27 CR-29：纸纹层以 multiply 压在内容之上');
+  ok(portraitSrc.includes('portrait-slot--fallback') && t.includes('.portrait-slot--fallback'),
+    'v2.27 CR-32：立绘缺图降级路径存在');
+  ok(/\.portrait-slot\s*\{[^}]*mask-image/.test(t),
+    'v2.27 CR-32：立绘底部用 mask 淡出（不压纸色补丁）');
+  const reduceCount = (t.match(/prefers-reduced-motion/g) || []).length;
+  ok(reduceCount >= 3, `v2.27 CR-31：动效尊重 reduced-motion（${reduceCount} 处）`);
+  ok(!/\.card\s*\{[^}]*border:\s*1px solid var\(--line\)/.test(t + g),
+    'v2.27：卡片已去四边框');
+  ok(/\.card\s*\{[^}]*border-left:\s*4px solid/.test(t),
+    'v2.27：卡片改为左侧 4px 色条');
+  ok(weatherSrc.includes('灵雨如酥') && weatherSrc.includes('月蚀天晦'),
+    'v2.27 CR-31：天时按中文全名映射，未按月份下标');
+  ok(actSrc.includes('actImageName') && appSrc.includes('<ActIntro'),
+    'v2.27 CR-30：幕间过场已接线');
+  ok(/prevStageRef/.test(appSrc),
+    'v2.27 CR-30：过场只在升幕时播（读档进入不重播）');
+  // 深底顶栏两套类名都要覆盖，否则一半深一半浅
+  ok(/\.app-shell\.in-game \.gib-topbar\s*\{/.test(t) && /\.app-shell\.in-game \.global-info-bar\s*\{/.test(t),
+    'v2.27：顶栏两套类名（.gib-topbar / .global-info-bar）均已深底化');
+  ok(/\.app-shell\.in-game \.nav-rail\s*\{[^}]*rgba\(14,\s*20,\s*18/.test(t),
+    'v2.27：左侧导航深底化');
+  ok(/\.nav-group-title\.nav-group-title-active/.test(t),
+    'v2.27：导航分组标题激活态已夺回（高特异性覆盖）');
+}
 
 unlinkSync(outfile);
 console.log(`\n=== 自检完成：${pass} PASS / ${fail} FAIL ===`);

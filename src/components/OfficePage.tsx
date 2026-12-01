@@ -2,7 +2,6 @@ import type { GameState, OfficeRole } from '../types/game';
 import { OFFICES } from '../engine/data';
 import { canEnterOffice, officeTasks } from '../engine/office';
 import { qualityName, getProductDef } from '../engine/data';
-import { PageBanner } from './PageBanner';
 
 interface Props {
   state: GameState;
@@ -18,7 +17,6 @@ export function OfficePage({ state, onSetOffice, onCompleteTask, onDeclare, onFr
   return (
     <section className="page">
       <h2>仙盟任职</h2>
-      <PageBanner name="bg_office.webp" alt="仙盟任职" height={92} />
       <p className="muted">
         {unlocked ? '三职位可随时辞任或切换，切换冷却 1 个月；也可随时宣告终局。' : '尚未解锁：需达到仙盟在望阶段，并取得洗冤或建市结局。'}
       </p>

@@ -6,7 +6,6 @@ import {
   canFulfill, estimateReward, matchedEffectCount, isContractInTransit, fulfillStacks
 } from '../engine/contracts';
 import { sliceProduct } from '../engine/stock';
-import { PageBanner } from './PageBanner';
 import { AssetImage } from './AssetImage';
 import { ProductIcon } from './ProductIcon';
 import { buyerImageName } from '../engine/assetNames';
@@ -44,7 +43,6 @@ export function InventoryPanel({ state, onDispatch, onCancel, onBack }: Props) {
         <span style={{ flex: 1 }} />
         <button className="ghost small" onClick={onBack}>← 返回玄圃玉</button>
       </div>
-      <PageBanner name="bg_inventory.webp" alt="货卷" height={92} />
 
       <div className="grid-2">
         <div>

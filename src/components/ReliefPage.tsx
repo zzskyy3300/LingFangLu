@@ -1,6 +1,5 @@
 import type { Action, GameState } from '../types/game';
 import { reliefVisible, canRelief } from '../engine/relief';
-import { PageBanner } from './PageBanner';
 import { AssetImage } from './AssetImage';
 
 interface Props {
@@ -15,7 +14,6 @@ export function ReliefPage({ state, dispatch, onBack }: Props) {
   return (
     <section className="page">
       <h2>破产救济</h2>
-      <PageBanner name="bg_relief.webp" alt="破产救济" height={92} />
       <p className="muted">四层阶梯均计入存档，不计功绩、声望与人物关系。</p>
       {!visible && <p className="muted">香火充足，暂无救济必要。</p>}
       <div className="card-list">

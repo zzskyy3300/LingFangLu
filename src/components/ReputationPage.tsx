@@ -1,5 +1,4 @@
 import type { GameState } from '../types/game';
-import { PageBanner } from './PageBanner';
 import { AssetImage } from './AssetImage';
 import { reputationImageName } from '../engine/assetNames';
 
@@ -8,7 +7,6 @@ export function ReputationPage({ state, onBack }: { state: GameState; onBack: ()
   return (
     <section className="page">
       <h2>本地声望榜</h2>
-      <PageBanner name="bg_reputation.webp" alt="声望榜" height={92} />
       <p className="muted">仅记录本地坊市声望，不联网、不写云。</p>
       <div className="card-list">
         {board.map((r, i) => (

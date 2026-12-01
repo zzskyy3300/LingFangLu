@@ -1,5 +1,5 @@
-import { useReducer, useEffect, useState } from 'react';
-import type { AlchemyResult, GameState, Heat, HerbSlot, Courier, Route, ContractFaction, TrusteeKind, SaveSlotInfo, EndingSnapshotInfo } from './types/game';
+import { useReducer, useEffect, useRef, useState } from 'react';
+import type { AlchemyResult, GameState, Heat, HerbSlot, Courier, Route, ContractFaction, TrusteeKind, SaveSlotInfo, EndingSnapshotInfo, StageId } from './types/game';
 import type { AuditResult } from './engine/economy';
 import {
   reducer, initialGameState, saveGame, SAVE_KEY, migrateLegacySave, migrateSlotTimestamps,
@@ -46,10 +46,36 @@ import { GlobalInfoBar } from './components/GlobalInfoBar';
 import { LoreModal } from './components/LoreModal';
 import { NavRail } from './components/NavRail';
 import { AssetImage } from './components/AssetImage';
+// v2.27 视觉体系
+import { SceneBackdrop } from './components/SceneBackdrop';
+import { PaperPanel } from './components/PaperPanel';
+import { ActIntro } from './components/ActIntro';
+import { WeatherLayer } from './components/WeatherLayer';
+import { weatherOf } from './engine/data';
 
 type Page = 'hub' | 'contract' | 'alchemy' | 'herbShop' | 'inventory' | 'merit'
   | 'karma' | 'disciples' | 'courier' | 'market' | 'codex' | 'contacts'
   | 'visitor' | 'reputation' | 'settings' | 'relief';
+
+/** v2.27：页面键 → 场景键。页名与图名并非同名（contract → contract_wall、merit → merit_hall） */
+const PAGE_SCENE: Record<Page, string> = {
+  hub: 'account_room',
+  contract: 'contract_wall',
+  alchemy: 'alchemy',
+  herbShop: 'herb_shop',
+  inventory: 'inventory',
+  merit: 'merit_hall',
+  karma: 'karma',
+  disciples: 'disciples',
+  courier: 'courier',
+  market: 'market',
+  codex: 'codex',
+  contacts: 'contacts',
+  visitor: 'visitor',
+  reputation: 'reputation',
+  settings: 'settings',
+  relief: 'relief',
+};
 
 interface ShipmentDraft { contractIds: string[]; courier: Courier; route: Route; escort: boolean }
 
@@ -261,6 +287,30 @@ export default function App() {
   // v2.3 CR-01：任职页也要能看到常驻信息栏
   const showInfoBar = !showTitle && (state.phase === 'playing' || state.phase === 'office');
 
+  // v2.27：场景键推导 —— 启动页不铺（splash 自带整幅图），标题/听证/任职/结局各有专属场景
+  const currentScene = showSplash ? 'none'
+    : showTitle ? 'title'
+      : state.phase === 'ending' ? 'ending'
+        : state.phase === 'hearing' ? 'hearing'
+          : state.phase === 'office' ? 'office'
+            : PAGE_SCENE[page] ?? 'account_room';
+  // v2.27：标题页与结局页不铺纸面，内容直接压景
+  const bareShell = showTitle || state.phase === 'ending';
+  const currentWeather = weatherOf(state.month).weather;
+
+  // v2.27 CR-30：幕间过场 —— 只在「升幕那一刻」播一次。
+  // 不能用「进入游戏时 stage>1」判定：读档进第二幕会莫名其妙再播一遍第二幕。
+  const [actIntro, setActIntro] = useState<StageId | null>(null);
+  const prevStageRef = useRef<StageId | null>(null);
+  useEffect(() => {
+    if (!playing) return;
+    const prev = prevStageRef.current;
+    prevStageRef.current = state.stage;
+    // 首次进入（含读档/刷新）prev 为 null，不播
+    if (prev === null || state.stage <= prev) return;
+    setActIntro(state.stage);
+  }, [state.stage, playing]);
+
   // 弹窗队列：途中事件 → 抵达 → 天衡突袭 → 月底结算 → 阶段 → 提示 → 叛门 → 普通事件
   const journeyShipment = state.shipments.find(s => s.pendingEvent);
   const journeyResult = state.flags.pendingJourneyResult as unknown as string[] | undefined;
@@ -293,7 +343,11 @@ export default function App() {
   };
 
   return (
-    <div className={`app-shell ${showInfoBar ? 'in-game' : ''} ${playing ? 'with-assistant has-nav' : ''}`}>
+    <>
+      <SceneBackdrop page={currentScene} />
+      {playing && <WeatherLayer weather={currentWeather} />}
+      <div className={`app-shell ${showInfoBar ? 'in-game' : ''} ${playing ? 'with-assistant has-nav' : ''} ${bareShell ? 'shell-bare' : ''}`}>
+        {!bareShell && <PaperPanel />}
       {showSplash && (
         <div className="splash-screen" data-testid="splash-screen" data-boot-ready={bootReady ? 'true' : 'false'}>
           <AssetImage name="bg_splash.webp" alt="散修灵坊录" />
@@ -505,6 +559,8 @@ export default function App() {
       {debugOpen && <DebugPanel state={state} onPatch={handleDebugPatch}
         onClose={() => setDebugOpen(false)} onLoadTestSave={handleLoadTestSave}
         testMode={testMode} onExitTest={handleExitTest} />}
-    </div>
+      </div>
+      {actIntro !== null && <ActIntro act={actIntro} onDone={() => setActIntro(null)} />}
+    </>
   );
 }

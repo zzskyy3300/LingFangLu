@@ -3,6 +3,7 @@ import { AssetImage } from './AssetImage';
 import { effectName, getProductDef, qualityName, monthLabel, getContactName } from '../engine/data';
 import { canAccept } from '../engine/contracts';
 import { buyerBudget, NPC_OF } from '../engine/market';
+import { useStagger } from '../hooks/useStagger';
 
 interface Props {
   state: GameState;
@@ -23,6 +24,8 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
     c => c.status === 'available' && c.dueMonth >= state.month
   );
   const acceptedCount = state.contracts.filter(c => c.status === 'accepted').length;
+  // v2.27：榜文逐张错峰入场，避免一眼看过去是一片同时出现的白块
+  const ready = useStagger(available.length);
 
   return (
     <div className="panel">
@@ -32,10 +35,16 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
         <span style={{ flex: 1 }} />
         <button className="ghost small" onClick={onBack}>← 返回玄圃玉</button>
       </div>
+      {/* v2.27：页首图从 120px 装饰条升级为「章节画」，底部渐隐融进纸面 */}
       <AssetImage
         name="bg_contract_wall.webp"
         alt="榜文墙"
-        style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 3, marginBottom: 14 }}
+        style={{
+          width: '100%', height: 168, objectFit: 'cover', objectPosition: 'center 38%',
+          borderRadius: 2, marginBottom: 14,
+          maskImage: 'linear-gradient(to bottom, #000 58%, rgba(0,0,0,.65) 82%, transparent)',
+          WebkitMaskImage: 'linear-gradient(to bottom, #000 58%, rgba(0,0,0,.65) 82%, transparent)',
+        }}
       />
       <p className="muted">
         每类榜文各 5 份，接令后自动补货。买家本月预算：
@@ -65,10 +74,10 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
             <div className="grid-3" style={{ marginTop: 8 }}>
               {/* v2.19 CR-05：某分类无榜文时保留标题与计数，下方显示「下月再议」 */}
               {list.length === 0 && <div className="muted">下月再议</div>}
-              {list.map(c => {
+              {list.map((c, i) => {
                 const product = getProductDef(c.requiredProduct);
                 return (
-                  <div className="card" key={c.id}>
+                  <div className={`card enter ${i < ready ? 'in' : ''}`} key={c.id}>
                     <div className="title">
                       {c.title}
                       {c.loyal && <span className="tag q4" style={{ marginLeft: 6 }}>熟客</span>}

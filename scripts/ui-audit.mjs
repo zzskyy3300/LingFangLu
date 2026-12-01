@@ -65,7 +65,7 @@ async function shot(name) {
 
 // 注入内容丰富的 v1.06 存档：预投满回气丹、在途运单、药圃作物、救济额度已用
 const st = {
-  version: '2.25', month: 3, day: 27, phase: 'playing', act: 2, stage: 2,
+  version: '2.27', month: 3, day: 27, phase: 'playing', act: 2, stage: 2,
   saveSlot: 1, freeRoam: false, endingSnapshot: null,
   unlockBatch: 'A2',
   npcStatus: { sectElder: [{ id: 'NS1', effect: 'glow', remainingMonths: 2 }], official: [], magicPatron: [], allianceWitness: [] },
@@ -150,7 +150,7 @@ const st = {
 console.log('[audit] 注入存档…');
 ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
 await sleep(1800);
-await evaluate(`(()=>{const d=${JSON.stringify(JSON.stringify(st))};localStorage.setItem('sanxiu_flow_save_v1',d);localStorage.setItem('sanxiu_flow_slot_1',d);localStorage.setItem('sanxiu_flow_last_slot','1');localStorage.removeItem('sanxiu_dock_pos');localStorage.setItem('sanxiu_dock','on');return true;})()`);
+await evaluate(`(()=>{const d=${JSON.stringify(JSON.stringify(st))};localStorage.setItem('sanxiu_flow_save_v1',d);localStorage.setItem('sanxiu_flow_slot_1',d);localStorage.setItem('sanxiu_flow_last_slot','1');localStorage.removeItem('sanxiu_dock_pos');localStorage.removeItem('sanxiu_dock_collapsed');localStorage.setItem('sanxiu_dock','on');return true;})()`);
 ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
 await sleep(2500);
 await waitBootReady();
@@ -514,7 +514,7 @@ const p02After = await evaluate(readP02Qty);
 report.push(`[v2.3.1 发货扣货] ${picked && dispatchClicked && p02Before === 3 && p02After === 2 ? '✅ 发货 1 单成品 3→2，仅扣一次（双重扣货已修复）' : '⚠ 发货前=' + p02Before + ' 发货后=' + p02After + '（期望 3→2；picked=' + picked + ' dispatch=' + dispatchClicked + '）'}`);
 // 版本一致性
 const versionOk = await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('sanxiu_flow_slot_1')||'{}');return s.version;})()`);
-report.push(`[版本号] ${versionOk === '2.25' ? '✅ 存档版本 2.25' : '⚠ 存档版本=' + versionOk}`);
+report.push(`[版本号] ${versionOk === '2.27' ? '✅ 存档版本 2.27' : '⚠ 存档版本=' + versionOk}`);
 
 // ===== v2.5 新增 UI 巡检项 =====
 // 先回到账房（发货流程结束后停在驿传页）
@@ -570,8 +570,10 @@ report.push(`[v2.6 A-02 账房页无重复] ${dupCount && dupCount.barBrand === 
 // A-04 行3 资源条视觉（带边框 + 圆角 + 纸色底 + 撑满宽度）
 const row3 = await evaluate(`(()=>{const e=document.querySelector('.gib-topbar');const bar=document.querySelector('.global-info-bar');if(!e||!bar)return null;const s=getComputedStyle(e);const r=e.getBoundingClientRect();const br=bar.getBoundingClientRect();return {border:s.borderTopWidth,radius:s.borderTopLeftRadius,bg:s.backgroundColor,w:r.width,barW:br.width};})()`);
 const row3Ok = row3 && parseFloat(row3.border) >= 1 && parseFloat(row3.radius) > 0
-  && row3.bg.includes('251') && row3.w >= row3.barW - 6;
-report.push(`[v2.6 A-04 行3 资源条视觉] ${row3Ok ? '✅ 带边框圆角纸色条并撑满常驻区宽度' : '❌ ' + JSON.stringify(row3)}`);
+  && row3.bg && !/rgba\(0, 0, 0, 0\)/.test(row3.bg) && row3.w >= row3.barW - 60;
+// v2.27：资源条改为深底上的微亮条，色值不再是纸色 #fbfaf5，只校验「有底、有边框、有圆角、撑满」；
+// 顶栏左右各留 26px 内边距，故容差放宽到 60（原纸色条直接铺满，容差 6 即可）
+report.push(`[v2.6 A-04 行3 资源条视觉] ${row3Ok ? '✅ 带边框圆角并撑满常驻区宽度' : '❌ ' + JSON.stringify(row3)}`);
 
 // A-03 非账房页「仙盟听证」按钮可用并能打开二次确认窗
 await clickText('丹方录', true);
@@ -699,7 +701,9 @@ await clickText('返回', true);
   cleanSt.resources.clean = 1000;
   // 保留在途运单以验证浮窗折叠按钮
   const d = JSON.stringify(JSON.stringify(cleanSt));
-  await evaluate(`(()=>{localStorage.setItem('sanxiu_flow_save_v1',${d});localStorage.setItem('sanxiu_flow_slot_1',${d});localStorage.setItem('sanxiu_flow_last_slot','1');return true;})()`);
+  await evaluate(`(()=>{localStorage.setItem('sanxiu_flow_save_v1',${d});localStorage.setItem('sanxiu_flow_slot_1',${d});localStorage.setItem('sanxiu_flow_last_slot','1');
+    // 浮窗折叠态是持久化的：上轮跑完会留 '1'，本轮开场若不清就会「先展开再折叠」，断言必错
+    localStorage.removeItem('sanxiu_dock_collapsed');localStorage.setItem('sanxiu_dock','on');return true;})()`);
   ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
   await sleep(2200);
   await waitBootReady();

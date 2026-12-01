@@ -4,7 +4,6 @@ import { HERBS, slotName, getHerb, monthLabel } from '../engine/data';
 import { DREG_PRICE } from '../engine/herbs';
 import { plant, harvest, daysToReady } from '../engine/garden';
 import { RecipeQuickBar } from './RecipeQuickBar';
-import { PageBanner } from './PageBanner';
 import { AssetImage } from './AssetImage';
 import { playSfx } from '../engine/audio';
 import { gardenStage, gardenImageName, herbImageName } from '../engine/assetNames';
@@ -31,7 +30,6 @@ export function HerbShop({ state, dispatch, onBack, onNavigate, initialTab = 'bu
         <span style={{ flex: 1 }} />
         <button className="ghost small" onClick={onBack}>← 返回玄圃玉</button>
       </div>
-      <PageBanner name="bg_herb_shop.webp" alt="药圃" height={92} />
       <div className="tabs">
         <button className={tab === 'buy' ? 'active' : 'ghost'} onClick={() => setTab('buy')}>采购药材</button>
         <button className={tab === 'garden' ? 'active' : 'ghost'} onClick={() => setTab('garden')}>药圃（3 块地）</button>

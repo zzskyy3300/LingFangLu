@@ -37,11 +37,6 @@ export function AccountRoom({ state, onNavigate, tab, onTab, onRest }: Props) {
     <div>
       {/* v2.12：左侧菜单已上移到 App 的常驻 NavRail，此处只保留玄圃玉内容 */}
       <div className="panel" style={{ position: 'relative', minHeight: 460 }}>
-          <AssetImage
-            name="bg_account_room.webp"
-            alt="玄圃玉"
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.12, pointerEvents: 'none', borderRadius: 4 }}
-          />
           <div style={{ position: 'relative' }}>
             {tab === 'customer' && (
               <>
@@ -49,8 +44,9 @@ export function AccountRoom({ state, onNavigate, tab, onTab, onRest }: Props) {
                 {accepted.length === 0 ? (
                   <div className="muted">尚无已接契约。去榜文墙看看本月有什么委托。</div>
                 ) : (
-                  accepted.map(c => (
-                    <div className="card card-with-avatar" key={c.id} style={{ marginBottom: 8 }}>
+                  accepted.map((c, i) => (
+                    // v2.27：一屏只有第一张卡做「贴条」微倾斜，多张一起歪会像排版事故
+                    <div className={`card card-with-avatar ${i === 0 ? 'card--pinned' : ''}`} key={c.id} style={{ marginBottom: 8 }}>
                       <AssetImage name={buyerImageName(c.faction)} className="buyer-avatar" alt="买家" />
                       <div>
                         <div className="title">

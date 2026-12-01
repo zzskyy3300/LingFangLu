@@ -1,6 +1,5 @@
 import type { GameState } from '../types/game';
 import { factionName, evidenceName } from '../engine/data';
-import { PageBanner } from './PageBanner';
 
 interface Props {
   state: GameState;
@@ -16,7 +15,6 @@ export function KarmaLedger({ state, onBack }: Props) {
         <span style={{ flex: 1 }} />
         <button className="ghost small" onClick={onBack}>← 返回玄圃玉</button>
       </div>
-      <PageBanner name="bg_karma.webp" alt="因果卷" height={92} />
       <div className="grid-2">
         <div>
           {FACTION_IDS.map(k => {

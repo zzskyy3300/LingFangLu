@@ -1,0 +1,605 @@
+/* =====================================================================
+   v2.27 视觉体系主题层（CR-29 ~ CR-32）
+   ---------------------------------------------------------------------
+   引入顺序：main.tsx 中排在 global.css 之后，靠层叠覆盖。
+   回滚：删掉 main.tsx 里 `import './styles/theme-v227.css'` 一行即可整体退场，
+        其余代码（组件、映射、设置项）不会报错。
+   设计取向：学光荣的「材质版式」+ 原神的「纵深动效」，
+            不学二次元立绘、不学 3D 渲染。
+   五层纵深：L0 场景画 / L1 天时氛围 / L2 半透明宣纸 / L3 内容 / L4 立绘与印。
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   0. 画布：底图必须能透到最底层
+   global.css 里 html/body/#root 是不透明纸色，会把 z-index:-1 的
+   场景层整个盖住。这里把「纸色」收回到 .app-shell，画布只留兜底深色。
+   --------------------------------------------------------------- */
+html { background: #0e1412; }
+body,
+#root { background: transparent; }
+
+/* ---------------------------------------------------------------
+   1. L0 场景底图
+   --------------------------------------------------------------- */
+.scene-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.scene-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  /* scale 留出视差位移余量（位移上限 24px，1.06 已足） */
+  transform: translate3d(0, var(--scene-shift, 0px), 0) scale(1.06);
+  will-change: transform;
+}
+
+.scene-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 92% at 50% 42%, transparent 36%, rgba(8, 14, 12, var(--scene-dim, .42)) 100%),
+    linear-gradient(to bottom, rgba(8, 14, 12, .26), transparent 20%, transparent 76%, rgba(8, 14, 12, .34));
+}
+
+/* ---------------------------------------------------------------
+   2. L2 宣纸：外壳退成一张浮在场景上的纸片
+   --------------------------------------------------------------- */
+.app-shell {
+  max-width: 1120px;
+  padding: 20px 26px 44px;
+  background: rgba(243, 241, 232, .90);
+  border-radius: 10px;
+  box-shadow:
+    0 24px 60px rgba(8, 14, 12, .45),
+    0 0 0 1px rgba(176, 139, 62, .16) inset;
+  position: relative;
+}
+
+/* 带右栏时内容更宽，纸片跟着放宽 */
+.app-shell.with-assistant { max-width: 1380px; }
+
+/* 标题页 / 结局页：不要纸片，内容直接压景 */
+.app-shell.shell-bare {
+  max-width: none;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+/* 纸纹层：绝对定位盖在内容上，用 multiply 混色，不遮挡点击 */
+.paper-tex {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: .5;
+  mix-blend-mode: multiply;
+  background-image:
+    repeating-linear-gradient(92deg, rgba(160, 150, 125, .07) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(2deg, rgba(160, 150, 125, .055) 0 1px, transparent 1px 4px),
+    radial-gradient(60% 50% at 18% 12%, rgba(176, 139, 62, .05), transparent 70%),
+    radial-gradient(55% 45% at 86% 88%, rgba(160, 150, 125, .06), transparent 72%);
+}
+.paper-tex.off { display: none; }
+
+/* 壳内的面板、卡片跟着半透明，让场景从纸面下透出来 */
+.panel {
+  background: rgba(251, 250, 245, .96);
+  border: 1px solid rgba(201, 197, 181, .62);
+  box-shadow: 0 10px 26px rgba(16, 22, 20, .10);
+}
+
+/* ---------------------------------------------------------------
+   3. 顶栏与导航：深底浅字（两套类名都要覆盖，否则一半深一半浅）
+   --------------------------------------------------------------- */
+.app-shell.in-game .global-info-bar {
+  background: linear-gradient(180deg, rgba(14, 20, 18, .92), rgba(14, 20, 18, .80));
+  border-bottom: 1px solid rgba(176, 139, 62, .45);
+  border-radius: 10px 10px 0 0;
+  /* 负 margin 把深色横带顶到纸片边缘：读作「印在纸上的一条横额」，
+     而不是「纸里又塞了一个深色盒子」 */
+  margin: -20px -26px 14px;
+  padding: 12px 26px 12px;
+  color: rgba(228, 224, 210, .94);
+  box-shadow: 0 10px 26px rgba(8, 14, 12, .26);
+  backdrop-filter: blur(3px);
+}
+.app-shell.in-game .gib-row-1,
+.app-shell.in-game .gib-row-2 { color: rgba(228, 224, 210, .92); }
+.app-shell.in-game .global-info-bar .muted { color: rgba(228, 224, 210, .62); }
+.app-shell.in-game .gib-danger { color: #f0a196; }
+.app-shell.in-game .gib-heat small { color: rgba(228, 224, 210, .55); }
+
+.app-shell.in-game .gib-topbar {
+  background: rgba(255, 255, 255, .055);
+  border: 1px solid rgba(176, 139, 62, .34);
+  border-radius: 6px;
+}
+.app-shell.in-game .gib-topbar .brand { color: #f6f1e2; letter-spacing: 4px; font-weight: 500; }
+.app-shell.in-game .gib-topbar .res { color: rgba(222, 216, 199, .86); }
+.app-shell.in-game .gib-topbar .res b { color: #f8f4e8; font-weight: 500; }
+/* 黑市徽章压在深底上，必须夺回浅黄字（v2.19 踩过的特异性坑） */
+.app-shell.in-game .gib-topbar .res.black-market-badge {
+  color: #ffe6a8;
+  background: #4a2340;
+  border: 1px solid rgba(255, 230, 168, .28);
+}
+
+/* 深底上的阶段点：改成描边胶囊 */
+.app-shell.in-game .global-info-bar .stage-dot {
+  background: transparent;
+  border-color: rgba(228, 224, 210, .28);
+  color: rgba(228, 224, 210, .70);
+}
+.app-shell.in-game .global-info-bar .stage-dot.done {
+  background: rgba(176, 139, 62, .22);
+  border-color: rgba(176, 139, 62, .70);
+  color: #f4e2b6;
+  font-weight: 500;
+}
+
+/* 听证按钮：深底上换成金边幽灵按钮 */
+.app-shell.in-game .gib-strip button {
+  background: transparent;
+  border: 1px solid rgba(176, 139, 62, .62);
+  color: #f0e2bd;
+}
+.app-shell.in-game .gib-strip button:hover:not(:disabled) {
+  background: rgba(176, 139, 62, .20);
+  color: #fff8e6;
+}
+
+/* 左侧导航：深底竖栏，激活态金条 */
+.app-shell.in-game .nav-rail {
+  background: linear-gradient(180deg, rgba(14, 20, 18, .88), rgba(14, 20, 18, .74));
+  border: 1px solid rgba(176, 139, 62, .30);
+  border-radius: 8px;
+  box-shadow: 0 12px 30px rgba(8, 14, 12, .34);
+  backdrop-filter: blur(3px);
+  padding: 12px 10px;
+}
+.app-shell.in-game .nav-rail button {
+  background: transparent;
+  border-color: transparent;
+  color: rgba(222, 218, 204, .86);
+  text-shadow: none;
+}
+.app-shell.in-game .nav-rail button.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: rgba(222, 218, 204, .86);
+}
+.app-shell.in-game .nav-rail button:hover:not(:disabled) {
+  background: rgba(176, 139, 62, .14);
+  color: #f8f3e4;
+}
+.app-shell.in-game .nav-rail button.active,
+.app-shell.in-game .nav-rail .tabs button.active {
+  background: linear-gradient(90deg, rgba(176, 139, 62, .30), rgba(176, 139, 62, .05));
+  box-shadow: inset 2px 0 0 var(--gold);
+  border-color: transparent;
+  color: #fbf6e8;
+  font-weight: 500;
+  text-shadow: none;
+}
+.app-shell.in-game .nav-rail .divider { background: rgba(228, 224, 210, .14); }
+.app-shell.in-game .nav-rail .nav-group {
+  border: 1px solid rgba(122, 158, 142, .34);
+  background: linear-gradient(180deg, rgba(122, 158, 142, .14), rgba(122, 158, 142, .03));
+  box-shadow: none;
+}
+.app-shell.in-game .nav-rail .nav-group-title {
+  color: rgba(228, 224, 210, .90);
+  border-bottom: 1px dashed rgba(176, 139, 62, .28);
+  font-weight: 500;
+  letter-spacing: .08em;
+}
+.app-shell.in-game .nav-rail .nav-group-title.nav-group-title-active {
+  background: rgba(176, 139, 62, .20);
+  color: #fbf6e8;
+}
+.app-shell.in-game .nav-rail button:disabled { opacity: .40; }
+
+/* ---------------------------------------------------------------
+   4. 贴条卡片：去四边框，留左侧色条（学光荣的「纸条」版式）
+   --------------------------------------------------------------- */
+.card {
+  background: rgba(252, 251, 246, .94);
+  border: none;
+  border-left: 4px solid var(--teal);
+  border-radius: 2px;
+  box-shadow: 0 2px 8px rgba(16, 22, 20, .10);
+  transition: transform .14s ease-out, box-shadow .14s ease-out;
+}
+.card--gold { border-left-color: var(--gold); }
+.card--red { border-left-color: var(--red); }
+.card--done { border-left-color: var(--ink-soft); opacity: .82; }
+.card--pinned { transform: rotate(-.4deg); }
+button.card:hover:not(:disabled),
+a.card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(16, 22, 20, .16);
+}
+
+.card .title { font-weight: 500; }
+.card .meta { line-height: 1.72; }
+
+/* 其它"纸片"元素同步收敛：只留一层浅阴影，不要边框套边框 */
+.visitor-card,
+.office-card,
+.herb-card,
+.workshop-point {
+  background: rgba(252, 251, 246, .86);
+  border: 1px solid rgba(201, 197, 181, .55);
+  box-shadow: 0 2px 6px rgba(16, 22, 20, .06);
+}
+.assistant,
+.workshop-view,
+.recipe-quick-bar {
+  background: rgba(251, 250, 245, .88);
+  box-shadow: 0 6px 18px rgba(16, 22, 20, .10);
+}
+
+/* ---------------------------------------------------------------
+   5. 文字层级：只留 400 / 500 两档字重
+   --------------------------------------------------------------- */
+body { font-size: 15px; }
+h1, h2, h3 { font-weight: 500; }
+.panel h2, .panel h3,
+.section-head h3,
+.modal h2,
+.workshop-view .section-head h3 { font-weight: 500; }
+
+/* 只有压在图上的标题才给投影；纸面里的正文一律不描边 */
+.on-scene { text-shadow: 0 1px 3px rgba(0, 0, 0, .55); }
+
+/* 调试入口默认退到背景里，鼠标移上去才恢复 —— 常驻底部那行「存档键」很出戏 */
+.debug-entry { opacity: .34; transition: opacity .2s ease-out; }
+.debug-entry:hover,
+.debug-entry:focus-within { opacity: 1; }
+
+/* ---------------------------------------------------------------
+   6. 动效：入场错峰 / 页面转场
+   --------------------------------------------------------------- */
+.enter { opacity: 0; transform: translateY(12px); }
+.enter.in {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity .2s cubic-bezier(.22, .61, .36, 1),
+    transform .2s cubic-bezier(.22, .61, .36, 1);
+}
+
+.page { animation: pageIn .32s cubic-bezier(.22, .61, .36, 1) 1; }
+@keyframes pageIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter,
+  .enter.in { opacity: 1; transform: none; transition: none; }
+  .page { animation: none; }
+}
+
+/* ---------------------------------------------------------------
+   7. L4 立绘位
+   --------------------------------------------------------------- */
+.portrait-slot {
+  position: sticky;
+  top: 84px;
+  width: 200px;
+  height: 400px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+  animation: portraitIn .24s cubic-bezier(.22, .61, .36, 1) 1;
+  /* 底部用 mask 淡出到透明，而不是盖一块纸色：
+     纸色实心块压在半透明纸上会显出一块“更白的补丁” */
+  mask-image: linear-gradient(to bottom, #000 58%, rgba(0, 0, 0, .55) 82%, transparent 99%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 58%, rgba(0, 0, 0, .55) 82%, transparent 99%);
+}
+.portrait-slot--left { animation-name: portraitInLeft; }
+.portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+}
+.portrait-fade { display: none; }
+.portrait-slot--fallback .portrait-img {
+  filter: blur(1.2px);
+  opacity: .8;
+  object-fit: cover;
+}
+@keyframes portraitIn {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes portraitInLeft {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portrait-slot,
+  .portrait-slot--left { animation: none; }
+}
+
+/* 访客页 / 人脉页：立绘贴右，正文让出宽度 */
+.page-with-portrait {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px;
+  gap: 18px;
+  align-items: start;
+}
+
+/* ---------------------------------------------------------------
+   8. 幕间插画过场
+   --------------------------------------------------------------- */
+.act-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  animation: actIn 1.2s ease-in-out 1;
+}
+.act-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.act-scrim { position: absolute; inset: 0; background: rgba(8, 14, 12, .44); }
+.act-text { position: relative; text-align: center; color: #f2ece0; }
+.act-no {
+  font-size: 15px;
+  letter-spacing: 6px;
+  color: rgba(240, 226, 189, .92);
+}
+.act-title {
+  font-size: 40px;
+  letter-spacing: 10px;
+  font-weight: 500;
+  margin: 14px 0 12px;
+  color: #f7f2e4;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, .6);
+}
+.act-note {
+  font-size: 15px;
+  opacity: .82;
+  letter-spacing: 2px;
+  margin: 0;
+}
+.act-rule {
+  width: 96px;
+  height: 1px;
+  margin: 18px auto 0;
+  background: linear-gradient(90deg, transparent, rgba(240, 226, 189, .8), transparent);
+}
+@keyframes actIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------------------------------------------------------------
+   9. L1 天时氛围（纯 CSS，不读图）
+   --------------------------------------------------------------- */
+.weather-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  animation: weatherLoop 7s linear infinite;
+}
+.w-rain {
+  background-image: repeating-linear-gradient(102deg, rgba(210, 224, 228, .16) 0 1px, transparent 1px 9px);
+  background-size: 100% 220px;
+}
+.w-snow {
+  background-image:
+    radial-gradient(2px 2px at 20% 30%, rgba(255, 255, 255, .55), transparent),
+    radial-gradient(2px 2px at 70% 60%, rgba(255, 255, 255, .45), transparent),
+    radial-gradient(2px 2px at 45% 85%, rgba(255, 255, 255, .50), transparent);
+  background-size: 340px 340px, 420px 420px, 500px 500px;
+}
+.w-frost { background: radial-gradient(90% 60% at 50% 80%, rgba(206, 228, 236, .20), transparent 72%); }
+.w-fog { background: radial-gradient(80% 40% at 50% 70%, rgba(236, 240, 238, .22), transparent 70%); }
+.w-eclipse { background: radial-gradient(120% 100% at 50% 40%, rgba(58, 34, 72, .42), rgba(20, 16, 28, .50)); }
+@keyframes weatherLoop {
+  from { background-position: 0 0; }
+  to { background-position: 0 220px; }
+}
+/* 关掉「场景视差」时天时层也静止，避免只停一半 */
+.weather-layer[data-motion="off"] { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-layer { animation: none; }
+  .scene-img { transform: none; will-change: auto; }
+  .act-intro { animation: none; }
+}
+
+/* ---------------------------------------------------------------
+   10. 标题页：竖排标题 + 朱印 + 纸片按钮
+   --------------------------------------------------------------- */
+.title-screen {
+  border: none;
+  background: transparent;
+  min-height: 100vh;
+  overflow: visible;
+}
+/* 场景层已经铺了 bg_title，页面内那张不再重复渲染 */
+.title-screen .bg { display: none; }
+.title-screen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* 顶部压住天空、底部压住雾与地面：浅色字压浅景才不会糊掉 */
+  background:
+    radial-gradient(118% 78% at 50% 36%, transparent 26%, rgba(8, 14, 12, .46) 100%),
+    linear-gradient(to bottom, rgba(8, 14, 12, .38), rgba(8, 14, 12, .10) 28%, rgba(8, 14, 12, .52) 72%, rgba(8, 14, 12, .82));
+  border-radius: inherit;
+}
+.title-screen .content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 30px 0 52px;
+}
+.title-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+.title-screen h1 {
+  writing-mode: vertical-rl;
+  font-size: 46px;
+  letter-spacing: 12px;
+  line-height: 1.12;
+  margin: 0;
+  color: #f6f1e2;
+  font-weight: 500;
+  text-shadow: 0 3px 16px rgba(0, 0, 0, .66);
+}
+.title-seal {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  margin-top: 8px;
+  opacity: .92;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .45));
+}
+.title-screen .version-line {
+  color: #e8cf94;
+  font-size: 14px;
+  letter-spacing: 3px;
+  margin: 0 0 6px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, .6);
+}
+.title-screen .copyright,
+.title-screen .subtitle,
+.title-screen .muted {
+  color: rgba(242, 238, 228, .92);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, .92), 0 0 12px rgba(0, 0, 0, .55);
+}
+.title-screen .subtitle { letter-spacing: 4px; margin-bottom: 30px; }
+.title-screen .copyright {
+  margin: 26px 0 0;
+  font-size: 11px;
+  letter-spacing: .04em;
+  color: rgba(240, 236, 224, .90);
+  opacity: .40;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .85);
+}
+/* 主菜单的说明文字压在图底部，字号与色阶都降一档，不与按钮抢注意力 */
+.title-screen .title-note {
+  font-size: 12px;
+  letter-spacing: .05em;
+  opacity: .86;
+  margin-bottom: 0;
+  max-width: 560px;
+}
+
+/* 纸片按钮：浅纸底 + 金线，压在景上 */
+.title-screen .buttons { flex-wrap: wrap; }
+.title-screen .buttons button {
+  min-width: 132px;
+  font-size: 15px;
+  padding: 11px 20px;
+  background: rgba(243, 241, 232, .93);
+  color: var(--teal-dark);
+  border: 1px solid rgba(176, 139, 62, .60);
+  border-radius: 2px;
+  box-shadow: 0 6px 18px rgba(8, 14, 12, .34);
+  text-shadow: none;
+  letter-spacing: .06em;
+}
+.title-screen .buttons button:hover:not(:disabled) {
+  background: rgba(252, 250, 243, .99);
+  border-color: var(--gold);
+  transform: translateY(-1px);
+}
+.title-screen .buttons button.ghost {
+  background: rgba(243, 241, 232, .90);
+  color: var(--teal-dark);
+  border-color: rgba(176, 139, 62, .55);
+}
+.title-screen .buttons button.ghost:hover:not(:disabled) { background: rgba(252, 250, 243, .98); }
+
+/* 选槽面板在景上也要有纸底，否则深字压深图 */
+.title-screen .slot-panel {
+  background: rgba(243, 241, 232, .93);
+  border: 1px solid rgba(176, 139, 62, .40);
+  border-radius: 4px;
+  padding: 16px 18px;
+  max-width: 720px;
+  box-shadow: 0 14px 40px rgba(8, 14, 12, .42);
+  text-align: left;
+}
+.title-screen .slot-panel h3 { margin-top: 0; }
+
+/* ---------------------------------------------------------------
+   11. 结局页：全屏插画 + 竖排结局名
+   --------------------------------------------------------------- */
+.ending-screen,
+.hearing-screen {
+  position: relative;
+  border: none;
+  background: rgba(243, 241, 232, .90);
+  border-radius: 10px;
+  padding: 26px 30px;
+}
+.ending-screen h1,
+.ending-screen h2 {
+  color: #f6f1e2;
+  text-shadow: 0 3px 16px rgba(0, 0, 0, .66);
+}
+.hearing-paper { max-width: 860px; margin: 0 auto; font-size: 16px; }
+
+/* ---------------------------------------------------------------
+   12. 弹窗：仍要能压住场景，不透明度略高于纸面
+   --------------------------------------------------------------- */
+.modal { background: rgba(251, 250, 245, .97); }
+.lore-modal { background: rgba(244, 236, 216, .98); }
+.debug-panel { background: #fff; }
+
+/* ---------------------------------------------------------------
+   13. 无障碍：尊重 reduced-motion
+   --------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .card--pinned { transition: none; transform: none; }
+}
+
+/* ---------------------------------------------------------------
+   14. 窄屏：纸片铺满，场景让位
+   --------------------------------------------------------------- */
+@media (max-width: 900px) {
+  .app-shell {
+    background: rgba(243, 241, 232, .97);
+    border-radius: 0;
+    box-shadow: none;
+    padding: 14px 14px 28px;
+  }
+  .app-shell.shell-bare { background: transparent; padding: 0; }
+  .page-with-portrait { display: block; }
+  .portrait-slot { display: none; }
+  .title-screen h1 { font-size: 38px; letter-spacing: 8px; }
+  .act-title { font-size: 28px; letter-spacing: 6px; }
+  .title-seal { width: 40px; height: 40px; }
+}

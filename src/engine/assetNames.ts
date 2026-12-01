@@ -93,3 +93,76 @@ const REPUTATION_IMAGE_IDS: Record<string, string> = {
 export function reputationImageName(name: string): string {
   return REPUTATION_IMAGE_IDS[name] ?? 'rep_player.png';
 }
+
+/* ===== v2.27 CR-29 ~ CR-32：场景 / 幕间 / 立绘 / 结局 / 朱印 / 纸纹 ===== */
+
+/**
+ * 页面 → 场景底图。页名与文件名不是一一同名（merit → bg_merit_hall、
+ * contract → bg_contract_wall），必须走映射表，组件里禁止拼 `bg_${page}`。
+ */
+const SCENE_MAP: Record<string, string> = {
+  title: 'bg_title.webp',
+  splash: 'bg_splash.webp',
+  account_room: 'bg_account_room.webp',
+  codex: 'bg_codex.webp',
+  herb_shop: 'bg_herb_shop.webp',
+  inventory: 'bg_inventory.webp',
+  contacts: 'bg_contacts.webp',
+  contract_wall: 'bg_contract_wall.webp',
+  formation: 'bg_formation.webp',
+  merit_hall: 'bg_merit_hall.webp',
+  karma: 'bg_karma.webp',
+  market: 'bg_market.webp',
+  visitor: 'bg_visitor.webp',
+  courier: 'bg_courier.webp',
+  reputation: 'bg_reputation.webp',
+  office: 'bg_office.webp',
+  relief: 'bg_relief.webp',
+  hearing: 'bg_hearing.webp',
+  ending: 'bg_ending.webp',
+  alchemy: 'bg_alchemy.webp',
+  settings: 'bg_account_room.webp',
+  disciples: 'bg_account_room.webp',
+};
+
+/** 场景底图名；未登记的页面落到账房，避免出现空底色 */
+export const sceneImageName = (page: string): string => SCENE_MAP[page] ?? 'bg_account_room.webp';
+
+/** 是否有专属场景图（未登记页面由上层决定要不要铺底） */
+export const hasScene = (page: string): boolean => page in SCENE_MAP;
+
+/** 幕间插画：act_01 ~ act_05 */
+export const actImageName = (act: number): string =>
+  `act_${String(Math.min(5, Math.max(1, act))).padStart(2, '0')}.webp`;
+
+/** 三名固定 NPC 的立绘（透明底 PNG） */
+export type NpcKey = 'steward' | 'demon' | 'assistant';
+export const npcPortraitName = (id: NpcKey): string => `portrait_npc_${id}.png`;
+
+/** 结局插画 */
+export const endingImageName = (id: 'wash' | 'market' | 'demon' | 'ascend'): string => `ending_${id}.webp`;
+
+/** 朱印：灵坊自印 / 仙盟 / 魔门 */
+export const sealName = (id: 'lingfang' | 'xianmeng' | 'momen'): string => `seal_${id}.png`;
+
+/** 宣纸纹理整幅图（未接线时由 CSS 纹理兜底） */
+export const paperTileName = (): string => 'tile_paper.png';
+
+/** 结局中文名 → 插画键。endings.json 里是 5 个（含残账未清），未出图的回退「洗冤」那张 */
+const ENDING_IMAGE_IDS: Record<string, 'wash' | 'market' | 'demon' | 'ascend'> = {
+  洗冤: 'wash',
+  建市: 'market',
+  投魔: 'demon',
+  飞升: 'ascend',
+  残账未清: 'wash',
+};
+export function endingImageByName(name: string): string {
+  const key = ENDING_IMAGE_IDS[name];
+  return key ? endingImageName(key) : endingImageName('wash');
+}
+
+/** 结局 id → 插画，优先用 id（稳定，不受改名影响） */
+export function endingImageById(id: string): string {
+  if (id === 'wash' || id === 'market' || id === 'demon' || id === 'ascend') return endingImageName(id);
+  return endingImageName('wash');
+}

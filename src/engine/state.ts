@@ -459,7 +459,7 @@ function migrate(raw: GameState): GameState {
   if (typeof next.saveSlot !== 'number' || next.saveSlot < 1 || next.saveSlot > SLOT_COUNT) next.saveSlot = 1;
   if (typeof next.freeRoam !== 'boolean') next.freeRoam = false;
   if (next.endingSnapshot === undefined) next.endingSnapshot = null;
-  next.version = '2.25';
+  next.version = '2.27';
   return next;
 }
 

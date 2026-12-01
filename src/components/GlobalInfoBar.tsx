@@ -3,6 +3,7 @@ import { getStage, HEAT_CONFIG, monthLabel, weatherOf } from '../engine/data';
 import { heatTooltip } from '../engine/heat';
 import { stageProgressText } from '../engine/stages';
 import { isBlackMarketDay } from '../engine/blackMarket';
+import { useCountUp } from '../hooks/useStagger';
 import lore from '../data/lore.json';
 
 /**
@@ -17,8 +18,13 @@ export function GlobalInfoBar({ state, onHearing }: {
 }) {
   const { weather } = weatherOf(state.month);
   const canHear = state.evidence.length >= 2;
+  // v2.27：资源数字滚动（420ms 三次方缓出，reduced-motion 下直出终值）
+  const tainted = useCountUp(state.resources.tainted);
+  const clean = useCountUp(state.resources.clean);
+  const merit = useCountUp(state.resources.merit);
+  const karma = useCountUp(state.resources.karma);
   return (
-    <header className="global-info-bar" data-testid="global-info-bar">
+    <header className="global-info-bar on-scene" data-testid="global-info-bar">
       <div className="gib-row gib-row-1">
         <span>{monthLabel(state.month)}</span>
         <span>第 {state.day}/30 天</span>
@@ -39,10 +45,10 @@ export function GlobalInfoBar({ state, onHearing }: {
       {/* 行3：带边框资源条 */}
       <div className="gib-topbar" data-testid="gib-topbar">
         <span className="brand">散修灵坊录</span>
-        <span className="res" title={lore.tooltips.tainted}><i className="res-icon tainted" /> 因果 <b>{state.resources.tainted}</b></span>
-        <span className="res" title={lore.tooltips.clean}><i className="res-icon clean" /> 香火 <b>{state.resources.clean}</b></span>
-        <span className="res"><i className="res-icon merit" /> 功德 <b>{state.resources.merit}</b></span>
-        <span className="res"><i className="res-icon karma" /> 业障 <b>{state.resources.karma}</b></span>
+        <span className="res" title={lore.tooltips.tainted}><i className="res-icon tainted" /> 因果 <b>{tainted}</b></span>
+        <span className="res" title={lore.tooltips.clean}><i className="res-icon clean" /> 香火 <b>{clean}</b></span>
+        <span className="res"><i className="res-icon merit" /> 功德 <b>{merit}</b></span>
+        <span className="res"><i className="res-icon karma" /> 业障 <b>{karma}</b></span>
         {isBlackMarketDay(state.day) && <span className="res black-market-badge">黑市暗涌期</span>}
       </div>
 

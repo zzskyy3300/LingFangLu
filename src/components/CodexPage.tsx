@@ -1,7 +1,6 @@
 import type { GameState } from '../types/game';
 import { PRODUCTS, EFFECT_NAMES_ALL, QUALITY_ALL } from '../engine/codexView';
 import { effectName, qualityName, ODD_RECIPES, RECIPES, getHeat } from '../engine/data';
-import { PageBanner } from './PageBanner';
 import { AssetImage } from './AssetImage';
 import { ProductIcon } from './ProductIcon';
 
@@ -19,7 +18,6 @@ export function CodexPage({ state, onBack }: Props) {
         <span style={{ flex: 1 }} />
         <button className="ghost small" onClick={onBack}>← 返回玄圃玉</button>
       </div>
-      <PageBanner name="bg_codex.webp" alt="丹方录" height={92} />
       <p className="muted">首次炼成丹药、特性或绝品时自动记入丹方录，并给予一次性奖励。未发现的条目显示为「？」。</p>
 
       <h3 style={{ marginTop: 12 }}>丹药</h3>

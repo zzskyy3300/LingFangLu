@@ -2,7 +2,6 @@ import type { Action, GameState, ContractFaction } from '../types/game';
 import { buyerBudget, sampleProgress } from '../engine/market';
 import { contractFactionName, monthLabel, RELIEF, getContactName } from '../engine/data';
 import { reliefVisible, canRelief } from '../engine/relief';
-import { PageBanner } from './PageBanner';
 import { AssetImage } from './AssetImage';
 import { buyerImageName } from '../engine/assetNames';
 
@@ -26,7 +25,6 @@ export function MarketPanel({ state, dispatch, onBack }: Props) {
         <span style={{ flex: 1 }} />
         <button className="ghost small" onClick={onBack}>← 返回玄圃玉</button>
       </div>
-      <PageBanner name="bg_market.webp" alt="坊市" height={92} />
 
       {state.debt && (
         <div className="card" style={{ marginBottom: 12, borderColor: 'var(--red)' }}>
