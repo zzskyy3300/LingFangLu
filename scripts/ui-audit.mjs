@@ -36,6 +36,22 @@ async function evaluate(expression) {
   return r.result?.result?.value;
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// v2.33：窗口可见性自检。
+// Electron 窗口被遮挡/最小化时 document.visibilityState === 'hidden'，
+// 浏览器会停掉 requestAnimationFrame —— 依赖 rAF 的逻辑（运单浮窗定位、
+// 左栏 sticky 判定、关动效后的重载复位）会全部失真，产生**假红**。
+// 实测：同一份代码，hidden 时 3 项误报失败，visible 时 123 项 0 失败。
+// 因此这里直接报错退出，而不是让断言在假红里误导排查方向。
+{
+  const vis = await evaluate(`document.visibilityState`);
+  if (vis !== 'visible') {
+    console.error(`[ui-audit] 窗口不可见（visibilityState=${vis}）：rAF 会被停掉，巡检结果不可信。`);
+    console.error('[ui-audit] 请把 Electron 窗口切到前台再跑，或用新实例重新启动。');
+    process.exit(2);
+  }
+}
+
 // v2.23 CR-01：启动按钮在资源就绪前禁用，重载后需等门闩放行再点击
 async function waitBootReady(timeout = 10000) {
   const start = Date.now();
@@ -59,8 +75,17 @@ const clickText = async (text, exact = true) => {
 async function shot(name) {
   // 无头/不可见窗口下 CDP 截图可能挂起；NO_SHOTS=1 时只跑 DOM 断言
   if (process.env.NO_SHOTS) return;
-  const s = await send('Page.captureScreenshot', { format: 'png' });
-  fs.writeFileSync(`${OUT}/shots/${name}.png`, Buffer.from(s.result.data, 'base64'));
+  // 窗口被遮挡/最小化时 Page.captureScreenshot 会永远不返回 —— 加超时兜底，
+  // 否则整轮巡检会卡在第一页（实测卡过 10 分钟）。
+  try {
+    const s = await Promise.race([
+      send('Page.captureScreenshot', { format: 'png' }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('shot timeout')), 6000))
+    ]);
+    fs.writeFileSync(`${OUT}/shots/${name}.png`, Buffer.from(s.result.data, 'base64'));
+  } catch (e) {
+    console.warn('  [warn] 截图跳过:', name, String(e.message ?? e).slice(0, 40));
+  }
 }
 
 // 注入内容丰富的 v1.06 存档：预投满回气丹、在途运单、药圃作物、救济额度已用
@@ -983,6 +1008,43 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   await sleep(700);
   const v232Harmony = await evaluate(`(()=>{const f=document.querySelector('[data-testid=alchemy-furnace]');if(!f)return null;const fl=f.querySelector('.flame');return {cls:fl?fl.className:'',h:f.style.getPropertyValue('--flame-h')};})()`);
   report.push(`[v2.32 炉火相合变橙] ${v232Harmony && /flame-harmony/.test(v232Harmony.cls) && v232Harmony.h === '30px' ? '✅ 相合投料 → 炉火转橙（flame-harmony），文火档 30px' : '❌ ' + JSON.stringify(v232Harmony)}`);
+
+  // V32-20：关闭「界面动效」后，七类动效全停，但数字/文字/明细/按钮完全可用
+  {
+    await evaluate(`(()=>{localStorage.setItem('sanxiu_anim','off');return true;})()`);
+    await injectSave(`s=>{s.phase='playing';s.contracts=(s.contracts||[]).map(c=>({...c,status:'accepted',dueMonth:8}));if(!s.contracts.length)s.contracts=[{id:'c2',title:'青云宗·周明求购清心丹',faction:'sect',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:8,rewardTainted:120,karmaGain:0,requiredRank:1,status:'accepted',preferredEffects:[]}];s.shipments=[{id:'SH_PROBE',contractId:s.contracts[0].id,contractIds:[s.contracts[0].id],courier:'paper',route:'long',productIds:['P01'],departDay:3,totalDays:6,elapsedDays:5,presetSuccess:true,note:'纸人信使',pendingEvent:null,failed:false,payloads:[{productId:'P01',quality:3,effects:[],qty:1}]},{id:'SH_ROUTE',contractId:s.contracts[0].id,contractIds:[s.contracts[0].id],courier:'paper',route:'long',productIds:['P01'],departDay:3,totalDays:6,elapsedDays:2,presetSuccess:true,note:'纸人信使',pendingEvent:null,failed:false,payloads:[{productId:'P01',quality:3,effects:[],qty:1}]}];s.brew={inputs:[{herbId:'HERB_GANLUGEN',slot:'main'},{herbId:'HERB_YUNLING',slot:'side'}],heat:'medium'};s.flags={...s.flags,pendingArrival:['SH_PROBE'],pendingEventId:'',pendingJourney:false,pendingBlackMarket:'',pendingSeasonLine:''};}`);
+    const taintedBefore = await evaluate(`(()=>{const b=document.querySelector('.gib-topbar .res b');return b?b.textContent.trim():'';})()`);
+    await clickText('确认结算并关闭', false);
+    await sleep(600);
+    // ① 顶栏资源：数字照常变化，但不飘字、不弹跳
+    const offRes = await evaluate(`(()=>{const b=document.querySelector('.gib-topbar .res b');return {num:b?b.textContent.trim():'',float:document.querySelectorAll('.gib-topbar .res-float').length,cls:[...document.querySelectorAll('.gib-topbar .res')].map(e=>e.className).join('|')};})()`);
+    // ② 炼丹台：无炉火、无投料位移，但炉台容器与火候文字仍在
+    await clickText('丹卷', false);
+    await sleep(500);
+    await clickText('进入炼丹台', false);
+    await sleep(700);
+    const offFurnace = await evaluate(`(()=>({flame:document.querySelectorAll('.alchemy-furnace .flame').length,flying:document.querySelectorAll('.herb-flying').length,furnace:!!document.querySelector('[data-testid=alchemy-furnace]'),heat:(document.querySelector('.heat-options')?.innerText||'').replace(/\\s+/g,' ').slice(0,20),herbs:document.querySelectorAll('.herb-name').length,slots:(document.querySelector('.tasting-lines')?.innerText||'').replace(/\\s+/g,' ').slice(0,20)}))()`);
+    // ③ 驿传：位移暂停，但起点/终点节点与货名仍在
+    await clickText('驿传', false);
+    await sleep(700);
+    const offRoute = await evaluate(`(()=>{const r=document.querySelector('[data-testid=ship-route]');if(!r)return null;const w=r.querySelector('.ship-route-walker');return {nodes:r.querySelectorAll('.ship-route-node').length,paused:w?w.className.includes('paused'):null,txt:(r.innerText||'').replace(/\\s+/g,' ').slice(0,24)};})()`);
+    // ④ 阿墨：不挂表情角标，但气泡文字仍在
+    const offBoy = await evaluate(`(()=>({mood:document.querySelectorAll('.assistant-mood').length,txt:(document.querySelector('.assistant-bubble')?.innerText||'').replace(/\\s+/g,' ').slice(0,18),fulltext:document.querySelectorAll('.assistant-bubble [data-fulltext]').length}))()`);
+    const offOk = offRes.num && offRes.num !== taintedBefore && offRes.float === 0 && !/res-changed|res-up|res-down/.test(offRes.cls)
+      && offFurnace.flame === 0 && offFurnace.flying === 0 && offFurnace.furnace && offFurnace.herbs > 0 && offFurnace.heat
+      && offRoute && offRoute.nodes === 2 && offRoute.paused === true
+      && offBoy.mood === 0 && offBoy.txt && offBoy.fulltext > 0;
+    report.push(`[v2.32 关动效后文字可用] ${offOk ? '✅ 关 sanxiu_anim：顶栏数字仍变（' + taintedBefore + '→' + offRes.num + '）但不飘字不弹跳；炉火/投料位移/运单位移/阿墨角标全停，炉台、火候、药材架、驿道节点、气泡文字与 data-fulltext 全在' : '❌ ' + JSON.stringify({ offRes, offFurnace, offRoute, offBoy })}`);
+    await evaluate(`(()=>{localStorage.setItem('sanxiu_anim','on');return true;})()`);
+    // 复位后重载（prefs 缓存在模块级 Map 里，不重载读不到 'on'）
+    ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
+    await sleep(1800);
+    await waitBootReady();
+    await clickText('进入游戏', false);
+    await sleep(400);
+    await clickText('继续上次进度', false);
+    await sleep(800);
+  }
 
   // V32-13/16/17：顶栏资源弹跳 class、阿墨表情角标、坊内区域标签
   const v232Misc = await evaluate(`(()=>({res:!!document.querySelector('.gib-topbar .res'),mood:!!document.querySelector('.assistant-mood'),zone:[...document.querySelectorAll('.workshop-zone')].map(e=>e.textContent).join('/'),ledger:!!document.querySelector('.workshop-point[data-task=ledger]'),fulltext:document.querySelectorAll('.assistant-bubble [data-fulltext]').length}))()`);

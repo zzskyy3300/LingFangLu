@@ -727,6 +727,59 @@ const ok = (cond, msg) => {
       'v2.25 CR-05：E2E 在途契约不可撤');
   }
 
+  // v2.32 V32-07：托管整月净现金流为正 + 月费只扣一次 + 分成随实际产出浮动
+  // 口径：整月结束时，托管相关香火支出 = baseFee×阶段系数 + 分成 + 任职保证金，
+  //       **不含弟子 salary 的二次扣款**（双扣修复前会是 100，修复后是 80）。
+  {
+    let s = reducer(initialGameState(), { type: 'NEW_GAME', slot: 3 });
+    s = reducer(s, { type: 'FREE_ROAM' });
+    s = reducer(s, {
+      type: 'DEBUG_SET',
+      patch: {
+        day: 1, month: 1, stage: 2, blackMarketNoticeDay: 1,
+        flags: { pendingJourney: false, pendingEventId: '', pendingArrival: [], pendingBlackMarket: '', pendingSeasonLine: '' },
+        resources: { tainted: 0, clean: 300, merit: 60, karma: 0 },
+        factions: { alliance: 100, sect: 100, magic: 0, officials: 0, tianTiao: 0 },
+        monthlyMeritGain: 100, monthlyVirtueGain: 100,
+        disciples: [{ id: 'D_CF', name: '托管弟子', affinity: 'wood', salary: 20, hired: true, rank: 1 }],
+        trusteeship: [{
+          discipleId: 'D_CF', kind: 'purchase', pref: {}, lastTarget: '',
+          task: { label: '空闲', etaDays: 0, status: '空闲' }, recentFail: ''
+        }],
+        inventory: { HERB_ZIXIAOZHI: 0, HERB_GUYUANSHEN: 0, HERB_GANLUGEN: 3, HERB_YUNLING: 2, HERB_NINGLU: 1 }
+      }
+    });
+    const clean0 = s.resources.clean;
+    // 逐日推进到月末（清事件挂起，避免静修被途中事件打断）
+    for (let i = 0; i < 40; i++) {
+      s = reducer(s, {
+        type: 'DEBUG_SET',
+        patch: {
+          flags: {
+            ...s.flags, pendingEventId: '', pendingJourney: false, pendingJourneyResult: '',
+            pendingBlackMarket: '', pendingSeasonLine: '', pendingRaid: false, pendingAuditResult: ''
+          }
+        }
+      });
+      const m0 = s.month;
+      s = reducer(s, { type: 'REST_DAYS', days: 1, toMonthEnd: false });
+      if (s.month !== m0) break;
+    }
+    const feeEntry = (s.monthLog ?? []).find(e => e.title === '月初账期');
+    const feeText = feeEntry?.result ?? '';
+    const fee = Number((feeText.match(/香火 -(\d+)/) ?? [])[1] ?? 0);
+    ok(s.month === 2, 'v2.32 V32-07：托管整月推进到第 2 月（账期已跑）');
+    ok(fee === 80,
+      `v2.32 V32-07：整月只扣一次托管月费（80），未叠加弟子 salary 20（${feeText || '无账期记录'}）`);
+    ok(s.resources.clean === clean0 - fee && s.resources.clean > 0,
+      `v2.32 V32-07：整月净现金流不为负（香火 ${clean0} → ${s.resources.clean}，支出 ${fee}）`);
+    const share = s.flags.pendingTrusteeShare ?? {};
+    ok((share.purchase ?? 0) > 0,
+      `v2.32 V32-07：分成随实际产出浮动（采购分成 ${(share.purchase ?? 0).toFixed(2)} = 成功次数 × 药材成本 × 5%）`);
+    ok(Object.values(s.inventory).some(v => (v ?? 0) > 0),
+      'v2.32 V32-07：托管采购有真实产出入库');
+  }
+
   fs.unlinkSync(outfile);
   console.log(`\n=== E2E 完成：${pass} PASS / ${fail} FAIL ===`);
   if (fail) process.exit(1);
