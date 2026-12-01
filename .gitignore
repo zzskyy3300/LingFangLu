@@ -9,6 +9,9 @@ scripts/.tmp-*
 *.log
 *.tmp
 
+# 生成的音频试听页（自包含 base64，单页 4MB+，属一次性验证产物，不入库）
+docs/*_试听.html
+
 # ===== 系统垃圾 =====
 Thumbs.db
 Desktop.ini

@@ -127,10 +127,10 @@ git config --local https.proxy ""
 
 ```
 分支      main（已设为默认分支，origin/main 已跟踪）
-提交      4 个（初始化 → README/同步说明 → git-sync.sh → github-init.mjs）
-远程      830 个文件
+提交      见 git log（初始化 → README/同步说明 → 脚本 → 清理试听页）
+远程      828 个文件
           public 444（final 218 + placeholder 218 + audio 8）
-          tests 145 · src 105 · docs 97 · scripts 21 · electron 2 · 根 8
+          tests 145 · src 105 · docs 95 · scripts 21 · electron 2 · 根 8
 资源      final 218 张（198 PNG + 20 WebP）、placeholder 218 张、音频 8 段
 标签      暂无（建议 v2.26 开发完成后打第一个）
 ```
@@ -139,4 +139,7 @@ git config --local https.proxy ""
 
 初始化提交已包含：v2.25 全部源码、218×2 张图片、8 段音频、v1.4~v2.26 全部文档、v2.26 新增的 `scripts/asset-audit.mjs`。
 
-> 已知的两个大文件在 `docs/`：`v2.14_音色对比试听.html`（4.5MB）与 `v2.14_背景音乐与效果音试听.html`（4.2MB），是历史音频试听页，内嵌 base64 音频。不影响使用，若想瘦身可删或移到 Releases。
+> **已清理**：`docs/v2.14_音色对比试听.html`（4.6MB）与 `docs/v2.14_背景音乐与效果音试听.html`（4.3MB）是 v2.14 调音时的一次性验证页，内嵌 base64 音频，已删除，`docs/` 由 19MB 降到 9.9MB。
+> 生成它们的 `scripts/gen_timbre_preview.py` 与 `scripts/gen_bgm_preview.py` 仍保留——需要再调音时重跑脚本即可重建，重建的产物已被 `.gitignore` 的 `docs/*_试听.html` 规则挡在版本库外，不会再次入库。
+>
+> 注意：删除只影响后续检出。历史提交里仍带着这两个文件，`.git` 仍是 41MB；要真正缩小得重写历史（`git filter-repo`），不建议为 9MB 冒改写全部提交哈希的风险。
