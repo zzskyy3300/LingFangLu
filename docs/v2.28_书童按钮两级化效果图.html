@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>书童按钮两级化 · 效果图（v2.28 提案）</title>
+<style>
+  :root{
+    --paper:#f3f1e8; --paper-2:#faf8f1; --paper-deep:#e9e4d5;
+    --ink:#26312d; --ink-soft:#5d6a62; --ink-faint:#8b948b;
+    --jade:#27564c; --jade-2:#3a6b5e; --jade-pale:#e4eee8;
+    --gold:#a88339; --gold-pale:#e8dbb4; --gold-hair:rgba(168,131,57,.42);
+    --seal:#a54336; --seal-2:#8d3328;
+    --sh-panel:0 1px 0 rgba(255,255,255,.85) inset, 0 3px 12px rgba(35,45,40,.13);
+    --sh-card:0 1px 2px rgba(35,45,40,.10);
+    --fs-display:20px; --fs-sub:16px; --fs-body:14px; --fs-note:12.5px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:26px 22px 60px;background:#dcd8c9;color:var(--ink);
+    font-family:"Noto Serif SC","Songti SC","SimSun",serif;font-size:var(--fs-body);line-height:1.7}
+  .wrap{max-width:1240px;margin:0 auto}
+  h1{font-size:26px;font-weight:500;letter-spacing:.08em;margin:0 0 6px}
+  h1 small{font-size:13px;color:var(--ink-soft);font-weight:400;letter-spacing:0}
+  .lead{background:var(--paper-2);border-left:4px solid var(--gold);padding:12px 16px;
+    box-shadow:var(--sh-card);margin:14px 0 18px;font-size:13.5px;color:var(--ink-soft)}
+  .lead b{color:var(--ink)}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+  .tabs button{font:inherit;font-size:14px;padding:7px 15px;border:1px solid var(--gold-hair);
+    background:rgba(250,248,241,.85);color:var(--ink);cursor:pointer;border-radius:2px}
+  .tabs button.on{background:var(--jade);border-color:var(--jade);color:#f6f2e8;text-shadow:none}
+  .panel{display:none}.panel.on{display:block}
+  .cols{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+  .col{flex:1 1 330px;min-width:300px}
+  .colhead{display:flex;align-items:baseline;gap:10px;margin:0 0 9px}
+  .colhead b{font-size:16px;font-weight:500}
+  .colhead span{font-size:12px;color:var(--ink-soft)}
+  .tag-rec{display:inline-block;font-size:11px;color:#fff;background:var(--seal);
+    padding:1px 7px;border-radius:2px;text-shadow:none;vertical-align:middle}
+
+  /* ---- 书童立轴（复用 v2.28 语法）---- */
+  .assistant{position:relative;background:linear-gradient(180deg,rgba(255,253,247,.97),rgba(243,238,224,.95));
+    border:1px solid rgba(120,112,88,.28);border-radius:3px;box-shadow:var(--sh-panel);
+    padding:18px 16px 15px;max-width:390px;margin:0 auto;
+    background-image:url('../public/assets/final/tile_paper.png');background-size:260px}
+  .assistant::before,.assistant::after{content:"";position:absolute;left:6px;right:6px;height:9px;
+    background:linear-gradient(180deg,#a98846,#ddc48a 45%,#8d6e33);border-radius:5px;
+    box-shadow:0 1px 2px rgba(30,36,32,.3)}
+  .assistant::before{top:-4px}.assistant::after{bottom:-4px}
+  .a-head{display:flex;align-items:center;gap:10px;padding-bottom:11px;border-bottom:1px solid var(--gold-hair)}
+  .a-av{width:46px;height:52px;border-radius:24px 24px 4px 4px;overflow:hidden;
+    border:2px solid var(--gold-pale);box-shadow:0 0 0 1px rgba(168,131,57,.5);flex:0 0 auto}
+  .a-av img{width:100%;height:100%;object-fit:cover;object-position:top center}
+  .a-id b{display:block;font-size:15px;font-weight:500}
+  .a-id span{font-size:11.5px;color:var(--ink-soft)}
+  .a-fold{margin-left:auto;width:24px;height:22px;border:1px solid var(--gold-hair);
+    background:rgba(255,255,255,.4);color:var(--ink-soft);font-size:12px;cursor:pointer}
+  .bubble{margin:11px 0 4px;padding:10px 11px;background:rgba(255,255,255,.62);
+    border:1px solid rgba(120,112,88,.2);border-radius:2px;box-shadow:var(--sh-card);font-size:12.5px}
+  .bubble p{margin:0 0 3px}.bubble .who{color:var(--seal);font-size:11.5px}
+  .grp{margin-top:12px}
+  .grp-label{font-size:11.5px;color:var(--ink-soft);letter-spacing:.1em;margin-bottom:6px;
+    display:flex;align-items:center;gap:7px}
+  .grp-label::after{content:"";flex:1;height:1px;background:var(--gold-hair)}
+  .btns{display:flex;flex-wrap:wrap;gap:5px}
+  .tp,.nv,.more{font:inherit;cursor:pointer;font-size:12px;line-height:1.3;padding:5px 9px;border-radius:2px;
+    white-space:nowrap;transition:transform .16s cubic-bezier(.2,1.4,.4,1)}
+  .tp{background:linear-gradient(180deg,#fbf8ef,#eee8d8);border:1px solid rgba(120,112,88,.34);color:var(--ink)}
+  .tp:hover{border-color:var(--gold);transform:translateY(-1px)}
+  .tp.on{background:var(--gold);border-color:var(--gold);color:#fff;text-shadow:none}
+  .nv{background:linear-gradient(180deg,#335e55,#1f453f);border:1px solid rgba(176,139,62,.55);
+    color:#f6f2e8;text-shadow:none}
+  .nv:hover{transform:translateY(-1px)}
+  .more{background:transparent;border:1px dashed var(--gold);color:var(--jade)}
+  .more:hover{background:rgba(168,131,57,.12)}
+  .more b{font-weight:500}
+  .sub{margin-top:7px;padding:9px;background:rgba(232,219,180,.28);border-left:3px solid var(--gold);
+    box-shadow:0 1px 3px rgba(35,45,40,.07) inset}
+  .sub .sub-t{font-size:11px;color:var(--ink-soft);margin-bottom:6px}
+  .sub .btns{margin-bottom:4px}
+  .current{margin-top:8px;font-size:11.5px;color:var(--jade);background:var(--jade-pale);
+    padding:4px 8px;border-left:3px solid var(--jade)}
+  .count{font-size:11.5px;color:var(--ink-soft);margin-top:10px;padding-top:8px;
+    border-top:1px dashed var(--gold-hair)}
+  .count b{color:var(--seal);font-size:14px;font-weight:500}
+
+  /* ---- 说明块 ---- */
+  .notes{margin-top:14px;background:var(--paper-2);border:1px solid var(--gold-hair);
+    padding:11px 14px;font-size:12.5px;color:var(--ink-soft)}
+  .notes b{color:var(--ink)}
+  .notes ul{margin:6px 0 0;padding-left:20px}.notes li{margin:3px 0}
+  .risk{color:var(--seal)}
+  table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:12.5px}
+  th,td{border:1px solid var(--gold-hair);padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:var(--paper-deep);font-weight:500}
+  td.y{color:var(--jade)}td.n{color:var(--seal)}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink-soft);margin:10px 0 18px}
+  .legend i{display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:-1px}
+  .q{background:var(--jade)}.w{background:var(--gold)}.r{background:var(--seal)}
+  .live{margin-top:12px;padding:10px 12px;background:rgba(168,131,57,.1);border:1px dashed var(--gold)}
+  .live button{font:inherit;font-size:12px;padding:5px 10px;border:1px solid var(--jade);
+    background:var(--jade);color:#f6f2e8;cursor:pointer;text-shadow:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>书童按钮两级化 · 效果图 <small>v2.28 提案 / 程序未改动</small></h1>
+  <div class="lead">
+    现状：书童卡内 <b>话题 8 个 + 引路 8 个 + 收起钮</b>，在约 260px 窄栏里排成 6 行，话题和导航性质不同却同一视觉重量。
+    提案把<b>低频项收进「更多话题 ▾ / 其他去处 ▾」二级</b>，一级只留每日必用；点开一级后才露出二级按钮。
+  </div>
+
+  <div class="tabs">
+    <button data-p="now" class="on">现状 · v2.27</button>
+    <button data-p="a">方案 A · 均衡 <span class="tag-rec">推荐</span></button>
+    <button data-p="b">方案 B · 极简</button>
+    <button data-p="c">方案 C · 保守</button>
+    <button data-p="rule">分级依据与验收</button>
+  </div>
+
+  <div class="legend">
+    <span><i class="w"></i>纸片签条＝话题（问话，不跳页）</span>
+    <span><i class="q"></i>漆木方钮＝引路（跳转页面）</span>
+    <span><i class="r"></i>朱砂＝低频入口/当前态</span>
+  </div>
+
+  <!-- 现状 -->
+  <section class="panel on" data-panel="now">
+    <div class="cols">
+      <div class="col">
+        <div class="colhead"><b>现状 · 全部平铺</b><span>16 个按钮 + 1 个收起</span></div>
+        <div class="assistant">
+          <div class="a-head"><div class="a-av"><img src="../public/assets/final/portrait_assistant.png" alt=""></div>
+            <div class="a-id"><b>书童·阿墨</b><span>玄圃玉书童</span></div><button class="a-fold">—</button></div>
+          <div class="bubble"><p class="who">阿墨提醒：</p><p>· 灵田有药材成熟了，阿墨请您记得采收。</p></div>
+          <div class="grp"><div class="grp-label">话题 · 8 个</div><div class="btns">
+            <button class="tp">眼下要务</button><button class="tp">玄圃玉速览</button><button class="tp">榜文交期</button>
+            <button class="tp">炼丹提示</button><button class="tp">在途与药圃</button><button class="tp">救急与天衡</button>
+            <button class="tp">坊市风向</button><button class="tp">闲聊两句</button>
+          </div></div>
+          <div class="grp"><div class="grp-label">阿墨引路 · 8 个</div><div class="btns">
+            <button class="nv">去榜文墙</button><button class="nv">去炼丹台</button><button class="nv">去交货</button>
+            <button class="nv">去驿传</button><button class="nv">去药圃</button><button class="nv">去坊市</button>
+            <button class="nv">去访客</button><button class="nv">回玄圃玉</button>
+          </div></div>
+          <div class="count">按钮合计 <b>17</b> 个（含收起），话题区占 3 行、引路区占 3 行</div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="colhead"><b>问题诊断</b></div>
+        <div class="notes">
+          <ul>
+            <li><b>性质混淆</b>：话题是「问话」，引路是「跳页」，却用同样大小的胶囊挤在一起。</li>
+            <li><b>高频被稀释</b>：「闲聊两句」「坊市风向」与「眼下要务」同重，扫一眼找不到重点。</li>
+            <li><b>空间被吃</b>：6 行按钮把气泡和下方「坊内动态」挤开，窄屏要滚动。</li>
+            <li><b>无当前态</b>：选中二级话题后，一级区没有「正在问什么」的回显。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 方案A -->
+  <section class="panel" data-panel="a">
+    <div class="cols">
+      <div class="col">
+        <div class="colhead"><b>A · 收起态</b><span>一级 4 话题 + 5 引路 + 2 展开 = 11 个</span></div>
+        <div class="assistant">
+          <div class="a-head"><div class="a-av"><img src="../public/assets/final/portrait_assistant.png" alt=""></div>
+            <div class="a-id"><b>书童·阿墨</b><span>玄圃玉书童</span></div><button class="a-fold">—</button></div>
+          <div class="bubble"><p class="who">阿墨提醒：</p><p>· 灵田有药材成熟了，阿墨请您记得采收。</p></div>
+          <div class="grp"><div class="grp-label">常问</div><div class="btns">
+            <button class="tp on">眼下要务</button><button class="tp">玄圃玉速览</button>
+            <button class="tp">榜文交期</button><button class="tp">炼丹提示</button>
+            <button class="more">更多话题 ▾</button>
+          </div></div>
+          <div class="grp"><div class="grp-label">常去</div><div class="btns">
+            <button class="nv">去榜文墙</button><button class="nv">去炼丹台</button><button class="nv">去交货</button>
+            <button class="nv">去药圃</button><button class="nv">回玄圃玉</button>
+            <button class="more">其他去处 ▾</button>
+          </div></div>
+          <div class="count">常驻 <b>11</b> 个，比现状少 <b>6</b> 个；话题 2 行、引路 2 行</div>
+        </div>
+        <div class="live"><b>交互试一试：</b><button id="demoToggle">点「更多话题」看展开效果 →</button></div>
+        <div id="demoSub" style="display:none">
+          <div class="assistant" style="margin-top:10px">
+            <div class="a-head"><div class="a-av"><img src="../public/assets/final/portrait_assistant.png" alt=""></div>
+              <div class="a-id"><b>书童·阿墨</b><span>玄圃玉书童</span></div><button class="a-fold">—</button></div>
+            <div class="bubble"><p class="who">阿墨答：</p><p>· 药圃第 1 块：凝露草，还需 2 天。</p></div>
+            <div class="grp"><div class="grp-label">常问</div><div class="btns">
+              <button class="tp">眼下要务</button><button class="tp">玄圃玉速览</button>
+              <button class="tp">榜文交期</button><button class="tp">炼丹提示</button>
+              <button class="more">更多话题 ▴</button>
+            </div></div>
+            <div class="sub"><div class="sub-t">二级 · 点选后只露出被选中的回显，展开区自动收起</div>
+              <div class="btns"><button class="tp">在途与药圃</button><button class="tp">救急与天衡</button>
+                <button class="tp">坊市风向</button><button class="tp">闲聊两句</button></div></div>
+            <div class="current">当前话题：在途与药圃 <button class="tp" style="padding:2px 6px">×</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="colhead"><b>A · 展开态（两组同时展开）</b><span>二级用金边纸条，与一级材质同源</span></div>
+        <div class="assistant">
+          <div class="a-head"><div class="a-av"><img src="../public/assets/final/portrait_assistant.png" alt=""></div>
+            <div class="a-id"><b>书童·阿墨</b><span>玄圃玉书童</span></div><button class="a-fold">—</button></div>
+          <div class="bubble"><p class="who">阿墨答：</p><p>· 天衡警戒 45/70，月底突袭需 45 香火打点。</p></div>
+          <div class="grp"><div class="grp-label">常问</div><div class="btns">
+            <button class="tp">眼下要务</button><button class="tp">玄圃玉速览</button>
+            <button class="tp">榜文交期</button><button class="tp">炼丹提示</button>
+            <button class="more">更多话题 ▴</button>
+          </div></div>
+          <div class="sub"><div class="sub-t">二级话题</div><div class="btns">
+            <button class="tp">在途与药圃</button><button class="tp on">救急与天衡</button>
+            <button class="tp">坊市风向</button><button class="tp">闲聊两句</button></div></div>
+          <div class="grp"><div class="grp-label">常去</div><div class="btns">
+            <button class="nv">去榜文墙</button><button class="nv">去炼丹台</button><button class="nv">去交货</button>
+            <button class="nv">去药圃</button><button class="nv">回玄圃玉</button>
+            <button class="more">其他去处 ▴</button>
+          </div></div>
+          <div class="sub"><div class="sub-t">二级去处</div><div class="btns">
+            <button class="nv">去驿传</button><button class="nv">去坊市</button><button class="nv">去访客</button></div></div>
+        </div>
+        <div class="notes"><b>A 的取舍</b>
+          <ul>
+            <li>✅ 「去药圃」保留一级——药材成熟是每日必查；「回玄圃玉」保留一级——随时可回主页。</li>
+            <li>✅ 展开态用<b>内联纸条</b>而非浮层，不遮气泡、不遮下方坊内动态。</li>
+            <li>⚠ <span class="risk">需同步改 ui-audit</span>：原脚本直接点「在途与药圃」「救急与天衡」，要先点「更多话题」。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 方案B -->
+  <section class="panel" data-panel="b">
+    <div class="cols">
+      <div class="col">
+        <div class="colhead"><b>B · 收起态</b><span>一级 2 话题 + 3 引路 + 2 展开 = 7 个</span></div>
+        <div class="assistant">
+          <div class="a-head"><div class="a-av"><img src="../public/assets/final/portrait_assistant.png" alt=""></div>
+            <div class="a-id"><b>书童·阿墨</b><span>玄圃玉书童</span></div><button class="a-fold">—</button></div>
+          <div class="bubble"><p class="who">阿墨提醒：</p><p>· 灵田有药材成熟了，阿墨请您记得采收。</p></div>
+          <div class="grp"><div class="grp-label">常问</div><div class="btns">
+            <button class="tp on">眼下要务</button><button class="tp">玄圃玉速览</button>
+            <button class="more">更多话题 ▾</button>
+          </div></div>
+          <div class="grp"><div class="grp-label">常去</div><div class="btns">
+            <button class="nv">去榜文墙</button><button class="nv">去炼丹台</button><button class="nv">去交货</button>
+            <button class="more">其他去处 ▾</button>
+          </div></div>
+          <div class="count">常驻 <b>7</b> 个，比现状少 <b>10</b> 个；右栏明显松下来</div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="colhead"><b>B · 展开态</b><span>二级各 6 / 5 个，仍需 2 行</span></div>
+        <div class="assistant">
+          <div class="a-head"><div class="a-av"><img src="../public/assets/final/portrait_assistant.png" alt=""></div>
+            <div class="a-id"><b>书童·阿墨</b><span>玄圃玉书童</span></div><button class="a-fold">—</button></div>
+          <div class="grp"><div class="grp-label">常问</div><div class="btns">
+            <button class="tp">眼下要务</button><button class="tp">玄圃玉速览</button><button class="more">更多话题 ▴</button>
+          </div></div>
+          <div class="sub"><div class="sub-t">二级话题 · 6 个</div><div class="btns">
+            <button class="tp">榜文交期</button><button class="tp">炼丹提示</button><button class="tp">在途与药圃</button>
+            <button class="tp">救急与天衡</button><button class="tp">坊市风向</button><button class="tp">闲聊两句</button>
+          </div></div>
+          <div class="grp"><div class="grp-label">常去</div><div class="btns">
+            <button class="nv">去榜文墙</button><button class="nv">去炼丹台</button><button class="nv">去交货</button><button class="more">其他去处 ▴</button>
+          </div></div>
+          <div class="sub"><div class="sub-t">二级去处 · 5 个</div><div class="btns">
+            <button class="nv">去驿传</button><button class="nv">去药圃</button><button class="nv">去坊市</button>
+            <button class="nv">去访客</button><button class="nv">回玄圃玉</button>
+          </div></div>
+        </div>
+        <div class="notes"><b>B 的取舍</b>
+          <ul>
+            <li>✅ 极简，收起态只有 1 行话题 + 1 行引路，接近「低干扰」。</li>
+            <li>⚠ <span class="risk">「去药圃」「回玄圃玉」藏进二级</span>：成熟提醒弹出后还要多点一次才能过去。</li>
+            <li>⚠ 二级一次露出 6 个，展开后高度几乎回到现状，只是把拥挤推迟了一步。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 方案C -->
+  <section class="panel" data-panel="c">
+    <div class="cols">
+      <div class="col">
+        <div class="colhead"><b>C · 收起态</b><span>话题 8 个不变，只折叠引路：8 + 4 + 1 = 13 个</span></div>
+        <div class="assistant">
+          <div class="a-head"><div class="a-av"><img src="../public/assets/final/portrait_assistant.png" alt=""></div>
+            <div class="a-id"><b>书童·阿墨</b><span>玄圃玉书童</span></div><button class="a-fold">—</button></div>
+          <div class="bubble"><p class="who">阿墨提醒：</p><p>· 灵田有药材成熟了，阿墨请您记得采收。</p></div>
+          <div class="grp"><div class="grp-label">话题 · 保持现状</div><div class="btns">
+            <button class="tp on">眼下要务</button><button class="tp">玄圃玉速览</button><button class="tp">榜文交期</button>
+            <button class="tp">炼丹提示</button><button class="tp">在途与药圃</button><button class="tp">救急与天衡</button>
+            <button class="tp">坊市风向</button><button class="tp">闲聊两句</button>
+          </div></div>
+          <div class="grp"><div class="grp-label">常去</div><div class="btns">
+            <button class="nv">去榜文墙</button><button class="nv">去炼丹台</button><button class="nv">去交货</button>
+            <button class="nv">回玄圃玉</button><button class="more">其他去处 ▾</button>
+          </div></div>
+          <div class="count">常驻 <b>13</b> 个，比现状少 <b>4</b> 个；话题区仍 3 行</div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="colhead"><b>C · 展开态</b><span>只改引路，话题完全不动</span></div>
+        <div class="assistant">
+          <div class="a-head"><div class="a-av"><img src="../public/assets/final/portrait_assistant.png" alt=""></div>
+            <div class="a-id"><b>书童·阿墨</b><span>玄圃玉书童</span></div><button class="a-fold">—</button></div>
+          <div class="grp"><div class="grp-label">话题 · 保持现状</div><div class="btns">
+            <button class="tp">眼下要务</button><button class="tp">玄圃玉速览</button><button class="tp">榜文交期</button>
+            <button class="tp">炼丹提示</button><button class="tp">在途与药圃</button><button class="tp">救急与天衡</button>
+            <button class="tp">坊市风向</button><button class="tp">闲聊两句</button>
+          </div></div>
+          <div class="grp"><div class="grp-label">常去</div><div class="btns">
+            <button class="nv">去榜文墙</button><button class="nv">去炼丹台</button><button class="nv">去交货</button>
+            <button class="nv">回玄圃玉</button><button class="more">其他去处 ▴</button>
+          </div></div>
+          <div class="sub"><div class="sub-t">二级去处</div><div class="btns">
+            <button class="nv">去驿传</button><button class="nv">去药圃</button><button class="nv">去坊市</button><button class="nv">去访客</button>
+          </div></div>
+        </div>
+        <div class="notes"><b>C 的取舍</b>
+          <ul>
+            <li>✅ 改动最小，<span class="risk">ui-audit 两个话题点击断言不用改</span>。</li>
+            <li>⚠ 只解决一半问题——话题 8 个仍平铺，「闲聊两句」还是和「眼下要务」同重。</li>
+            <li>⚠ 整体高度下降有限，窄屏仍可能要滚动。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 依据 -->
+  <section class="panel" data-panel="rule">
+    <div class="colhead"><b>分级依据</b><span>按「每日必用 / 局势触发 / 偶发」三档划分</span></div>
+    <table>
+      <thead><tr><th>类别</th><th>一级（保留常驻）</th><th>二级（点开才出现）</th><th>划分理由</th></tr></thead>
+      <tbody>
+        <tr><td>话题 A</td><td class="y">眼下要务、玄圃玉速览、榜文交期、炼丹提示</td>
+          <td>在途与药圃、救急与天衡、坊市风向、闲聊两句</td>
+          <td>前四个对应每天必看的核心循环；后四个由局势触发或纯消遣</td></tr>
+        <tr><td>话题 B</td><td class="y">眼下要务、玄圃玉速览</td>
+          <td>其余 6 个</td><td>只留「总览 + 待办」，其余全部按需</td></tr>
+        <tr><td>话题 C</td><td class="y">8 个全部</td><td>—</td><td>不动话题，避免触碰 ui-audit 断言</td></tr>
+        <tr><td>引路 A</td><td class="y">榜文墙、炼丹台、交货、药圃、玄圃玉</td>
+          <td>驿传、坊市、访客</td><td>药圃成熟是每日提醒；驿传/坊市/访客按事件去</td></tr>
+        <tr><td>引路 B</td><td class="y">榜文墙、炼丹台、交货</td><td>驿传、药圃、坊市、访客、玄圃玉</td><td>只留经营三连跳，其余按需</td></tr>
+        <tr><td>引路 C</td><td class="y">榜文墙、炼丹台、交货、玄圃玉</td>
+          <td>驿传、药圃、坊市、访客</td><td>保留主页回程，其余折叠</td></tr>
+      </tbody>
+    </table>
+    <div class="notes"><b>实现与验收要点（确认后再做）</b>
+      <ul>
+        <li>一级展开按钮使用虚线金边、文字「更多话题 ▾ / 其他去处 ▾」，展开后变「▴」；两组各自独立开合。</li>
+        <li>选中二级话题后：展开区自动收起，一级上方出现「当前话题：XXX ×」回显；「再问点别的」语义并入该回显。</li>
+        <li>展开用内联纸条（不遮下方坊内动态），过渡 160ms，遵循 reduced-motion。</li>
+        <li>所有按钮保留现有 class（<code>assistant-topic</code> / 引路 button），二级只是 DOM 内嵌层级变化；深底浅字断言仍成立。</li>
+        <li>若选 A/B：<code>scripts/ui-audit.mjs</code> 第 310/313 行需先点「更多话题」，再点「在途与药圃」「救急与天衡」；selfcheck 相应补 v2.28 断言。</li>
+        <li>折叠状态<b>不写 localStorage</b>——每次进游戏默认收起，避免测试与存档状态漂移（如需记忆请单独说明）。</li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<script>
+  document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
+    document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));
+    document.querySelectorAll('.panel').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    document.querySelector('[data-panel="'+b.dataset.p+'"]').classList.add('on');
+  }));
+  document.getElementById('demoToggle').addEventListener('click',()=>{
+    const s=document.getElementById('demoSub');
+    const open=s.style.display!=='none';
+    s.style.display=open?'none':'block';
+    document.getElementById('demoToggle').textContent=open?'点「更多话题」看展开效果 →':'收起二级话题 ↑';
+  });
+</script>
+</body>
+</html>

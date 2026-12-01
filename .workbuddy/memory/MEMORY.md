@@ -10,6 +10,39 @@
 - **修改流程**：先出需求文档，必要时出开发文档，**确认后才改程序**（用户多次强调）。
   文档写入 `docs/`，命名 `WorkBuddy交付_需求文档_流程验证版_vX.Y.md` / `WorkBuddy交付_开发文档_流程验证版_vX.Y.md`。
 
+## 样式层叠顺序（v2.28 起，勿改乱）
+
+```
+global.css → theme-v227.css → tokens.css → grammar-v228.css → grammar-v229.css
+```
+
+- `theme-v227.css` 是 v2.27 的唯回滚点；`tokens.css`（135行，设计Token）+ `grammar-v228.css`（996行，视觉语法）
+  是 v2.28 新增；`grammar-v229.css`（结局页/印鉴/真纸纹/全景）是 v2.29 新增。
+  **删掉 main.tsx 里对应 import 即逐级回滚。**
+- 令牌来源只有 `tokens.css`；旧变量名（`--paper`/`--teal`/`--gold`/`--red`/`--line`）在 tokens.css 里映射到新值，
+  `global.css` 保持原样零改动。
+
+## 【关键坑】CSS 相对 url() 的解析基准
+
+- **CSS 规则里的相对 `url()` 按「样式表地址」解析**：样式表在 `dist/assets/index.css`，
+  `url(./assets/final/x.png)` → `dist/assets/assets/final/x.png`（**多一层 assets，404**）。
+- **inline style 的 `url()` 按「文档地址」解析**：→ `dist/assets/final/x.png`（正确）。
+- **`var()` 不能绕过**：url 塞进自定义属性再 `var()` 展开，展开后仍属于样式表，照样多一层。
+- 所以：**背景图必须在组件里写 inline style，且独立成层**，不能靠 CSS 规则或 var() 注入。
+- Electron `file://` 下 CSS 绝对路径也失效，只能用 `import.meta.env.BASE_URL` 相对路径。
+- 定位方法：`getComputedStyle(el).backgroundImage` 返回已解析的绝对 URL，一眼看出多/少哪层。
+- `<img src>` 一律走 `AssetImage` 组件（final 优先、placeholder 回退），不要自己拼路径。
+
+## 视觉语法要点（v2.28）
+
+- 按钮三档：默认漆木（3px 厚度、按下降 3px）/ `.ghost` 纸片描边 / `.seal` 朱砂印泥 / `.danger`。
+  **`.seal` 只用于接令/交货/发货三个承诺动作**，稀缺才有分量。
+- 密度分级：`App.tsx` 在 `.app-shell` 上打 `data-density`，经营页 `dense`、剧情页 `calm`。
+- 弹窗切片与铜轴一律用 `background-image` 实现，**不要用 `position:absolute` + `overflow:auto`**——
+  绝对定位元素会随内容滚动，轴线会卡在弹窗中间（左栏 nav-rail 铜轴同理）。
+- Electron 窗口用 `frame:false` + 固定 1920×1080 + `resizable:false`，**不要用 `fullscreen:true`**
+  （会跟显示器原生分辨率走，4K 屏 CSS 视口 2560+，破坏 1840 栅格基准）。F11 临时真全屏、Esc 退回。
+
 ## 技术要点
 
 - Vite + React 18 + TS + Electron 33；数据为 JSON + localStorage；30 天制、跨月溢出。
@@ -46,9 +79,71 @@ Electron 启动须清环境变量：`env -u ELECTRON_RUN_AS_NODE ./release/LingF
 - **深底浅字**：全局 `text-shadow` 白色描边 + 辉光会吃掉笔画。深底标签需 `text-shadow: none` 且字重降到 500；浅底正文与标题的字重不要动。
 - **特异性覆盖**：顶栏元素若同时带多个类，高特异性规则会盖掉字色。如 `.gib-topbar .res` 会把 `.black-market-badge` 的浅黄字改成深灰，需另写 `.gib-topbar .res.black-market-badge` 夺回。
 - Electron `file://` 下 CSS 绝对路径图片会失效，资源背景图要走组件内联或相对 `assets/` 路径。
+- **【v2.30 血泪】改 `position` 必须连带审计 `top/right/bottom/left`**：
+  `static`→`top` 无效 / `relative`→**真实位移** / `sticky`→吸附阈值 / `absolute/fixed`→距包含块·视口。
+  v2.28 把 `.nav-rail` 从 `sticky` 改成 `relative` 却漏清 `top:150px`，左栏被整体下推 150px、顶部空一块。
+- **层叠规则**：后写的样式层（`grammar-v228.css` 在 `global.css` 之后）+ 相同特异性 → 后者覆盖前者。
+  改 `global.css` 的属性时，要检查后续层有没有同名选择器把它盖掉。
+- **顶栏高度是动态的**（169px ↔ 223px，随 NoticeBar 通知条出现/消失）：
+  左/右栏吸附偏移用 `--gib-h`（`App.tsx` 的 `ResizeObserver` 实测注入），**禁止写死数值**。
+  ResizeObserver 不在元素被移除时触发，effect 依赖数组要含 `showInfoBar/showTitle/playing`。
+
+## 调试手法（v2.30 沉淀，定位 CSS 根因的标准做法）
+
+- **对照实验法**：怀疑某条属性时，用 CDP `Runtime.evaluate` 注入 CSS 覆盖变量（`top:0` / `top:auto` /
+  `position:static` / `position:relative` / `sticky+top:0`）逐个量 `getBoundingClientRect()`。
+  「差值恰好等于被怀疑的数值」即闭合根因，比读代码猜可靠。
+- **注入必须替换整个 `<style>` 元素**，不能连续 `append`——后者会覆盖前一条规则，
+  导致造长页面的 `min-height` 消失、`scrollY` 恒 0，误判成「页面不可滚动」。
+  多条规则拼进同一 CSS 字符串一次注入。
+- **selfcheck 正则只认声明行**：`/^\s*top:\s*150px\s*;/m`。写成 `/top:\s*150px/` 会匹配到注释里的说明文字而误报。
 
 ## 生图坑位
 
 - ComfyUI 的 `ResolutionSelector` 不接受 `4:1`，会静默走缓存**不产图**；超宽横幅用合法的 `21:9`。
 - 生图脚本位于 `E:\AI_Video\_work\linfang_gen_*.py`，用 `E:\AI_Video\ComfyUI_windows_portable\python_embeded\python.exe` 执行；ComfyUI 未启动时先在后台起服务。
 
+
+## 坑位补充（v2.28 新增）
+
+- **无头 Chrome 截图**：`--virtual-time-budget=6000~8000` + `--window-size` 要给足，首张常为空白；
+  必要时加大窗口高度再裁切。路径含中文要 URL 编码。
+- **打包产物冒烟**：标题页有两道门闩——启动页「进入游戏」→ 标题菜单「新开一局」→ 槽位「翻开玄圃玉」，
+  少点一步会停在标题页，误判成「布局没生效」。
+- **AI 生图 vs 代码绘制**：回纹/云纹这类精确线条 AI 容易断线，用 PIL 绘制更利落
+  （与既有朱印/纸纹同一套做法）；场景图用 ComfyUI。
+- ComfyUI `ResolutionSelector` 不接受 `4:1`（会静默走缓存不产图），超宽用合法的 `21:9`。
+
+## 视觉语法要点（v2.28 ~ v2.29）
+
+- 按钮三档：默认漆木（3px 厚度、按下降 3px）/ `.ghost` 纸片描边 / `.seal` 朱砂印泥 / `.danger`。
+  **`.seal` 只用于接令/交货/发货三个承诺动作**，稀缺才有分量。
+- 密度分级：`App.tsx` 在 `.app-shell` 上打 `data-density`，经营页 `dense`、剧情页 `calm`。
+- 弹窗切片与铜轴一律用 `background-image` 实现，**不要用 `position:absolute` + `overflow:auto`**——
+  绝对定位元素会随内容滚动，轴线会卡在弹窗中间（左栏 nav-rail 铜轴、结局卷轴铜轴同理）。
+- Electron 窗口用 `frame:false` + 固定 1920×1080 + `resizable:false`，**不要用 `fullscreen:true`**
+  （会跟显示器原生分辨率走，4K 屏 CSS 视口 2560+，破坏 1840 栅格基准）。F11 临时真全屏、Esc 退回。
+- **米白纸面上深色文字对比不足**：`--gold` 与 `--ink-faint` 会发虚。
+  纸面标题用深金 `#8a6420` + `text-shadow: 0 1px 0 rgba(255,255,255,.45)`，标签用 `--ink-soft`。
+- `.app-shell.shell-bare` 必须 `max-width: none`（标题页/结局页满幅），
+  v2.28 误改成 1840px 导致两侧露白，v2.29 已修。
+- 宣纸纹分两层：`.paper-tile`（z-index 4，真图 inline style，multiply .46，只乘在纸面底色）
+  + `.paper-tex`（z-index 5，程序化渐变，multiply .42，压在内容上保留「纸纹覆字」质感）。
+
+## 图片审计（asset-audit.mjs）
+
+- PENDING 白名单里的图算「待接线」，非空即代表图片体系没收口，接线完必须清空。
+- 模板前缀引用（如 `ending_${id}.webp`）无法穷举 → 在 `EXPAND` 表里补展开函数才能移出 PENDING。
+- 当前展开表已有：effect_ / quality_ / quality_frame_ / odd_p / faction_ / visitor_ / servant_ /
+  product_p0 / garden_ / **ending_ / seal_**（v2.29 补）。
+- 仍无法穷举：`portrait_npc_`（v2.31 补了 `act_`/`ui_weather_`/`ui_quality_` 展开函数）。
+- 统计口径：在用 229 / 待接线 19 / 零引用 0 / 规格合规 248（v2.31）。
+
+## 当前版本状态
+
+- **v2.30**（2026-12-01）：左栏顶对齐修复 + 右栏遮挡修复。
+  交付 `release/LingFang_v2.30/`；文档 `docs/WorkBuddy交付_{需求,开发}文档_流程验证版_v2.30.md` + `docs/WorkBuddy交付_变更说明_v2.30.md`；
+  实拍 `docs/v2.30_左栏对齐/`。
+  验证：selfcheck 548 PASS / e2e 138 PASS / ui-audit 0 个 ❌ / 打包产物冒烟通过。
+- 下一轮候选（待决策）：`contact_05~20`(16 张) 要设计 16 位可玩客户；`portrait_npc_*`(3 张) 要定 NPC 登场位。
+- ⚠ `FormationGrid` + `engine/formation.ts`（347 行）是**零 import 死代码**，阵材玩法从未上线，接线它等于新增玩法模块。

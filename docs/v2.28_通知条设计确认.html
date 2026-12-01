@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>通知条设计确认 · v2.28</title>
+<style>
+  :root{
+    --paper:#f3f1e8;--paper-2:#faf8f1;--paper-deep:#e9e4d5;
+    --ink:#26312d;--ink-soft:#5d6a62;--ink-faint:#8b948b;
+    --jade:#27564c;--jade-deep:#1c453f;--gold:#a88339;--gold-pale:#d8bd7c;
+    --gold-hair:rgba(168,131,57,.42);--seal:#a54336;--seal-2:#8d3328;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:26px 22px 60px;background:#dcd8c9;color:var(--ink);
+    font-family:"Noto Serif SC","Songti SC","SimSun",serif;font-size:14px;line-height:1.7}
+  .wrap{max-width:1180px;margin:0 auto}
+  h1{font-size:25px;font-weight:500;letter-spacing:.08em;margin:0 0 6px}
+  h1 small{font-size:13px;color:var(--ink-soft);font-weight:400;letter-spacing:0}
+  .lead{background:var(--paper-2);border-left:4px solid var(--gold);padding:12px 16px;
+    box-shadow:0 1px 2px rgba(35,45,40,.1);margin:14px 0 20px;font-size:13.5px;color:var(--ink-soft)}
+  .lead b{color:var(--ink)}
+  .tag-rec{display:inline-block;font-size:10.5px;color:#fff;background:var(--seal);padding:1px 7px;border-radius:2px;text-shadow:none}
+  .cols{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+  .col{flex:1 1 320px;min-width:290px}
+  .card{background:var(--paper-2);border:1px solid var(--gold-hair);padding:13px 14px;box-shadow:0 3px 12px rgba(35,45,40,.13);border-radius:2px}
+  .card h2{font-size:15px;font-weight:500;margin:0 0 3px;display:flex;align-items:center;gap:8px}
+  .card .sub{font-size:12px;color:var(--ink-soft);margin-bottom:12px}
+  .notes{margin-top:12px;background:var(--paper-2);border:1px solid var(--gold-hair);padding:10px 13px;font-size:12.5px;color:var(--ink-soft)}
+  .notes b{color:var(--ink)}.notes ul{margin:5px 0 0;padding-left:19px}.notes li{margin:3px 0}
+  .risk{color:var(--seal)}
+  code{font-family:Consolas,monospace;font-size:11.5px;background:rgba(168,131,57,.14);padding:1px 4px}
+
+  .topbar{height:54px;background:rgba(14,20,18,.94);border-bottom:2px solid rgba(168,131,57,.5);
+    display:flex;align-items:center;padding:0 16px;color:#f3efdf;font-size:16px;letter-spacing:.1em;
+    border-radius:3px 3px 0 0}
+  .topbar em{font-style:normal;color:var(--gold-pale);font-size:12px;margin-left:auto;letter-spacing:0}
+  .paperbody{background:linear-gradient(180deg,#faf8f1,#efeadd);padding:14px 13px 13px;border:1px solid var(--gold-hair);border-top:none;border-radius:0 0 3px 3px;min-height:188px}
+  .resrow{display:flex;gap:12px;font-size:12px;color:var(--ink-soft);border-bottom:1px solid var(--gold-hair);padding-bottom:9px;margin-bottom:11px}
+  .resrow b{color:var(--jade-deep)}
+  .res{position:relative}
+  .float{position:absolute;left:50%;top:-11px;transform:translateX(-50%);font-size:11px;font-weight:500;white-space:nowrap;animation:fl 1.15s ease-out 1}
+  .float.up{color:#3f7a5a}.float.down{color:var(--seal)}
+  @keyframes fl{0%{opacity:0;transform:translate(-50%,4px)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-18px)}}
+
+  .notice{display:flex;align-items:flex-start;gap:10px;padding:10px 11px;border-radius:3px;font-size:13px;line-height:1.7}
+  .notice .sealbox{flex:none;width:23px;height:23px;display:grid;place-items:center;border-radius:2px;font-size:13px;line-height:1}
+  .notice .txt{flex:1;min-width:0}
+  .notice .close{flex:none;border:none;background:transparent;cursor:pointer;font-size:15px;line-height:1;padding:1px 4px}
+  .A .notice{background:linear-gradient(180deg,rgba(28,36,33,.97),rgba(18,25,23,.95));border:1px solid rgba(176,139,62,.42);color:rgba(238,233,219,.96);box-shadow:0 10px 26px rgba(10,16,14,.3)}
+  .A .sealbox{background:linear-gradient(180deg,#b4473a,#8e2f25);border:1px solid rgba(216,189,124,.6);color:#fdf3e6}
+  .A .close{color:rgba(238,233,219,.55)}
+  .B .notice{background:linear-gradient(180deg,rgba(64,74,68,.96),rgba(48,58,53,.95));border:1px solid rgba(216,189,124,.5);color:#f4efdf}
+  .B .sealbox{background:linear-gradient(180deg,#ddc48a,#a88339);border:1px solid rgba(255,245,220,.55);color:#332a16}
+  .B .close{color:rgba(244,239,223,.6)}
+  .C .notice{background:linear-gradient(180deg,#fffdf6,#f3eedf);border:1px solid rgba(120,112,88,.3);border-left:4px solid var(--seal);color:var(--ink)}
+  .C .sealbox{background:transparent;border:1px solid var(--seal);color:var(--seal)}
+  .C .close{color:var(--ink-soft)}
+
+  .placement{font-size:12px;color:var(--ink-soft);margin:9px 0 0}
+  .placement b{color:var(--ink)}
+  .setting{border:1px solid var(--gold-hair);background:rgba(255,253,247,.7);padding:9px 11px;margin-top:10px;font-size:12.5px}
+  .setting label{display:flex;align-items:center;gap:8px;cursor:pointer}
+  .setting input{width:15px;height:15px;accent-color:var(--jade)}
+  .demo{margin-top:16px;background:var(--paper-2);border:1px solid var(--gold-hair);padding:12px 14px}
+  .demo button{font:inherit;font-size:12px;padding:5px 11px;border:1px solid var(--jade);background:var(--jade);color:#f6f2e8;cursor:pointer;text-shadow:none}
+  table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:12.5px}
+  th,td{border:1px solid var(--gold-hair);padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:var(--paper-deep);font-weight:500}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>通知条设计确认 <small>v2.28 / 只确认这一项 / 程序未改动</small></h1>
+  <div class="lead">你指出得对：此前通知条只是在「五点确认」页里作为第④项出现过，并没有单独拍板。这里把它单独拎出来——<b>三种视觉方案 + 出现位置 + 设置页开关</b>。选中一项后我才知道怎么接。</div>
+
+  <div class="cols">
+    <div class="col">
+      <div class="card A">
+        <h2>A · 深墨底 + 朱砂印块 <span class="tag-rec">此前推荐</span></h2>
+        <div class="sub">顶栏下方长条；朱砂方块写「示」；右上角可关闭</div>
+        <div class="topbar">散修灵坊录<em>第3月 · 第27天</em></div>
+        <div class="paperbody">
+          <div class="resrow"><span class="res">因果 <b>42</b><i class="float up">+18</i></span><span class="res">香火 <b>126</b><i class="float down">−30</i></span><span>功德 8</span></div>
+          <div class="notice" id="na"><span class="sealbox">示</span>
+            <span class="txt">驿传来急报！有运单在途遇事，阿墨请您到驿传处置，迟了可要误事。</span>
+            <button class="close" onclick="this.closest('.notice').style.display='none'" aria-label="关闭">×</button></div>
+          <div class="placement"><b>出现位置：</b>常驻信息栏下方、页面内容上方；一次只显示一条，点 × 关闭，新通知替换旧通知。</div>
+        </div>
+        <div class="setting"><label><input type="checkbox" checked> 设置页开关「即时通知条」（默认开，关闭后通知只留在书童气泡里）</label></div>
+        <div class="notes"><b>取舍</b>：深底最醒目，朱砂是全局最稀缺的强调色；代价是页首多一条深色块，压掉一点宣纸留白。</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card B">
+        <h2>B · 浅墨底 + 淡金印块</h2>
+        <div class="sub">同样是长条，但整体降一档明度，金印块取代朱砂</div>
+        <div class="topbar">散修灵坊录<em>第3月 · 第27天</em></div>
+        <div class="paperbody">
+          <div class="resrow"><span class="res">因果 <b>42</b><i class="float up">+18</i></span><span class="res">香火 <b>126</b><i class="float down">−30</i></span><span>功德 8</span></div>
+          <div class="notice"><span class="sealbox">示</span>
+            <span class="txt">驿传来急报！有运单在途遇事，阿墨请您到驿传处置，迟了可要误事。</span>
+            <button class="close" onclick="this.closest('.notice').style.display='none'" aria-label="关闭">×</button></div>
+          <div class="placement"><b>出现位置：</b>同 A；关闭逻辑同 A。</div>
+        </div>
+        <div class="setting"><label><input type="checkbox" checked> 设置页开关「即时通知条」（默认开）</label></div>
+        <div class="notes">更克制，和深青导航拉得近；代价是紧迫感弱，容易被当成普通说明文字划过去。</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card C">
+        <h2>C · 宣纸底 + 朱砂左条</h2>
+        <div class="sub">完全不引入深色块，像一张压在页首的告示笺</div>
+        <div class="topbar">散修灵坊录<em>第3月 · 第27天</em></div>
+        <div class="paperbody">
+          <div class="resrow"><span class="res">因果 <b>42</b><i class="float up">+18</i></span><span class="res">香火 <b>126</b><i class="float down">−30</i></span><span>功德 8</span></div>
+          <div class="notice"><span class="sealbox">示</span>
+            <span class="txt">驿传来急报！有运单在途遇事，阿墨请您到驿传处置，迟了可要误事。</span>
+            <button class="close" onclick="this.closest('.notice').style.display='none'" aria-label="关闭">×</button></div>
+          <div class="placement"><b>出现位置：</b>同 A；关闭逻辑同 A。</div>
+        </div>
+        <div class="setting"><label><input type="checkbox" checked> 设置页开关「即时通知条」（默认开）</label></div>
+        <div class="notes">最贴合宣纸调性、不破坏留白；代价是与普通卡片太像，急报的「急」传达不出来。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="demo">
+    <b>还需要你顺手确认两件事：</b>
+    <table style="margin-top:9px">
+      <thead><tr><th>问题</th><th>选项</th><th>我的建议</th></tr></thead>
+      <tbody>
+        <tr><td>通知条的形态</td><td>顶栏下方长条 / 右下角浮窗 / 只在书童气泡里</td><td class="y">顶栏下方长条</td></tr>
+        <tr><td>设置页开关</td><td>加「即时通知条」开关 / 不加，始终显示</td><td class="y">加开关，默认开</td></tr>
+        <tr><td>资源飘字</td><td>跟着通知条一起做 / 先不做</td><td class="y">一起做（同属即时反馈）</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="notes"><b>接线范围（确认后才动）</b>
+    <ul>
+      <li>新建 <code>NoticeBar.tsx</code>，接在 <code>App.tsx</code> 的 <code>showInfoBar</code> 之后，消费现有 <code>assistantNotice</code>（已由 flags 优先级队列产出，无需改引擎）。</li>
+      <li><code>GlobalInfoBar.tsx</code> 监听四个资源变化，渲染 <code>.res-float</code> 的 +N / −N 浮字，1.15 秒后消失。</li>
+      <li><code>SettingsPage.tsx</code> 加「即时通知条」开关，写 <code>localStorage: sanxiu_notice</code>；关闭后通知仍进书童气泡，不丢信息。</li>
+      <li>深底浅字断言不受影响：通知条内文字 <code>text-shadow:none</code>，关闭钮不继承全局白描边。</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

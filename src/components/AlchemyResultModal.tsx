@@ -1,6 +1,8 @@
 import type { AlchemyResult } from '../types/game';
 import { effectName, effectTooltip, getHerb, qualityName } from '../engine/data';
 import { ProductIcon } from './ProductIcon';
+import { MODAL_ART, modalArtVar } from '../engine/newAssets';
+import { useAnim } from '../utils/prefs';
 
 interface Props {
   result: AlchemyResult;
@@ -10,16 +12,24 @@ interface Props {
 
 export function AlchemyResultModal({ result, onClose, onGoGoods }: Props) {
   const p = result.product;
+  // v2.32 V32-14/20：开炉光效按品质分级（1~2 灰烟 / 3~4 白光 / 5 金光 / 6 绝世 + 微震）
+  const animOn = useAnim();
+  const revealClass = !p ? 'reveal-fail'
+    : p.quality <= 2 ? 'reveal-low'
+      : p.quality <= 4 ? 'reveal-mid'
+        : p.quality === 5 ? 'reveal-gold' : 'reveal-peerless';
+  const shakeClass = animOn && p && p.quality === 6 ? ' screen-shake' : '';
   return (
     <div className="modal-backdrop">
-      <div className="modal wide">
+      <div className={`modal wide brew-heavy${shakeClass}`} data-art="1"
+        style={modalArtVar(MODAL_ART.brew) as React.CSSProperties}>
         <h2 className={result.success ? 'result-title-success' : 'result-title-fail'}>
           {result.success && p
             ? `✔ 炼成 ${p.name}（${qualityName(p.quality)}）×1，已入货卷`
             : '❌ 炼化失败，未得丹药'}
         </h2>
         {result.revealNarration && (
-          <p className={`reveal-narration ${p && p.quality >= 5 ? 'reveal-flash' : ''}`}>
+          <p className={`reveal-narration ${revealClass} ${p && p.quality >= 5 ? 'reveal-flash' : ''}`}>
             {result.revealNarration}
           </p>
         )}

@@ -73,7 +73,7 @@ export function InventoryPanel({ state, onDispatch, onCancel, onBack }: Props) {
 
         <div>
           <h3>待履约契约 · 勾选后发货</h3>
-          <p className="muted">灵兽商队可一次运 3 份（需第二幕解锁）。抵达时才揭晓成败。</p>
+          <p className="muted">灵兽商队可一次运 3 份（需第二幕解锁）。抵达时才揭晓成败。托管交付按基础价结算，不涨交情。</p>
           {accepted.length === 0 && <div className="muted">尚无已接契约。请到榜文墙接令。</div>}
           {accepted.map(c => {
             const alloc = allocFor(c);
@@ -136,7 +136,7 @@ export function InventoryPanel({ state, onDispatch, onCancel, onBack }: Props) {
           })}
           <div className="actions" style={{ marginTop: 12 }}>
             <span className={`tag ${selected.length ? 'q2' : ''}`}>已选 {selected.length} 份</span>
-            <button className="small" disabled={!selected.length}
+            <button className="small seal" disabled={!selected.length}
               onClick={() => onDispatch(selected, 'paper', 'long')}>发货（选方式）</button>
           </div>
           <p className="muted" style={{ marginTop: 8 }}>可发货 {readyIds.length} 份 · 点「发货」后再选信使与路线。</p>

@@ -1,15 +1,26 @@
-import type { GameState, ContactKey, NpcEffect } from '../types/game';
+import type { GameState, ContactKey, NpcEffect, NpcStatus } from '../types/game';
 import { BALANCE, getContactName, npcEffectName } from './data';
 import { addMonthLog } from './time';
 
-const CONTACT_KEYS: ContactKey[] = ['sectElder', 'official', 'magicPatron', 'allianceWitness'];
+/** v2.32 V32-21：20 位联系人（原 4 位 + 16 位具名客户），四处同扩的第二处 */
+const CONTACT_KEYS: ContactKey[] = [
+  'sectElder', 'official', 'magicPatron', 'allianceWitness',
+  'zhouMing', 'liuZhanglao', 'suQinglan', 'chenZhishi', 'wuDantong',
+  'qianZhanggui', 'sunYaren', 'luZhanggui', 'heZhangfang', 'zhaoXingshang', 'jinWanlou',
+  'wumingKe', 'guiShouZhou', 'heiPaoKe', 'mengPopo', 'youYuanKe'
+];
+
+/** 空 NPC 状态表：20 键齐全，避免新客户走 undefined 分支 */
+function emptyNpcStatus(): Record<ContactKey, NpcStatus[]> {
+  return Object.fromEntries(CONTACT_KEYS.map(k => [k, []])) as unknown as Record<ContactKey, NpcStatus[]>;
+}
 
 /** 给四个人脉角色之一挂奇方叙事状态；首期只做标签与传闻，不参与数值 */
 export function attachNpcStatus(s: GameState, effect: NpcEffect): ContactKey | null {
   if (!effect) return null;
   const idx = (s.month + s.stats.fulfilledTotal + effect.length) % CONTACT_KEYS.length;
   const key = CONTACT_KEYS[idx];
-  if (!s.npcStatus) s.npcStatus = { sectElder: [], official: [], magicPatron: [], allianceWitness: [] };
+  if (!s.npcStatus) s.npcStatus = emptyNpcStatus();
   const list = s.npcStatus[key] ?? [];
   const existing = list.find(x => x.effect === effect);
   if (existing) {

@@ -133,14 +133,11 @@ button.small { padding: 5px 12px; font-size: 13px; }
 .topbar .res b { color: var(--ink); font-size: 17px; }
 .topbar .spacer { flex: 1; }
 
+/* v2.31：资源图标改用正式图片（ui_res_*），不再是 CSS 圆点 */
 .res-icon {
-  width: 16px; height: 16px; border-radius: 50%; display: inline-block;
-  background: var(--teal);
+  width: 16px; height: 16px; display: inline-block;
+  object-fit: contain; flex: none; vertical-align: -2px;
 }
-.res-icon.tainted { background: #7a4b6b; }
-.res-icon.clean { background: var(--teal); }
-.res-icon.merit { background: var(--gold); }
-.res-icon.karma { background: var(--red); }
 
 .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
 /* v2.19 CR-02：深底浅字标签关白色描边、去加粗，避免笔画被白描边吃掉 */
@@ -189,14 +186,26 @@ button.small { padding: 5px 12px; font-size: 13px; }
 .formation-cell .elem { font-size: 13px; color: var(--ink-soft); }
 .formation-cell .comp { margin-top: 4px; color: var(--teal-dark); font-weight: 600; }
 .formation-cell.drop { background: #eaf3ef; border-color: var(--teal); }
+/* v2.31：格子内显示阵材实物图；固定尺寸 + flex:none，格子 aspect-ratio 不被撑破 */
+.formation-cell .formation-comp-img {
+  width: 42px; height: 42px; flex: none; object-fit: contain;
+  margin: 2px 0 1px;
+}
+.formation-cell:has(.formation-comp-img) .elem { font-size: 12px; }
 
 .component-bar { display: flex; flex-wrap: wrap; gap: 6px; }
 .component-chip {
   border: 1px solid var(--line); background: #fff; border-radius: 3px;
   padding: 7px 10px; font-size: 14px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px;
 }
 .component-chip:hover { border-color: var(--teal); }
 .component-chip.selected { border-color: var(--gold); background: #fbf6e8; }
+/* v2.31：组件栏加实物图，文字块不换行 */
+.component-chip .component-chip-img {
+  width: 30px; height: 30px; flex: none; object-fit: contain;
+}
+.component-chip .component-chip-text { white-space: nowrap; line-height: 1.35; }
 
 .ledger-row {
   display: flex; align-items: center; gap: 10px;
@@ -667,7 +676,10 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
 .app-shell.in-game .side-column {
   grid-area: side; min-width: 0;
   display: flex; flex-direction: column; gap: 12px;
-  position: sticky; top: 8px;
+  /* v2.30 CR-01：top 跟随顶栏实测高度（--gib-h 动态注入）。
+     原 top:8px 是假设顶栏可被滚过；顶栏本身是 sticky top:0 常驻，
+     固定 8px 会让右栏在长页滚动时钻到顶栏底下被遮住。 */
+  position: sticky; top: calc(var(--gib-h, 170px) + 8px);
 }
 .app-shell.in-game .side-column .assistant { position: static; top: auto; }
 
@@ -788,19 +800,25 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
 .lore-a { line-height: 1.9; color: var(--ink-soft); }
 
 /* ===== v2.12：左侧菜单常驻 + 新增图片样式 ===== */
+/* v2.31：左栏加宽 170→196px，给 v2.31 新加的菜单图标留出空间，
+   否则「玄圃玉小世界」「月末账期（自动）」会折成两行。 */
 .app-shell.in-game.has-nav {
   grid-template-areas: "info info" "nav main";
-  grid-template-columns: 170px minmax(0, 1fr);
+  grid-template-columns: 196px minmax(0, 1fr);
 }
 .app-shell.in-game.has-nav.with-assistant {
   grid-template-areas: "info info info" "nav main side";
-  grid-template-columns: 170px minmax(0, 1fr) 260px;
+  grid-template-columns: 196px minmax(0, 1fr) 260px;
 }
 .app-shell.in-game .nav-rail {
   grid-area: nav;
   display: flex; flex-direction: column; gap: 6px;
-  position: sticky; top: 150px; align-self: start;
-  max-height: calc(100vh - 170px); overflow-y: auto;
+  /* v2.30 CR-01：top 改为跟随顶栏实测高度（--gib-h 由 App.tsx 动态注入）。
+     原 top:150px 是 v2.12 时代顶栏的固定高度；v2.28 把 position 改成 relative
+     后忘了清 top，relative 定位下 top 会变成真实位移，把左栏整体下推 150px。
+     现改为 sticky + 动态 top：既不偏移，滚动时又吸在顶栏下方不被遮。 */
+  position: sticky; top: calc(var(--gib-h, 170px) + 8px); align-self: start;
+  max-height: calc(100vh - var(--gib-h, 170px) - 24px); overflow-y: auto;
   padding: 10px 8px; border: 1px solid var(--line); border-radius: 4px;
   background: var(--paper-deep); box-shadow: var(--shadow);
 }

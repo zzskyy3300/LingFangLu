@@ -14,6 +14,7 @@ import assistantJson from '../data/assistant.json';
 import shipmentsJson from '../data/shipments.json';
 import heatRulesJson from '../data/heatRules.json';
 import contactsJson from '../data/contacts.json';
+import clientsJson from '../data/clients.json';
 import codexRewardsJson from '../data/codexRewards.json';
 import reliefJson from '../data/relief.json';
 import stagesJson from '../data/stages.json';
@@ -30,7 +31,7 @@ import type {
   GameEvent, EndingDef, AssistantDef, Element, FactionState, Herb, Recipe, Heat, Quality,
   ShipmentMethod, HeatRules, ContactKey, CodexReward, ReliefRules, StageDef, StageId,
   TrusteeshipRules, JourneyConfig, ContractRules, ContractFaction, ContactsState,
-  BalanceRules, SeasonalEvent, OddRecipe, OfficeDef, OfficeRole, NpcEffect
+  BalanceRules, SeasonalEvent, OddRecipe, OfficeDef, OfficeRole, NpcEffect, Client
 } from '../types/game';
 
 export const INITIAL_STATE = initialStateJson as unknown as GameState;
@@ -76,6 +77,16 @@ export const CONTRACTS_TEMPLATE = tpl as unknown as Record<
 export const SHIPMENT_METHODS = shipmentsJson as ShipmentMethod[];
 export const HEAT_CONFIG = heatRulesJson as HeatRules;
 export const CONTACTS_DEF = contactsJson as { id: ContactKey; name: string; faction: ContractFaction | null; initial: number; desc: string }[];
+/** v2.32 V32-21：18 位具名客户（每势力 6 人），只提供名号与差异参数，不参与预算 */
+export const CLIENTS = clientsJson as Client[];
+export const CONTACT_CLIENT: Record<ContractFaction, Client[]> = {
+  sect: CLIENTS.filter(c => c.faction === 'sect'),
+  guild: CLIENTS.filter(c => c.faction === 'guild'),
+  ghost: CLIENTS.filter(c => c.faction === 'ghost')
+};
+export function getClient(id: string | undefined): Client | undefined {
+  return CLIENTS.find(c => c.id === id);
+}
 export const CODEX_REWARDS = codexRewardsJson as CodexReward[];
 export const RELIEF = reliefJson as ReliefRules;
 export const STAGES = stagesJson as StageDef[];

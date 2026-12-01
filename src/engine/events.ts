@@ -4,6 +4,7 @@ import { pick, rng } from '../utils/rng';
 import { addContact } from './contacts';
 import { addMonthLog } from './time';
 import { isBlackMarketPeriod } from './blackMarket';
+import { MAX_SHIPMENT_DAYS } from './time';
 
 const NORMAL_EVENTS = [
   'ev_audit', 'ev_ambush', 'ev_bribe_disciple', 'ev_magic_offer',
@@ -121,9 +122,13 @@ export function applyEventEffects(state: GameState, effects: EventEffect): strin
     }
   }
   if (effects.delay) {
-    // 在途延误作用于最近一份在途运单
+    // v2.32 V32-02：在途延误同样受 12 天硬上限约束（原漏洞：无限叠加）
     const s = state.shipments[0];
-    if (s) { s.totalDays += effects.delay; msgs.push(`运单延误 ${effects.delay} 天`); }
+    if (s) {
+      const before = s.totalDays;
+      s.totalDays = Math.min(before + effects.delay, MAX_SHIPMENT_DAYS);
+      msgs.push(`运单延误 ${s.totalDays - before} 天`);
+    }
   }
   if (effects.log) {
     state.log.push(effects.log);

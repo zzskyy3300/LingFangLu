@@ -119,6 +119,14 @@ body,
 .app-shell.in-game .global-info-bar .muted { color: rgba(228, 224, 210, .62); }
 .app-shell.in-game .gib-danger { color: #f0a196; }
 .app-shell.in-game .gib-heat small { color: rgba(228, 224, 210, .55); }
+/* v2.31：天时图标与文字并排，深底上需一点亮边才不糊进背景 */
+.app-shell.in-game .gib-weather {
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.app-shell.in-game .gib-weather-icon {
+  width: 18px; height: 18px; flex: none; object-fit: contain;
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, .55));
+}
 
 .app-shell.in-game .gib-topbar {
   background: rgba(255, 255, 255, .055);
@@ -128,6 +136,10 @@ body,
 .app-shell.in-game .gib-topbar .brand { color: #f6f1e2; letter-spacing: 4px; font-weight: 500; }
 .app-shell.in-game .gib-topbar .res { color: rgba(222, 216, 199, .86); }
 .app-shell.in-game .gib-topbar .res b { color: #f8f4e8; font-weight: 500; }
+/* v2.31：资源图标在深底上需亮边，否则暗色图标（因果/业障）会糊掉 */
+.app-shell.in-game .gib-topbar .res-icon {
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, .6));
+}
 /* 黑市徽章压在深底上，必须夺回浅黄字（v2.19 踩过的特异性坑） */
 .app-shell.in-game .gib-topbar .res.black-market-badge {
   color: #ffe6a8;

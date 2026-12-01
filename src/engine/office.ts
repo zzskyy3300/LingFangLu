@@ -5,7 +5,26 @@ import { allocateStacks } from './stock';
 
 /** 仅洗冤/建市结局且 Stage5 可进入任职层；其他结局不进入 */
 export function canEnterOffice(s: GameState): boolean {
+  // v2.32 V32-11：弹劾后三个月内不得复任
+  if ((Number(s.flags.impeachedUntilMonth) || 0) > s.month) return false;
   return s.stage >= 5 && (s.ending === 'wash' || s.ending === 'market');
+}
+
+/** v2.32 V32-11：月初声望低于职位维持线 → 免职、声望 -10、任务链作废、三月冷却 */
+export function checkImpeachment(s: GameState): string | null {
+  if (!s.office?.role) return null;
+  const def = getOfficeDef(s.office.role);
+  if (!def || s.reputation >= def.minReputation) return null;
+  const role = def.name;
+  s.office = null;
+  s.reputation -= 10;
+  s.flags.officeImpeached = true;
+  s.flags.impeachedUntilMonth = s.month + 3;
+  for (const key of Object.keys(s.flags)) {
+    if (key.startsWith('officeTask_')) s.flags[key] = false;
+  }
+  addMonthLog(s, '仙盟弹劾', role, `声望低于 ${def.minReputation}，免职、声望 -10、三月内不得复任`);
+  return role;
 }
 
 export function getOfficeDef(role: OfficeRole | null): OfficeDef | undefined {

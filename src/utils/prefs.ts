@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
  * 用 useSyncExternalStore 而不是「App 里读一次」——
  * 设置页改了开关，场景层与纸纹层要立刻响应，不该等到切页才生效。
  */
-export type PrefKey = 'sanxiu_motion' | 'sanxiu_paper' | 'sanxiu_anim' | 'sanxiu_dock';
+export type PrefKey = 'sanxiu_motion' | 'sanxiu_paper' | 'sanxiu_anim' | 'sanxiu_dock' | 'sanxiu_notice';
 
 const listeners = new Set<() => void>();
 const cache = new Map<string, boolean>();
@@ -42,4 +42,19 @@ function subscribe(fn: () => void): () => void {
 
 export function usePref(key: PrefKey): boolean {
   return useSyncExternalStore(subscribe, () => getPref(key), () => true);
+}
+
+/**
+ * v2.32 V32-20：七类界面动效统一读这一个开关（sanxiu_anim）。
+ * - 资源弹跳 / 开炉光效 / 运单移动 / 阿墨表情 / 坊内视图 / 事件图标 / 月末场景
+ * 关闭时只停动画 class，数字、文字、明细、按钮一律保留。
+ * 非 React 上下文（如引擎层或脚本）用 animOn()，组件层用 useAnim()。
+ */
+export function animOn(): boolean {
+  return getPref('sanxiu_anim');
+}
+
+/** v2.32 V32-20：React 订阅版，设置页改开关即时生效 */
+export function useAnim(): boolean {
+  return usePref('sanxiu_anim');
 }

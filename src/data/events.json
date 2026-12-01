@@ -12,7 +12,8 @@
             "tianTiao": 8
           },
           "reputation": 5,
-          "log": "账目清白，天衡司点头离去。"
+          "log": "账目清白，天衡司点头离去。",
+          "resultTone": "good"
         }
       },
       {
@@ -24,7 +25,8 @@
           "factions": {
             "tianTiao": -10
           },
-          "log": "账页改得漂亮，因果簿上却多了一笔。"
+          "log": "账页改得漂亮，因果簿上却多了一笔。",
+          "resultTone": "bad"
         }
       },
       {
@@ -36,7 +38,8 @@
             "officials": 12,
             "tianTiao": -5
           },
-          "log": "坊官收了香火，皱眉看向别处。"
+          "log": "坊官收了香火，皱眉看向别处。",
+          "resultTone": "bad"
         }
       },
       {
@@ -47,7 +50,8 @@
           "factions": {
             "tianTiao": 5
           },
-          "log": "守护神庙的匾额挂上玄圃玉，查账作罢。"
+          "log": "守护神庙的匾额挂上玄圃玉，查账作罢。",
+          "resultTone": "good"
         }
       }
     ]
@@ -67,7 +71,8 @@
             "officials": 8,
             "tianTiao": 5
           },
-          "log": "坊官派人追回大半货物。"
+          "log": "坊官派人追回大半货物。",
+          "resultTone": "good"
         }
       },
       {
@@ -76,7 +81,8 @@
         "effects": {
           "clean": -30,
           "reputation": -5,
-          "log": "塞了些香火灵石，这事没闹大。"
+          "log": "塞了些香火灵石，这事没闹大。",
+          "resultTone": "bad"
         }
       },
       {
@@ -88,7 +94,8 @@
           "factions": {
             "magic": 12
           },
-          "log": "血骨教的人把货送回来了，顺手留下个记号。"
+          "log": "血骨教的人把货送回来了，顺手留下个记号。",
+          "resultTone": "bad"
         }
       }
     ]
@@ -104,7 +111,8 @@
         "effects": {
           "clean": -30,
           "reputation": 5,
-          "log": "你多给了他一月月钱，他红着眼眶收回了东西。"
+          "log": "你多给了他一月月钱，他红着眼眶收回了东西。",
+          "resultTone": "good"
         }
       },
       {
@@ -116,7 +124,8 @@
           "factions": {
             "sect": -5
           },
-          "log": "换了个新灵仆，玄圃玉里少了些熟络。"
+          "log": "换了个新灵仆，玄圃玉里少了些熟络。",
+          "resultTone": "bad"
         }
       },
       {
@@ -125,7 +134,8 @@
         "effects": {
           "karma": 10,
           "reputation": -8,
-          "log": "你闭上眼，因果簿自己翻了一页。"
+          "log": "你闭上眼，因果簿自己翻了一页。",
+          "resultTone": "bad"
         }
       }
     ]
@@ -144,7 +154,8 @@
           "factions": {
             "magic": 15
           },
-          "log": "骨牌在袖中发烫。"
+          "log": "骨牌在袖中发烫。",
+          "resultTone": "bad"
         }
       },
       {
@@ -157,7 +168,8 @@
             "tianTiao": 10,
             "magic": -15
           },
-          "log": "天衡司记下了你的名字。"
+          "log": "天衡司记下了你的名字。",
+          "resultTone": "good"
         }
       }
     ]
@@ -176,7 +188,8 @@
           "factions": {
             "alliance": 12
           },
-          "log": "粥棚的炊烟升起来，散修盟记下了这份情。"
+          "log": "粥棚的炊烟升起来，散修盟记下了这份情。",
+          "resultTone": "good"
         }
       },
       {
@@ -188,7 +201,8 @@
           "factions": {
             "alliance": -8
           },
-          "log": "钱是收了，门口的骂声也留下了。"
+          "log": "钱是收了，门口的骂声也留下了。",
+          "resultTone": "bad"
         }
       },
       {
@@ -199,7 +213,8 @@
           "factions": {
             "alliance": -10
           },
-          "log": "门关上了，脚步声慢慢散去。"
+          "log": "门关上了，脚步声慢慢散去。",
+          "resultTone": "bad"
         }
       }
     ]
@@ -215,7 +230,8 @@
         "effects": {
           "clean": -50,
           "tainted": 90,
-          "log": "转手一卖，赚了个差价。"
+          "log": "转手一卖，赚了个差价。",
+          "resultTone": "good"
         }
       },
       {
@@ -224,14 +240,16 @@
         "effects": {
           "clean": 60,
           "tainted": -40,
-          "log": "清了积压，柜面空出一块。"
+          "log": "清了积压，柜面空出一块。",
+          "resultTone": "good"
         }
       },
       {
         "id": "decline",
         "label": "拒绝",
         "effects": {
-          "log": "商队摇摇头，往下一家去了。"
+          "log": "商队摇摇头，往下一家去了。",
+          "resultTone": "good"
         }
       }
     ]
@@ -248,7 +266,8 @@
           "tainted": -60,
           "merit": 15,
           "karma": -15,
-          "log": "抄完一百遍清心咒，字迹安静了。"
+          "log": "抄完一百遍清心咒，字迹安静了。",
+          "resultTone": "good"
         }
       },
       {
@@ -259,7 +278,8 @@
           "factions": {
             "magic": 10
           },
-          "log": "符纸烧成灰，心里却更沉了。"
+          "log": "符纸烧成灰，心里却更沉了。",
+          "resultTone": "bad"
         }
       },
       {
@@ -268,7 +288,8 @@
         "effects": {
           "karma": 20,
           "reputation": -5,
-          "log": "天亮时你发现自己咬破了嘴唇。"
+          "log": "天亮时你发现自己咬破了嘴唇。",
+          "resultTone": "bad"
         }
       }
     ]
@@ -286,7 +307,8 @@
           "factions": {
             "officials": 10
           },
-          "log": "税缴了，坊官笑得更大声了。"
+          "log": "税缴了，坊官笑得更大声了。",
+          "resultTone": "good"
         }
       },
       {
@@ -298,7 +320,8 @@
           "factions": {
             "officials": -10
           },
-          "log": "玄圃玉灭了灯，坊官在门口站了很久。"
+          "log": "玄圃玉灭了灯，坊官在门口站了很久。",
+          "resultTone": "bad"
         }
       },
       {
@@ -310,7 +333,8 @@
             "officials": 15,
             "tianTiao": -5
           },
-          "log": "税册上你的名字轻飘飘地划过去了。"
+          "log": "税册上你的名字轻飘飘地划过去了。",
+          "resultTone": "bad"
         }
       }
     ]
@@ -331,7 +355,8 @@
           "factions": {
             "tianTiao": -5
           },
-          "log": "你按信中所指，找到了天衡司受贿录。"
+          "log": "你按信中所指，找到了天衡司受贿录。",
+          "resultTone": "good"
         }
       },
       {
@@ -342,7 +367,8 @@
           "factions": {
             "sect": -5
           },
-          "log": "纸灰飘出窗外，你再没敢看第二眼。"
+          "log": "纸灰飘出窗外，你再没敢看第二眼。",
+          "resultTone": "bad"
         }
       }
     ]
@@ -359,7 +385,8 @@
           "tainted": -50,
           "merit": 10,
           "karma": -5,
-          "log": "坛撤了，灵脉图恢复了原样。"
+          "log": "坛撤了，灵脉图恢复了原样。",
+          "resultTone": "good"
         }
       },
       {
@@ -370,7 +397,8 @@
           "factions": {
             "magic": 10
           },
-          "log": "符灰落进砚台，墨色深了几分。"
+          "log": "符灰落进砚台，墨色深了几分。",
+          "resultTone": "bad"
         }
       },
       {
@@ -378,7 +406,8 @@
         "label": "硬扛",
         "effects": {
           "karma": 15,
-          "log": "你在阵盘旁坐了一夜。"
+          "log": "你在阵盘旁坐了一夜。",
+          "resultTone": "bad"
         }
       }
     ]
@@ -399,7 +428,8 @@
           "factions": {
             "magic": 5
           },
-          "log": "纸缝里的血骨教印记，终于对上了。"
+          "log": "纸缝里的血骨教印记，终于对上了。",
+          "resultTone": "good"
         }
       },
       {
@@ -410,7 +440,8 @@
           "factions": {
             "sect": 8
           },
-          "log": "来人冷笑一声走了。债据的副本，或许还能从别处找到。"
+          "log": "来人冷笑一声走了。债据的副本，或许还能从别处找到。",
+          "resultTone": "good"
         }
       }
     ]
@@ -420,8 +451,27 @@
     "title": "天衡拦路",
     "text": "巡逻的青衣修士拦住商路：『货物来历，验一验。』",
     "options": [
-      { "id": "pass", "label": "接受查验（延误 1 天）", "effects": { "delay": 1, "log": "查验无误，队伍耽搁一日。" } },
-      { "id": "bribe", "label": "塞 20 香火放行", "effects": { "clean": -20, "factions": { "officials": 5 }, "log": "坊官收钱，挥手放行。" } }
+      {
+        "id": "pass",
+        "label": "接受查验（延误 1 天）",
+        "effects": {
+          "delay": 1,
+          "log": "查验无误，队伍耽搁一日。",
+          "resultTone": "good"
+        }
+      },
+      {
+        "id": "bribe",
+        "label": "塞 20 香火放行",
+        "effects": {
+          "clean": -20,
+          "factions": {
+            "officials": 5
+          },
+          "log": "坊官收钱，挥手放行。",
+          "resultTone": "bad"
+        }
+      }
     ]
   },
   {
@@ -429,8 +479,25 @@
     "title": "商队遇劫",
     "text": "山道风口窜出一伙散修，盯上了你的货箱。",
     "options": [
-      { "id": "fight", "label": "护货硬闯", "effects": { "reputation": 3, "clean": -10, "log": "货保住了，人挂了彩。" } },
-      { "id": "yield", "label": "弃货保人", "effects": { "reputation": -5, "log": "货箱被搬空，所幸人无大碍。" } }
+      {
+        "id": "fight",
+        "label": "护货硬闯",
+        "effects": {
+          "reputation": 3,
+          "clean": -10,
+          "log": "货保住了，人挂了彩。",
+          "resultTone": "good"
+        }
+      },
+      {
+        "id": "yield",
+        "label": "弃货保人",
+        "effects": {
+          "reputation": -5,
+          "log": "货箱被搬空，所幸人无大碍。",
+          "resultTone": "bad"
+        }
+      }
     ]
   },
   {
@@ -438,8 +505,27 @@
     "title": "天衡司上门",
     "text": "青衣修士叩响坊门：『有人递了状纸，说你这里账目不清。』",
     "options": [
-      { "id": "bribe", "label": "塞 30 香火打点（坊官 +5）", "effects": { "clean": -30, "contacts": { "official": 5 }, "log": "银钱过手，状纸压了下来。" } },
-      { "id": "resist", "label": "硬扛（没收最高品质成品 1 份，业障 +5）", "effects": { "karma": 5, "log": "货箱被抬走，天衡记了一笔。" } }
+      {
+        "id": "bribe",
+        "label": "塞 30 香火打点（坊官 +5）",
+        "effects": {
+          "clean": -30,
+          "contacts": {
+            "official": 5
+          },
+          "log": "银钱过手，状纸压了下来。",
+          "resultTone": "bad"
+        }
+      },
+      {
+        "id": "resist",
+        "label": "硬扛（没收最高品质成品 1 份，业障 +5）",
+        "effects": {
+          "karma": 5,
+          "log": "货箱被抬走，天衡记了一笔。",
+          "resultTone": "bad"
+        }
+      }
     ]
   },
   {
@@ -447,7 +533,14 @@
     "title": "鬼市熟人",
     "text": "夜娘递来一卷旧抄本：『你要找的东西，我给你个说法。』",
     "options": [
-      { "id": "accept", "label": "收下人情", "effects": { "log": "鬼市渠道打通，天衡司受贿录有了着落。" } }
+      {
+        "id": "accept",
+        "label": "收下人情",
+        "effects": {
+          "log": "鬼市渠道打通，天衡司受贿录有了着落。",
+          "resultTone": "good"
+        }
+      }
     ]
   },
   {
@@ -455,8 +548,26 @@
     "title": "灵仆叛门",
     "text": "一名灵仆卷了柜上的香火，连夜出了坊市。门房只拾到半截褪色的腰牌。",
     "options": [
-      { "id": "letgo", "label": "算了，不再追究", "effects": { "log": "你合上账册，权当没这个人。" } },
-      { "id": "chase", "label": "托散修盟追回", "effects": { "clean": -20, "factions": { "alliance": 5 }, "log": "散修盟把人寻了回来，香火追回大半。" } }
+      {
+        "id": "letgo",
+        "label": "算了，不再追究",
+        "effects": {
+          "log": "你合上账册，权当没这个人。",
+          "resultTone": "bad"
+        }
+      },
+      {
+        "id": "chase",
+        "label": "托散修盟追回",
+        "effects": {
+          "clean": -20,
+          "factions": {
+            "alliance": 5
+          },
+          "log": "散修盟把人寻了回来，香火追回大半。",
+          "resultTone": "good"
+        }
+      }
     ]
   }
 ]

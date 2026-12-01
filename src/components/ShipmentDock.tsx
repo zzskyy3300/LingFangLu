@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { GameState, Shipment } from '../types/game';
+import type { GameState, Shipment, ArrivalFlashPayload } from '../types/game';
 import { getShipmentMethod, getProductDef } from '../engine/data';
 import { contractLabel } from '../engine/contracts';
 import { getEventTitle } from '../engine/events';
 import { shipmentProgress, shipmentDaysLeft } from '../engine/time';
 import { isBlackMarketArrival } from '../engine/blackMarket';
-import { AssetImage } from './AssetImage';
+import { JourneyProgress } from './JourneyProgress';
 
 /** v2.2 CR-01：运单浮窗栏。左侧边缘纵向排列，动画跟随 spendDays 推进 */
 const DOCK_KEY = 'sanxiu_dock';
@@ -17,10 +17,6 @@ type DockPos = { x: number; y: number };
 /** v2.21 CR-08：浮窗折叠状态存储键 */
 const COLLAPSE_KEY = 'sanxiu_dock_collapsed';
 
-const COURIER_ICON: Record<string, string> = { paper: '✉', hire: '🚶', beast: '🐎' };
-const COURIER_IMG: Record<string, string> = {
-  paper: 'transport_paper.png', hire: 'transport_hire.png', beast: 'transport_beast.png'
-};
 /** v2.17：三种目的地（契约发布方）对应的浮窗背景图 */
 const FACTION_DOCK_BG: Record<string, string> = {
   sect: 'dock_sect.png', guild: 'dock_guild.png', ghost: 'dock_ghost.png'
@@ -60,8 +56,6 @@ function ShipmentCard({ s, state, alert, onOpen, onRemove, cardRef, collapsed }:
   const method = getShipmentMethod(s.courier);
   const ct = state.contracts.find(c => c.id === s.contractId);
   const pct = shipmentProgress(s);
-  const icon = COURIER_ICON[s.courier] ?? '🚶';
-  const iconImg = COURIER_IMG[s.courier] ?? 'transport_hire.png';
   // v2.17：按契约目的地选背景图；无契约时回落到通用纸底
   const bgName = ct ? (FACTION_DOCK_BG[ct.faction] ?? 'dock_sect.png') : null;
   const bgStyle: React.CSSProperties | undefined = bgName
@@ -83,22 +77,11 @@ function ShipmentCard({ s, state, alert, onOpen, onRemove, cardRef, collapsed }:
           {alert && <span className="dock-badge">急报</span>}
         </div>
       )}
-      {/* v2.19 CR-03：行程轨道改为古风驿道精细图铺底（替代 v2.17 移除的虚线示意），
-          运输工具图标仍按行程百分比压在路上 */}
-      <div className="dock-track" style={{
-        backgroundImage: `url(${import.meta.env.BASE_URL}assets/final/dock_road.png)`
-      }}>
-        <span className={`dock-walker${alert ? ' dock-walker-alert' : ''}`}
-          style={{ left: `calc(${pct}% - 11px)` }} title={method.name}>
-          <AssetImage name={iconImg} alt={icon} style={{ width: 22, height: 22, borderRadius: '50%' }} />
-        </span>
-      </div>
+      {/* v2.28：驿道行旅——精细空路底图 + 圆形运输标记 + 菱形节点，无红色竖条 */}
+      <JourneyProgress pct={pct} courier={s.courier} compact paused={!!s.pendingEvent} />
       {!collapsed && (
         <>
           <div className="dock-meta">
-            <div className="faction-bar" style={{ height: 8 }}>
-              <i style={{ width: `${pct}%`, background: 'var(--teal)' }} />
-            </div>
             <span>行程 {pct}% · 第 {Math.min(s.elapsedDays, s.totalDays)}/{s.totalDays} 天 · 余 {shipmentDaysLeft(s)} 天</span>
           </div>
           {alert && s.pendingEvent && <div className="dock-event">{getEventTitle(s.pendingEvent.id)}</div>}
@@ -116,16 +99,17 @@ function ShipmentCard({ s, state, alert, onOpen, onRemove, cardRef, collapsed }:
   );
 }
 
-export function ShipmentDock({ state, onNavigate, alertShipmentId, onRemoveFailed }: {
+export function ShipmentDock({ state, onNavigate, alertShipmentId, arrivalFlash, onRemoveFailed }: {
   state: GameState;
   onNavigate: (p: string) => void;
   alertShipmentId?: string;
+  /** v2.32 V32-15：抵达飘字载荷（数值只来自 FulfillResult.paid） */
+  arrivalFlash?: ArrivalFlashPayload | null;
   onRemoveFailed?: (shipmentId: string) => void;
 }) {
   const [flashes, setFlashes] = useState<ArriveFlash[]>([]);
   const prevIdsRef = useRef<Map<string, string>>(new Map()); // id -> 契约标题
   const alertCardRef = useRef<HTMLDivElement | null>(null);
-  const [line, setLine] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   // v2.21 CR-08：折叠态，只显示驿道与货物
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; }
@@ -155,27 +139,36 @@ export function ShipmentDock({ state, onNavigate, alertShipmentId, onRemoveFaile
     setPos(nextPos);
   };
 
-  // 默认落在右栏下方；有记忆则恢复。首次无运单不渲染，故依赖「是否有运单」再取一次
+  // 默认落在右栏下方；有记忆则恢复。
+  // v2.28：放到 rAF 里量，等 1920×1080 全屏栅格与常驻栏都排完再取坐标，
+  // 否则会拿到「标题页尚未渲染右栏」时的兜底 x，导致浮窗偏右且出屏。
   useLayoutEffect(() => {
     let saved: DockPos | null = null;
     try { saved = JSON.parse(localStorage.getItem(POS_KEY) ?? 'null') as DockPos | null; } catch { /* ignore */ }
-    if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
-      setClampedPos(saved.x, saved.y);
-      return;
-    }
-    // v2.3.2：右栏现为「阿墨 + 坊内动态」纵列，浮窗默认贴其下方，避免遮住灵仆状态
-    // v2.6 CR-01：顶部常驻栏变高（含资源条与证据行），默认位置需避开常驻栏底部
-    const barBottom = document.querySelector('.global-info-bar')?.getBoundingClientRect().bottom ?? 0;
-    const minY = Math.max(8, barBottom + 8);
-    const side = document.querySelector('.side-column')?.getBoundingClientRect();
-    if (side && side.width > 0 && side.right > 0) {
-      setClampedPos(side.left, Math.max(minY, side.bottom + 12));
-    } else {
-      const rect = document.querySelector('.assistant')?.getBoundingClientRect();
-      if (rect && rect.width > 0 && rect.right > 0) setClampedPos(rect.left, Math.max(minY, rect.bottom + 12));
-      else setClampedPos(Math.max(8, window.innerWidth - 278), Math.max(minY, 200));
-    }
+    const place = () => {
+      if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+        setClampedPos(saved.x, saved.y);
+        return;
+      }
+      const barBottom = document.querySelector('.global-info-bar')?.getBoundingClientRect().bottom ?? 0;
+      const minY = Math.max(8, barBottom + 8);
+      const side = document.querySelector('.side-column')?.getBoundingClientRect();
+      if (side && side.width > 0 && side.right > 0) {
+        setClampedPos(side.left, Math.max(minY, side.bottom + 12));
+      } else {
+        const rect = document.querySelector('.assistant')?.getBoundingClientRect();
+        if (rect && rect.width > 0 && rect.right > 0) setClampedPos(rect.left, Math.max(minY, rect.bottom + 12));
+        else setClampedPos(Math.max(8, window.innerWidth - 278), Math.max(minY, 200));
+      }
+    };
+    const raf = requestAnimationFrame(place);
+    return () => cancelAnimationFrame(raf);
   }, [state.shipments.length > 0]);
+
+  // 折叠/运单数变化会改变浮窗高度，按实际高度重新夹进视口（保留玩家拖过的 x）
+  useEffect(() => {
+    setClampedPos(posRef.current.x, posRef.current.y);
+  }, [collapsed, state.shipments.length]);
 
   useEffect(() => {
     const onResize = () => setClampedPos(posRef.current.x, posRef.current.y);
@@ -205,38 +198,11 @@ export function ShipmentDock({ state, onNavigate, alertShipmentId, onRemoveFaile
     return undefined;
   }, [state.shipments, state.monthLog.length]);
 
-  // 指示线：从途中事件弹窗连到对应运单小窗
-  useLayoutEffect(() => {
-    if (!alertShipmentId) { setLine(null); return; }
-    const update = () => {
-      const card = alertCardRef.current;
-      const modal = document.querySelector('.modal-backdrop .modal') as HTMLElement | null;
-      if (!card || !modal) { setLine(null); return; }
-      const c = card.getBoundingClientRect();
-      const m = modal.getBoundingClientRect();
-      setLine({
-        x1: m.left < window.innerWidth / 2 ? m.right : m.left,
-        y1: m.top + Math.min(60, m.height / 3),
-        x2: c.right + 4,
-        y2: c.top + c.height / 2
-      });
-    };
-    update();
-    window.addEventListener('resize', update);
-    const timer = setInterval(update, 400);
-    return () => { window.removeEventListener('resize', update); clearInterval(timer); };
-  }, [alertShipmentId, state.shipments.length]);
-
-  if (state.shipments.length === 0 && flashes.length === 0) return null;
+  // v2.28：红色指示线整条删除，急报只让对应运单卡缓慢呼吸（无文字提示）
+  if (state.shipments.length === 0 && flashes.length === 0 && !arrivalFlash) return null;
 
   return (
     <>
-      {line && (
-        <svg className="dock-line-svg">
-          <line className="dock-line" x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} />
-          <circle cx={line.x2} cy={line.y2} r="4" className="dock-line-dot" />
-        </svg>
-      )}
       <div className={`shipment-dock${collapsed ? ' dock-collapsed' : ''}`} ref={dockRef} style={{ left: pos.x, top: pos.y }}>
         <div className="dock-drag-handle"
           onPointerDown={e => {
@@ -280,6 +246,15 @@ export function ShipmentDock({ state, onNavigate, alertShipmentId, onRemoveFaile
             <div className="dock-flash-body">{f.detail}</div>
           </div>
         ))}
+        {/* v2.32 V32-15：抵达飘字（因果 +N，数值只取 FulfillResult.paid） */}
+        {arrivalFlash && (
+          <div
+            className={`dock-arrival-flash dock-arrival-${arrivalFlash.status}`}
+            data-testid="dock-arrival-flash"
+          >
+            {arrivalFlash.status === 'fail' ? '✘ 履约失败' : `因果 +${arrivalFlash.paid}`}
+          </div>
+        )}
       </div>
     </>
   );

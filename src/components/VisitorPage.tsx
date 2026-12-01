@@ -18,7 +18,10 @@ export function VisitorPage({ state, onClaim, onToggleOdd, onBack }: Props) {
   const focus = orders[0];
   return (
     <section className="page">
-      <h2>访客订单</h2>
+      <div className="board-hero visitor-hero" data-testid="visitor-hero">
+        <AssetImage name="bg_visitor.webp" alt="访客" />
+        <div className="board-hero-text"><h2>访客订单</h2></div>
+      </div>
       <div className="page-with-portrait">
         <div>
           <p className="muted">访客单不占榜文名额、不占熟客额度、不计人物关系；奇方求购可一键关闭。</p>
@@ -50,7 +53,7 @@ export function VisitorPage({ state, onClaim, onToggleOdd, onBack }: Props) {
                     </p>
                     <div className="row">
                       <span className="muted">还剩 {left} 天</span>
-                      <button data-testid={`visitor-claim-${o.id}`} disabled={!!blocker}
+                      <button className="seal" data-testid={`visitor-claim-${o.id}`} disabled={!!blocker}
                         title={blocker ?? '库存满足要求，可交货'} onClick={() => onClaim(o.id)}>
                         交货
                       </button>

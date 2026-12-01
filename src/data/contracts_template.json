@@ -8,7 +8,8 @@
     "quotaBase": 5,
     "loyalRank": 60,
     "loyalMultiplier": 1.5,
-    "overflowRate": 0.5
+    "overflowRate": 0.5,
+    "budgetTopQuality": { "sect": 5, "guild": 4, "ghost": 4 }
   },
   "sect": {
     "title": "宗门采购令",

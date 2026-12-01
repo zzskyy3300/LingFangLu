@@ -2,5 +2,21 @@
   { "id": "sectElder", "name": "宗门执事 · 玄真", "faction": "sect", "initial": 20, "desc": "掌宗门采购令的批文" },
   { "id": "official", "name": "坊官 · 赵平", "faction": "guild", "initial": 15, "desc": "管坊市席位与查验" },
   { "id": "magicPatron", "name": "魔门掌柜 · 夜娘", "faction": "ghost", "initial": 10, "desc": "鬼市密契的中间人" },
-  { "id": "allianceWitness", "name": "散修盟证人 · 柳瓢", "faction": null, "initial": 30, "desc": "听证时的关键证人" }
+  { "id": "allianceWitness", "name": "散修盟证人 · 柳瓢", "faction": null, "initial": 30, "desc": "听证时的关键证人" },
+  { "id": "zhouMing", "name": "青云宗 · 周明", "faction": "sect", "initial": 10, "desc": "外门弟子，常来采买清心丹" },
+  { "id": "liuZhanglao", "name": "青云宗 · 柳长老", "faction": "sect", "initial": 10, "desc": "执掌宗门丹房的老辈" },
+  { "id": "suQinglan", "name": "青云宗 · 苏清岚", "faction": "sect", "initial": 10, "desc": "携丹经修行的女修" },
+  { "id": "chenZhishi", "name": "青云宗 · 陈执事", "faction": "sect", "initial": 10, "desc": "宗门账册的执笔人" },
+  { "id": "wuDantong", "name": "青云宗 · 吴丹童", "faction": "sect", "initial": 10, "desc": "替师门跑腿的少年丹童" },
+  { "id": "qianZhanggui", "name": "百草堂 · 钱掌柜", "faction": "guild", "initial": 10, "desc": "手握银锭的药材商" },
+  { "id": "sunYaren", "name": "回春阁 · 孙牙人", "faction": "guild", "initial": 10, "desc": "专收残丹的市侩牙人" },
+  { "id": "luZhanggui", "name": "回春阁 · 陆掌柜", "faction": "guild", "initial": 10, "desc": "抱算盘的老药铺掌柜" },
+  { "id": "heZhangfang", "name": "万灵散铺 · 何账房", "faction": "guild", "initial": 10, "desc": "清瘦文士，精于核账" },
+  { "id": "zhaoXingshang", "name": "青石药行 · 赵行商", "faction": "guild", "initial": 10, "desc": "风尘仆仆的行商" },
+  { "id": "jinWanlou", "name": "云篆坊 · 金万楼", "faction": "guild", "initial": 10, "desc": "锦袍玉带的大贾" },
+  { "id": "wumingKe", "name": "鬼市 · 无名客", "faction": "ghost", "initial": 10, "desc": "斗笠遮面，只收奇方" },
+  { "id": "guiShouZhou", "name": "鬼市 · 鬼手周", "faction": "ghost", "initial": 10, "desc": "黑手套的阴鸷买家" },
+  { "id": "heiPaoKe", "name": "鬼市 · 黑袍客", "faction": "ghost", "initial": 10, "desc": "连帽黑袍，不留姓名" },
+  { "id": "mengPopo", "name": "鬼市 · 孟婆婆", "faction": "ghost", "initial": 10, "desc": "拄竹杖的老妇" },
+  { "id": "youYuanKe", "name": "鬼市 · 幽渊客", "faction": "ghost", "initial": 10, "desc": "半面青铜面具的魔道高手" }
 ]

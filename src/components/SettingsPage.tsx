@@ -15,9 +15,8 @@ export function SettingsPage({ onBack, onLore, onHome, onQuit }: {
       return v && LABEL[v] ? v : 'normal';
     } catch { return 'normal'; }
   });
-  const [anim, setAnim] = useState(() => {
-    try { return localStorage.getItem('sanxiu_anim') !== 'off'; } catch { return true; }
-  });
+  // v2.32 V32-20：七类界面动效统一开关（走 prefs 缓存，改完各处即时生效）
+  const anim = usePref('sanxiu_anim');
   const [dock, setDock] = useState(() => {
     try { return localStorage.getItem('sanxiu_dock') !== 'off'; } catch { return true; }
   });
@@ -26,6 +25,8 @@ export function SettingsPage({ onBack, onLore, onHome, onQuit }: {
   // v2.27：视觉开关，改完立即生效（不走「切页才生效」的旧约定）
   const motionOn = usePref('sanxiu_motion');
   const paperOn = usePref('sanxiu_paper');
+  // v2.28：即时通知条开关（默认开）
+  const noticeOn = usePref('sanxiu_notice');
 
   const icon = (name: string, alt: string) =>
     <AssetImage name={name} className="setting-icon" alt={alt} />;
@@ -50,18 +51,16 @@ export function SettingsPage({ onBack, onLore, onHome, onQuit }: {
         </select>
       </div>
       <div className="section-head">
-        <h3>{icon('setting_anim.png', '动画')} 坊内动画</h3>
+        <h3>{icon('setting_anim.png', '动画')} 界面动效</h3>
         <label className="muted">
           <input
             type="checkbox"
+            data-testid="settings-anim"
             checked={anim}
-            onChange={e => {
-              const v = e.target.checked;
-              setAnim(v);
-              try { localStorage.setItem('sanxiu_anim', v ? 'on' : 'off'); } catch { /* 忽略 */ }
-            }}
+            onChange={e => setPref('sanxiu_anim', e.target.checked)}
           />
-          进入玄圃玉时播放一次状态快照动画
+          资源弹跳 / 开炉光效 / 运单移动 / 阿墨表情 / 坊内视图 / 事件图标 / 月末场景
+          （关闭后只剩文字与数字，动效全部停下）
         </label>
       </div>
       <div className="section-head">
@@ -103,6 +102,19 @@ export function SettingsPage({ onBack, onLore, onHome, onQuit }: {
             onChange={e => setPref('sanxiu_paper', e.target.checked)}
           />
           纸面叠加纤维纹理（4K 屏若出现摩尔纹可关闭）
+        </label>
+      </div>
+      {/* v2.28：深墨通知条 */}
+      <div className="section-head">
+        <h3>{icon('setting_lore.png', '通知')} 即时通知条</h3>
+        <label className="muted">
+          <input
+            type="checkbox"
+            data-testid="settings-notice"
+            checked={noticeOn}
+            onChange={e => setPref('sanxiu_notice', e.target.checked)}
+          />
+          急报与关键播报在常驻栏下方显示深墨通知条（关闭后仅书童气泡保留）
         </label>
       </div>
       {/* v2.14 CR-10：背景音乐 / 效果音开关 */}

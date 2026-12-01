@@ -4,7 +4,9 @@
     "feeMulByStage": { "2": 1.0, "3": 1.5, "4": 2.0, "5": 2.5 },
     "baseFee": { "purchase": 80, "brew": 120, "deliver": 100 },
     "failRate": 0.12,
-    "failRateRange": [0.10, 0.15]
+    "failRateRange": [0.10, 0.15],
+    "failRateByRank": { "1": 0.05, "2": 0.08, "3": 0.10 },
+    "shareRateByKind": { "purchase": 0.05, "brew": 0.10, "deliver": 0.05 }
   },
   "safetyStock": {
     "monthsWindow": 3,
@@ -17,6 +19,12 @@
     { "maxRatio": 0.20, "rate": 0.6 },
     { "maxRatio": 0.30, "rate": 0.5 },
     { "maxRatio": null, "rate": 0.5, "hint": "该开拓新客源了" }
+  ],
+  "quotaOverflowByCount": [
+    { "maxOver": 2, "rate": 0.8 },
+    { "maxOver": 4, "rate": 0.6 },
+    { "maxOver": 6, "rate": 0.5 },
+    { "maxOver": null, "rate": 0.5, "hint": "该开拓新客源了" }
   ],
   "escort": { "chanceMul": 0.6, "fightBonus": 0.10 },
   "blackMarket": {

@@ -14,14 +14,16 @@ await build({
       export {
         freshState, HERBS, RECIPES, HEATS, INITIAL_INVENTORY, CONTRACTS_TEMPLATE, CONTRACT_RULES,
         getHerb, HEAT_CONFIG, STAGES, RELIEF, SHIPMENT_METHODS, getMonthConfig, monthLabel, getStage,
-        BALANCE, ODD_RECIPES, SEASONAL_EVENTS, OFFICES, overflowRateFor, actionsForStage, feeMulForStage,
+        BALANCE, ODD_RECIPES, SEASONAL_EVENTS, OFFICES, CLIENTS, overflowRateFor, actionsForStage, feeMulForStage,
         weatherOf, MONTHS
       } from './src/engine/data.ts';
-      export { generateContracts, refillContracts, dispatch, arrive, computeRate, isContractInTransit, previewArrival,
-        expireStaleContracts, replenishContracts, pruneExpiredContracts,
-        checkDispatch, fulfillStacks, estimateReward, matchedEffectCount, rollQuantity } from './src/engine/contracts.ts';
+      export { generateContracts, refillContracts, dispatch, arrive, computeRate, isContractInTransit, acceptedLimit, heldLimit, previewArrival,
+        expireStaleContracts, replenishContracts, pruneExpiredContracts, canFulfill,
+        batchFactor, quantityCap, qualityPremiumRate, estimateReward, matchedEffectCount, rollQuantity,
+        checkDispatch, fulfillStacks } from './src/engine/contracts.ts';
       export { allocateStacks, sliceProduct, mergeSlices, qualifyingStacks } from './src/engine/stock.ts';
-      export { buyerBudget, settleReward, resetMarket, sampleLoyal } from './src/engine/market.ts';
+      export { buyerBudget, settleReward, quotaOverflowRateFor, resetMarket, sampleLoyal, NPC_OF } from './src/engine/market.ts';
+      export { contactImageName } from './src/engine/assetNames.ts';
       export { addHeat, checkRaid, resolveRaid, heatTooltip } from './src/engine/heat.ts';
       export { grantCodex, resolveConflicts, displayName } from './src/engine/codex.ts';
       export { plant, harvest, daysToReady, absoluteDay } from './src/engine/garden.ts';
@@ -39,13 +41,13 @@ await build({
       export { tickNpcStatus, attachNpcStatus } from './src/engine/npcStatus.ts';
       export { rollVisitors, claimVisitor, visitorClaimBlocker, buildReputationBoard } from './src/engine/visitors.ts';
       export { decideEvent, applyEventEffects } from './src/engine/events.ts';
-      export { canEnterOffice, setOffice, declareEnding, officeTasks, completeOfficeTask } from './src/engine/office.ts';
+      export { canEnterOffice, setOffice, declareEnding, officeTasks, completeOfficeTask, checkImpeachment } from './src/engine/office.ts';
       export { seasonLine, currentSeason } from './src/engine/season.ts';
       export {
         recruitDisciple, refreshCandidates, rollCandidates, recruitUnlocked,
         canRecruit, hiredCount, maxDisciples, overCap
       } from './src/engine/recruit.ts';
-      export { reducer, convertQuota, SLOT_COUNT, AUTO_SLOT, saveGameToSlot, saveAutoSlot, ensureAutoSlot, migrateSlotTimestamps, listSlots, effectiveSaveSlot } from './src/engine/state.ts';
+      export { reducer, convertQuota, getWellLevel, totalMultiplier, migrate, SLOT_COUNT, AUTO_SLOT, saveGameToSlot, saveAutoSlot, ensureAutoSlot, migrateSlotTimestamps, listSlots, effectiveSaveSlot } from './src/engine/state.ts';
     `,
     resolveDir: root,
     loader: 'ts'
@@ -293,7 +295,7 @@ console.log('\n13) 成丹率封顶与连败补偿');
 }
 
 console.log('\n14) 初始状态');
-ok(initial.version === '2.27', '初始存档版本为 2.27');
+ok(initial.version === '2.32', '初始存档版本为 2.32');
 ok(initial.resources.clean === 100 && Object.keys(initial.inventory).length === 12, '初始香火 100，12 味药材库存');
 ok(JSON.stringify(initial.brew) === '{"inputs":[],"heat":"medium"}', 'brew 初始状态正确');
 ok(Array.isArray(initial.garden) && initial.garden.length === 3, '药圃 3 块地');
@@ -324,9 +326,18 @@ console.log('\n16) 托管执行器与排班');
   const hired = E.recruitDisciple(s, s.candidates[0].id);
   ok(!!hired, 'Stage2 可招收弟子');
   ok(E.setTrustee(s, hired.id, 'purchase') === true, 'Stage2 可设置采购托管');
-  ok(E.executeTrusteeship(s).length === 1, 'Stage2 每类每月执行 1 次');
+  // v2.32 V32-07：产能 = actionsByStage[stage] + 阶位修正(rank1 -1 / rank2 0 / rank3 +1)
+  //                + 木灵根采购加成(+1)，下限 1
+  const d2 = s.disciples.find(x => x.hired);
+  const expectActions2 = Math.max(1,
+    E.actionsForStage(2) + ((d2?.rank ?? 2) - 2) + (d2?.affinity === 'wood' ? 1 : 0));
+  ok(E.executeTrusteeship(s).length === expectActions2,
+    `Stage2 每类每月执行 ${expectActions2} 次（基数 ${E.actionsForStage(2)} + 阶位修正 ${(d2?.rank ?? 2) - 2} + 木灵根 ${d2?.affinity === 'wood' ? 1 : 0}）`);
   s.stage = 4;
-  ok(E.executeTrusteeship(s).length === 4, 'Stage4 每类每月执行 4 次');
+  const expectActions4 = Math.max(1,
+    E.actionsForStage(4) + ((d2?.rank ?? 2) - 2) + (d2?.affinity === 'wood' ? 1 : 0));
+  ok(E.executeTrusteeship(s).length === expectActions4,
+    `Stage4 每类每月执行 ${expectActions4} 次（基数 ${E.actionsForStage(4)} + 阶位修正 ${(d2?.rank ?? 2) - 2} + 木灵根 ${d2?.affinity === 'wood' ? 1 : 0}）`);
   ok(E.monthlyFee(s, 'purchase') === 160, 'Stage4 采购月费 160');
   s.inventory.HERB_ZIXIAOZHI = 100;
   const t = s.trusteeship[0];
@@ -344,9 +355,11 @@ console.log('\n17) 渐进折扣与养客');
   ok(E.overflowRateFor(0.25).rate === 0.5, '超额 25% → 5 折');
   ok(E.overflowRateFor(0.35).rate === 0.5 && !!E.overflowRateFor(0.35).hint, '超额 35% → 5 折并提示拓客');
   const s = E.freshState();
+  s.fulfilledQuota.guild = 5;   // 第 6 单 → over=1
   const tpl = { id: 'T', faction: 'guild', rewardTainted: 100 };
   const r = E.settleReward(s, tpl, 500);
-  ok(r.paid < 500 && r.lines.length > 0, '超额部分按档位折价且有说明');
+  ok(r.paid === 400 && r.lines.some(l => l.includes('超额第 1 单')),
+    'V32-09：超额首单按 8 折结算且档位说明可见');
 }
 
 console.log('\n18) 黑市窗口与押送概率');
@@ -432,10 +445,10 @@ console.log('\n22) v2.1：种药零耗时 / 交期随机 / 天气炉温 / 事件
     && E.costOf({ type: 'HARVEST_PLOT', plotIndex: 0 }) === 0, 'CR-01：播种与采收零耗时');
   const s = E.freshState();
   const cs = E.generateContracts(s);
-  ok(cs.length > 0 && cs.every(c => c.dueMonth >= s.month + 1 && c.dueMonth <= s.month + 6),
-    'CR-02：交期为生成月后 1~6 月随机');
+  ok(cs.length > 0 && cs.every(c => c.dueMonth >= s.month + 1 && c.dueMonth <= s.month + 9),
+    'V32-21：交期按客户 dueRange 落在生成月后 1~9 月');
   ok(new Set(cs.map(c => c.dueMonth)).size > 1, 'CR-02：交期并非单一固定值');
-  ok(E.MAX_SHIPMENT_DAYS === 10, 'CR-07：运单硬上限常量为 10 天');
+  ok(E.MAX_SHIPMENT_DAYS === 12, 'V32-02：运单硬上限常量为 12 天');
   const s2 = E.freshState();
   const sh = { id: 'SH_T', contractId: 'CT_T', contractIds: ['CT_T'], courier: 'paper', route: 'long',
     productIds: ['P01'], departDay: 1, totalDays: 9, elapsedDays: 0, presetSuccess: true,
@@ -443,7 +456,7 @@ console.log('\n22) v2.1：种药零耗时 / 交期随机 / 天气炉温 / 事件
   const ev = { id: 'ev_test', title: '测试', text: '',
     options: [{ id: 'x', label: '绕路', effects: { days: 2 } }] };
   const jmsgs = E.resolveJourney(s2, sh, ev, 'x');
-  ok(sh.totalDays === 10 && jmsgs[0].includes('延误'), 'CR-07：事件延迟叠加后封顶 10 天');
+  ok(sh.totalDays === 11 && jmsgs[0].includes('延误'), 'V32-02：途中事件 9+2=11 天（未超 12 天上限）');
   ok(E.weatherOf(3).tempMod === 10 && E.weatherOf(1).tempMod === -10 && E.weatherOf(13).tempMod === -10,
     'CR-03：天气按月取模循环，炉温 ±10%');
   const s3 = E.freshState();
@@ -1003,7 +1016,7 @@ console.log('\n24) v2.7 功德堂消业');
       'v2.7：migrate 补 absolveUsed 时未清空业障');
     const init = read('src/data/initialState.json');
     ok(init.absolveUsed === 0, 'v2.7：新档自带 absolveUsed = 0');
-    ok(migrateSeg.includes("next.version = '2.27'"), 'v2.25：migrate 将旧档版本号升级为 2.27');
+    ok(migrateSeg.includes("next.version = '2.32'"), 'v2.25：migrate 将旧档版本号升级为 2.32');
   }
 
   // 10) 消业降警戒：走 meritVirtue 规则
@@ -1385,9 +1398,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(existsSync(join('public/assets/final', 'dock_road.png')), 'v2.19 CR-03：dock_road.png 已落位 final/');
     ok(existsSync(join('public/assets/placeholder', 'dock_road.png')), 'v2.19 CR-03：dock_road.png 已落位 placeholder/');
     const dockSrc = readFileSync('src/components/ShipmentDock.tsx', 'utf8');
-    ok(dockSrc.includes('dock-track'), 'v2.19 CR-03：浮窗行程轨道 dock-track 仍在');
-    ok(dockSrc.includes('assets/final/dock_road.png'),
-      'v2.19 CR-03：行程轨道使用古风驿道精细图铺底');
+    ok(dockSrc.includes('JourneyProgress'), 'v2.28：浮窗行程改用驿道行旅组件');
+    ok(readFileSync('src/engine/newAssets.ts', 'utf8').includes("ROAD_STRIP = 'road_strip_empty.webp'")
+      && readFileSync('src/components/JourneyProgress.tsx', 'utf8').includes('ROAD_STRIP'),
+      'v2.28：行程轨道使用 AI 生成的精细空路驿道图');
 
     // CR-04：连续 12 个月榜文墙每类恒有可接榜文
     const s14 = E.freshState();
@@ -1461,10 +1475,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     // CR-07：版本号四处同步
     const srcState = readFileSync('src/engine/state.ts', 'utf8');
     const migrateSeg2 = srcState.slice(srcState.indexOf('function migrate('), srcState.indexOf('export function loadGame()'));
-    ok(read('version.json').version === '2.27', 'v2.25：version.json 为 2.27');
-    ok(read('package.json').version === '2.27', 'v2.25：package.json 为 2.27');
-    ok(initial.version === '2.27', 'v2.25：initialState.json 为 2.27');
-    ok(migrateSeg2.includes("next.version = '2.27'"), 'v2.25：migrate 升级版本号为 2.27');
+    ok(read('version.json').version === '2.32', 'v2.25：version.json 为 2.32');
+    ok(read('package.json').version === '2.32', 'v2.25：package.json 为 2.32');
+    ok(initial.version === '2.32', 'v2.25：initialState.json 为 2.32');
+    ok(migrateSeg2.includes("next.version = '2.32'"), 'v2.25：migrate 升级版本号为 2.32');
   }
 
   // ========== v2.20：死事件激活 / 条件修正 / 频率 / 设置页按钮 ==========
@@ -1562,7 +1576,7 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(stateSrc.includes('savedAt: saveTimeStamp()') && stateSrc.includes('saveMonth: state.month'),
       'v2.21 CR-04：写盘时记录真实时间与游戏内月/日');
     const slotSrc = readFileSync('src/data/initialState.json', 'utf8');
-    ok(JSON.parse(slotSrc).version === '2.27', 'v2.25：初始存档版本 2.27');
+    ok(JSON.parse(slotSrc).version === '2.32', 'v2.25：初始存档版本 2.32');
 
     // CR-05：静修逐日推进与遇挂起即停
     const s = E.freshState(); s.phase = 'playing'; s.day = 5; s.resources.tainted = 0;
@@ -1600,7 +1614,7 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(demon.resources.karma === 25, 'v2.21 CR-06 A3c：魔门快渠业障 +25 不变');
     const porridge = E.reducer((() => { const x = JSON.parse(JSON.stringify(built)); x.resources.tainted = 1000; x.resources.clean = 0; return x; })(),
       { type: 'DO_MERIT', actionId: 'merit_porridge' });
-    ok(porridge.resources.clean === 40, 'v2.21 CR-06：施粥棚不受许愿池影响');
+    ok(porridge.resources.clean === 80, 'V32-05：施粥棚已进入四项白名单（Lv1 100→80）');
 
     // CR-07：借贷月度重置
     ok(E.RELIEF.loan.perMonth === 2, 'v2.21 CR-07：借贷每月 2 次');
@@ -1880,7 +1894,9 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     E.seedFrom(445566);
     const stat = { sect: { main: 0, common: 0, odd: 0, P02: 0 }, guild: { main: 0, common: 0, odd: 0, P03: 0 }, ghost: { main: 0, common: 0, odd: 0, P04: 0 }, total: 0 };
     for (let batch = 0; batch < 240; batch++) {
-      const list = E.generateContracts(mkStateV25(10));
+      // v2.32 V32-10：基准权重统计改用「无需求加权季节」的第 6 月；
+      // 季节权重对出现概率的影响另由下方 V32-10 断言单独验证，避免两套口径混用。
+      const list = E.generateContracts(mkStateV25(6));
       for (const c of list) {
         stat.total++;
         const f = c.faction;
@@ -1904,6 +1920,33 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
       && Math.abs(stat.guild.P03 / stat.guild.common - 0.50) < 0.06
       && Math.abs(stat.ghost.P04 / stat.ghost.common - 0.40) < 0.06,
       `v2.25 Q4=B 偏重：宗门 P02 / 商会 P03 / 鬼市 P04 占常规档约 50/50/40（实测 ${(stat.sect.P02/stat.sect.common*100).toFixed(0)}/${(stat.guild.P03/stat.guild.common*100).toFixed(0)}/${(stat.ghost.P04/stat.ghost.common*100).toFixed(0)}）`);
+
+    // v2.32 V32-10：季节需求权重只改出现概率，不改酬劳公式
+    // 第 10 月「寒露凝霜·回气进补」P03 权重 ×1.25，商会常规档 P03 占比应明显抬升
+    const heavyShareOf = (month, faction, heavy) => {
+      E.seedFrom(445566);
+      let common = 0, hit = 0;
+      for (let b = 0; b < 240; b++) {
+        for (const c of E.generateContracts(mkStateV25(month))) {
+          if (c.faction !== faction) continue;
+          if (c.requiredProduct.startsWith('O')) continue;
+          if (c.requiredProduct === tplV25[faction].productWeights.main[0]) continue;
+          common++;
+          if (c.requiredProduct === heavy) hit++;
+        }
+      }
+      return common ? hit / common : 0;
+    };
+    const guildBase = heavyShareOf(6, 'guild', 'P03');
+    const guildOct = heavyShareOf(10, 'guild', 'P03');
+    // 理论值：基准 20/40 = 50%；10 月 P03 权重 ×1.25 → 25/45 ≈ 55.6%
+    ok(Math.abs(guildBase - 0.50) < 0.05 && Math.abs(guildOct - 0.5556) < 0.05,
+      `V32-10：季节需求加权——商会常规档 P03 基准 50% → 10 月回气丹加权后约 55.6%（实测 ${(guildBase*100).toFixed(1)}% / ${(guildOct*100).toFixed(1)}%）`);
+    const sectBase = heavyShareOf(6, 'sect', 'P02');
+    const sectOct = heavyShareOf(10, 'sect', 'P02');
+    // 宗门常规档 P02 基准 20/40 = 50%；10 月仅 P03 加权 → 20/42 ≈ 47.6%
+    ok(Math.abs(sectBase - 0.50) < 0.05 && Math.abs(sectOct - 0.4762) < 0.05,
+      `V32-10：第 10 月无 P02 加权，宗门常规档 P02 由 50% 回落至约 47.6%（实测 ${(sectBase*100).toFixed(1)}% / ${(sectOct*100).toFixed(1)}%）`);
 
     // 奇方榜文约束：Oxx 可生成、无词条、minQuality=3；熟客奇方仍 3 且 ×1.5
     E.seedFrom(998877);
@@ -1938,8 +1981,9 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
       for (let batch = 0; batch < 300; batch++) {
         const st = mkStateV25(2); // 数量恒 1
         for (const c of E.generateContracts(st)) {
-          if (c.faction === faction && c.requiredProduct === productId && c.minQuality === minQ && !c.loyal) {
-            const unit = base * (1 + minQ * 0.1);
+          if (c.faction === faction && c.requiredProduct === productId && !c.loyal && c.quantity === 1) {
+            // v2.32 V32-21：客户覆盖 minQuality，按契约实际门槛反推 K，不再按模板固定档过滤
+            const unit = base * (1 + c.minQuality * 0.1);
             const ratio = c.rewardTainted / unit;   // 数量 1 时 batchF=1
             min = Math.min(min, ratio); max = Math.max(max, ratio); n++;
           }
@@ -2067,6 +2111,734 @@ console.log('\n11) v2.27 视觉体系');
     'v2.27：左侧导航深底化');
   ok(/\.nav-group-title\.nav-group-title-active/.test(t),
     'v2.27：导航分组标题激活态已夺回（高特异性覆盖）');
+}
+
+// ===== v2.28 视觉语法（CR-33 ~ CR-45）=====
+console.log('\n12) v2.28 视觉语法');
+{
+  const mainSrc = readFileSync('src/main.tsx', 'utf8');
+  const tok = readFileSync('src/styles/tokens.css', 'utf8');
+  const g = readFileSync('src/styles/grammar-v228.css', 'utf8');
+  const app = readFileSync('src/App.tsx', 'utf8');
+  const gib = readFileSync('src/components/GlobalInfoBar.tsx', 'utf8');
+  const settings = readFileSync('src/components/SettingsPage.tsx', 'utf8');
+  const electronMain = readFileSync('electron/main.cjs', 'utf8');
+  const board = readFileSync('src/components/ContractBoard.tsx', 'utf8');
+  const visitor = readFileSync('src/components/VisitorPage.tsx', 'utf8');
+  const inv = readFileSync('src/components/InventoryPanel.tsx', 'utf8');
+  const boy = readFileSync('src/components/AssistantBoy.tsx', 'utf8');
+  const modals = readFileSync('src/components/NewModals.tsx', 'utf8');
+  const eventModal = readFileSync('src/components/EventModal.tsx', 'utf8');
+  const dock = readFileSync('src/components/ShipmentDock.tsx', 'utf8');
+  const journey = readFileSync('src/components/JourneyProgress.tsx', 'utf8');
+  const alchemy = readFileSync('src/components/AlchemyResultModal.tsx', 'utf8');
+
+  ok(mainSrc.includes("tokens.css") && mainSrc.includes("grammar-v228.css"),
+    'v2.28：Token 层与语法层均已在 main.tsx 引入');
+  ok(/--fw-display:\s*500/.test(tok) && /--fw-body:\s*400/.test(tok),
+    'v2.28：字重只有 400 / 500 两级');
+  ok(/--ease-material/.test(tok) && /--scene-dim-default:\s*\.46/.test(tok),
+    'v2.28：材质化回弹曲线与场景压暗度已定义');
+  ok(/--pad-panel/.test(tok) && /data-density='dense'/.test(tok) && /data-density='calm'/.test(tok),
+    'v2.28：经营/剧情两档密度变量已定义');
+
+  ok(/button\.seal/.test(g) && /--btn-depth/.test(g) && /translateY\(3px\)/.test(g),
+    'v2.28：按钮有漆木/纸片/印泥三档且按下下沉 3px');
+  ok(/@keyframes scenePush/.test(g) && /\.scene-frame/.test(g),
+    'v2.28：场景推镜转场已定义');
+  ok(/\.modal\[data-art\]/.test(g) && /--corner-art/.test(g),
+    'v2.28：弹窗叙事切片 + 四角回纹（背景实现，无滚动位移隐患）');
+  ok(/\.notice-bar/.test(g) && /\.res-float/.test(g),
+    'v2.28：通知条与资源飘字已定义');
+  ok(/\.board-hero/.test(g) && /data-faction='sect'/.test(g) && /\.reward-line/.test(g),
+    'v2.28：榜文墙章节画与势力三色已定义');
+  ok(/\.journey-node/.test(g) && /@keyframes dockBreathe/.test(g) && /\.dock-line-svg\s*\{\s*display:\s*none/.test(g),
+    'v2.28：红色指示线已删，运单卡呼吸 + 菱形节点已定义');
+  ok(/prefers-reduced-motion/.test(g), 'v2.28：新增动效尊重 reduced-motion');
+
+  ok(/data-density=\{dataDensity\}/.test(app) && /cornerArt/.test(app),
+    'v2.28：App 已打密度标记与回纹角花');
+  ok(/<NoticeBar/.test(gib) && /res-float/.test(gib),
+    'v2.28：通知条接在常驻栏下方，资源飘字已接线');
+  ok(/settings-notice/.test(settings) && /usePref\('sanxiu_notice'\)/.test(settings),
+    'v2.28：设置页有「即时通知条」开关');
+  ok(/frame:\s*false/.test(electronMain) && /width:\s*1920/.test(electronMain)
+    && /height:\s*1080/.test(electronMain) && /setFullScreen\(true\)/.test(electronMain),
+    'v2.28：Electron 默认无边框 1920×1080，F11 可切真全屏');
+  ok(/max-width:\s*1840px/.test(g), 'v2.28：外壳放宽到 1840 适配全屏');
+
+  ok(/board-hero/.test(board) && /faction-chip/.test(board) && /reward-line/.test(board) && /className="small seal"/.test(board),
+    'v2.28：榜文墙 hero / 势力签 / 酬劳焦点 / 朱砂接令已接线');
+  ok(/className="seal"/.test(visitor) && /className="small seal"/.test(inv),
+    'v2.28：交货与发货已统一朱砂印泥钮');
+  ok(/PRIMARY_TOPICS/.test(boy) && /assistant-more-topics/.test(boy) && /assistant-more-links/.test(boy),
+    'v2.28：书童按钮两级化已接线（4 话题 + 5 引路常驻）');
+  ok(/data-kind="urgent"/.test(modals) && /data-kind="confirm"/.test(modals) && /choice-slip/.test(modals),
+    'v2.28：途中急报与确认窗已换叙事语法');
+  ok(/eventArt/.test(eventModal) && /data-kind="event"/.test(eventModal),
+    'v2.28：月度事件窗按题材复用四张切片');
+  ok(!/dock-line/.test(dock) && /JourneyProgress/.test(dock),
+    'v2.28：ShipmentDock 已彻底移除红色指示线');
+  ok(/ROAD_STRIP/.test(journey) && /journey-node/.test(journey),
+    'v2.28：驿道行旅进度组件已接线');
+  ok(/brew-heavy/.test(alchemy), 'v2.28：开炉结果有重量感动效');
+
+  const newImgs = [
+    'modal_brew.webp', 'modal_audit.webp', 'modal_stage.webp', 'modal_visitor.webp',
+    'panorama_lingfang.webp', 'scroll_road.webp',
+    'ornament_corner.png', 'ornament_divider.png', 'ornament_border.png',
+    'road_strip_empty.webp', 'road_strip_fine.webp',
+    'marker_paper.png', 'marker_hire.png', 'marker_beast.png',
+  ];
+  const missingImgs = newImgs.filter(n =>
+    !existsSync(join('public/assets/final', n)) || !existsSync(join('public/assets/placeholder', n)));
+  ok(missingImgs.length === 0, `v2.28：14 张新图 final/placeholder 双目录齐全（缺 ${missingImgs.join(',') || '无'}）`);
+
+  ok(readFileSync('version.json', 'utf8').includes('2.32')
+    && readFileSync('package.json', 'utf8').includes('2.32')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.32')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.32'"),
+    'v2.28：版本号四处同步');
+}
+
+// ===== v2.30 资源接线与结局页重制（CR-46 ~ CR-49）=====
+console.log('\n13) v2.29 资源接线');
+{
+  const g229 = readFileSync('src/styles/grammar-v229.css', 'utf8');
+  const ending = readFileSync('src/components/EndingScreen.tsx', 'utf8');
+  const paper = readFileSync('src/components/PaperPanel.tsx', 'utf8');
+  const namesSrc2 = readFileSync('src/engine/assetNames.ts', 'utf8');
+  const mainSrc2 = readFileSync('src/main.tsx', 'utf8');
+  const sceneSrc2 = readFileSync('src/components/SceneBackdrop.tsx', 'utf8');
+  const modals = readFileSync('src/components/NewModals.tsx', 'utf8');
+  const market = readFileSync('src/components/MarketPanel.tsx', 'utf8');
+
+  ok(mainSrc2.includes("grammar-v229.css"), 'v2.29：grammar-v229.css 已在 main.tsx 引入');
+
+  // CR-46 结局页
+  ok(ending.includes('endingImageById'), 'v2.29：结局页按结局 id 选插画（endingImageById）');
+  ok(ending.includes('sealName'), 'v2.29：结局页印鉴走 sealName 映射，不硬编码文件名');
+  ok(ending.includes('data-testid="free-roam"'), 'v2.29：结局页保留 free-roam 按钮契约');
+  ok(ending.includes('失败收尾态 · 不计入四结局'), 'v2.29：结局页保留失败态提示文案');
+  ok(/ending-scroll/.test(g229) && /\.ending-art/.test(g229) && /\.ending-ledger/.test(g229),
+    'v2.29：结局页叙事卷轴样式已定义（插画层/卷轴/账目表）');
+  ok(/\.ending-scroll[\s\S]{0,400}background-image/.test(g229),
+    'v2.29：结局卷轴铜轴做在 background-image 上（避免随内容滚动）');
+  ok(!/\.ending-scroll[\s\S]{0,600}position:\s*absolute[\s\S]{0,120}bottom:\s*0/.test(g229),
+    'v2.29：结局卷轴未使用 absolute+bottom 定位铜轴');
+
+  // 四张结局插画在库且规格合规
+  const endingImgs = ['ending_wash.webp', 'ending_market.webp', 'ending_demon.webp', 'ending_ascend.webp'];
+  const missEnd = endingImgs.filter(n => !existsSync(join('public/assets/final', n)));
+  ok(missEnd.length === 0, `v2.29：四张结局插画在 final 目录齐全（缺 ${missEnd.join(',') || '无'}）`);
+
+  // CR-47 印章
+  const sealImgs = ['seal_xianmeng.png', 'seal_momen.png', 'seal_lingfang.png'];
+  const missSeal = sealImgs.filter(n => !existsSync(join('public/assets/final', n)));
+  ok(missSeal.length === 0, `v2.29：三枚印章在 final 目录齐全（缺 ${missSeal.join(',') || '无'}）`);
+  ok(modals.includes("sealName('xianmeng')"), 'v2.29：仙盟听证窗已盖仙盟印鉴');
+  ok(market.includes("sealName('momen')"), 'v2.29：魔门债务卡已盖魔门印鉴');
+  ok(/\.modal-seal/.test(g229) && /\.debt-seal/.test(g229), 'v2.29：印鉴样式已定义');
+
+  // CR-48 真宣纸纹底
+  ok(paper.includes('paper-tile') && paper.includes('assetUrl(') && paper.includes('tile_paper.png'),
+    'v2.29：PaperPanel 以 inline style 注入真宣纸纹（CSS 相对 url 按样式表解析会多一层路径）');
+  ok(!paper.includes('--paper-tile'),
+    'v2.29：真纸纹未通过 var() 塞进 CSS 规则（var 展开后仍按样式表解析）');
+  ok(/\.paper-tile/.test(g229) && /mix-blend-mode:\s*multiply/.test(readFileSync('src/styles/theme-v227.css', 'utf8')),
+    'v2.29：真纸纹接入独立图层且保留 multiply 混色');
+  ok(existsSync(join('public/assets/final', 'tile_paper.png')), 'v2.29：tile_paper.png 在库');
+
+  // CR-49 灵坊全景
+  ok(/lingfang:\s*'panorama_lingfang\.webp'/.test(namesSrc2), 'v2.29：SCENE_MAP 已登记灵坊全景场景');
+  ok(/hub:\s*'lingfang'/.test(readFileSync('src/App.tsx', 'utf8')), 'v2.29：玄圃玉主页改用全景场景');
+  ok(sceneSrc2.includes("data-pano"), 'v2.29：SceneBackdrop 已标记全景图（用于构图与压暗）');
+
+  ok(readFileSync('version.json', 'utf8').includes('2.32')
+    && readFileSync('package.json', 'utf8').includes('2.32')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.32')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.32'"),
+    'v2.29：版本号四处同步');
+}
+
+// ===== v2.30 左栏顶对齐（CR-50 ~ CR-52）=====
+console.log('\n14) v2.30 左栏顶对齐');
+{
+  const g = readFileSync('src/styles/global.css', 'utf8');
+  const g228 = readFileSync('src/styles/grammar-v228.css', 'utf8');
+  const app = readFileSync('src/App.tsx', 'utf8');
+
+  // CR-50：左栏不得再被写死的 top 顶下去
+  // 回归背景：v2.28 把 .nav-rail 的 position 改成 relative，却漏清 global.css 的
+  // top:150px —— relative 下 top 变成真实位移，左栏比主内容区低 150px，顶部空一块。
+  // 注意：正则只认「声明行」（分号结尾、允许中间空格），不能匹配注释里的说明文字。
+  const declOf = (src, selector) => {
+    const blk = (src.match(new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}')) || ['', ''])[1];
+    return blk;
+  };
+  const railBlock = declOf(g, '.app-shell.in-game .nav-rail');
+  ok(!/^\s*top:\s*150px\s*;/m.test(railBlock),
+    'v2.30 CR-50：左栏未残留写死的 top:150px（曾把左栏整体下推 150px）');
+  ok(/position:\s*sticky/.test(railBlock) && /var\(--gib-h/.test(railBlock),
+    'v2.30 CR-50：左栏改为 sticky + 动态 top（--gib-h）');
+  const railBlock228 = declOf(g228, '.app-shell.in-game .nav-rail');
+  ok(!/^\s*position:\s*relative\s*;/m.test(railBlock228),
+    'v2.30 CR-50：v2.28 层的 relative 已改回 sticky（relative 会让 top 变成真实位移）');
+
+  // CR-51：顶栏高度动态注入
+  ok(/--gib-h/.test(app) && /ResizeObserver/.test(app),
+    'v2.30 CR-51：App.tsx 用 ResizeObserver 实测顶栏高度注入 --gib-h');
+  ok(/gibHeight/.test(app) && /shellRef/.test(app),
+    'v2.30 CR-51：顶栏高度经 shellRef 写回 style（通知条出现/消失自动跟随）');
+
+  // CR-52：右栏同步跟随，不再被顶栏遮住
+  const sideBlock = (g.match(/\.app-shell\.in-game \.side-column\s*\{[^}]*\}/) || [''])[0];
+  ok(/position:\s*sticky/.test(sideBlock) && /var\(--gib-h/.test(sideBlock),
+    'v2.30 CR-52：右栏 top 跟随顶栏动态高度（长页滚动不再被顶栏遮挡）');
+}
+
+console.log('\n15) v2.31 资源接线（52 张）');
+{
+  const names = readFileSync('src/engine/assetNames.ts', 'utf8');
+  const gib = readFileSync('src/components/GlobalInfoBar.tsx', 'utf8');
+  const rail = readFileSync('src/components/NavRail.tsx', 'utf8');
+  const fg = readFileSync('src/components/FormationGrid.tsx', 'utf8');
+  const pi = readFileSync('src/components/ProductIcon.tsx', 'utf8');
+  const at = readFileSync('src/components/AlchemyTable.tsx', 'utf8');
+  const ar = readFileSync('src/components/AccountRoom.tsx', 'utf8');
+  const g = readFileSync('src/styles/global.css', 'utf8');
+  const g229 = readFileSync('src/styles/grammar-v229.css', 'utf8');
+  const audit = readFileSync('scripts/asset-audit.mjs', 'utf8');
+
+  // CR-53：品质图标文件名不补零（ui_quality_1~6，补零成 02 会 404 到 placeholder）
+  const qBlock = (names.match(/export const qualityIconName[\s\S]*?;\n/) || [''])[0];
+  ok(/ui_quality_\$\{/.test(qBlock) && !/padStart/.test(qBlock),
+    'v2.31 CR-53：品质图标文件名不补零（ui_quality_1~6，补零会 404）');
+
+  // CR-54：天时图标必须按天时中文名映射，不得按下标
+  const wBlock = (names.match(/const WEATHER_ICON_IDS[\s\S]*?\n\};/) || [''])[0];
+  ok(/灵雨如酥/.test(wBlock) && /岁暮天寒/.test(wBlock) && /ui_weather_/.test(wBlock),
+    'v2.31 CR-54：天时图标按 12 个天时中文名映射（非月份下标）');
+  ok(/ui_weather_\$\{String\(m\)\.padStart\(2, '0'\)\}/.test(names),
+    'v2.31 CR-54：天时图标回退路径用两位补零（ui_weather_01~12）');
+
+  // CR-55：顶栏接入资源图标 + 天时图标
+  ok(/resIconName\('tainted'\)/.test(gib) && /resIconName\('clean'\)/.test(gib)
+    && /resIconName\('merit'\)/.test(gib) && /resIconName\('karma'\)/.test(gib),
+    'v2.31 CR-55：顶栏四项资源全部接入 ui_res_* 图标');
+  ok(/weatherIconName\(weather, state\.month\)/.test(gib),
+    'v2.31 CR-55：顶栏接入天时图标');
+
+  // CR-56：左栏 18 个按钮全部带图标
+  ok(/NavIcon/.test(rail) && /ui_nav_hub/.test(names) && /ui_nav_month/.test(names),
+    'v2.31 CR-56：左栏接入 ui_nav_* 菜单图标');
+  const navKeys = ['hub', 'customer', 'goods', 'karma', 'alchemy', 'codex', 'garden',
+    'disciples', 'merit', 'contract', 'market', 'courier', 'contacts', 'visitor',
+    'reputation', 'relief', 'settings', 'month'];
+  const navMissing = navKeys.filter(k => !new RegExp(`${k}:\\s*'ui_nav_`).test(names));
+  ok(navMissing.length === 0,
+    'v2.31 CR-56：18 个导航图标映射齐全' + (navMissing.length ? `（缺 ${navMissing.join(',')}）` : ''));
+
+  // CR-57：阵材图接入（FormationGrid 目前是未接线的死代码，映射先备好）
+  ok(/componentImageName/.test(fg) && /component_wood\.png/.test(names),
+    'v2.31 CR-57：阵材图映射与调用就位（FormationGrid 组件本体待接线）');
+
+  // CR-58：品质角标，且 quality<2 也显示（原逻辑裸奔）
+  ok(/product-icon-quality/.test(pi) && /qualityIconName/.test(pi),
+    'v2.31 CR-58：丹药品质角标接入 ui_quality_*');
+  ok(/quality >= 1/.test(pi),
+    'v2.31 CR-58：quality=1 也显示品阶（原本 quality<2 完全不显示）');
+
+  // CR-59：页面内联天时图标（丹房 / 账房）
+  ok(/weatherIconName/.test(at) && /weatherIconName/.test(ar),
+    'v2.31 CR-59：丹房与账房页接入天时图标');
+
+  // CR-60：左栏加宽到 196px（170px 下标题与底部按钮会折行）
+  ok(/grid-template-columns:\s*196px/.test(g),
+    'v2.31 CR-60：左栏加宽至 196px（170px 下菜单文字会折成两行）');
+  ok(/nav-group-title[\s\S]{0,200}white-space:\s*nowrap/.test(g229),
+    'v2.31 CR-60：左栏标题与底部按钮文字不折行');
+
+  // CR-61：审计展开表补齐，避免把已接线的图判成"待接线"
+  ok(/'act_':/.test(audit) && /'ui_weather_':/.test(audit) && /'ui_quality_':/.test(audit),
+    'v2.31 CR-61：审计展开表含 act_/ui_weather_/ui_quality_（不再误判待接线）');
+
+  // V32-21：PENDING 白名单只剩 3 张（内容待定的三位 NPC 立绘）
+  // 直接数白名单的「条目数」而不是 png 字面量：
+  // contact 是 Array.from({length:16}) 展开的、portrait 是模板串，都不是字面量。
+  const auditLines = audit.split('\n');
+  const pendStart = auditLines.findIndex(l => l.includes('const PENDING = ['));
+  let pendEnd = pendStart;
+  for (let i = pendStart; i < auditLines.length; i++) {
+    if (/^\];/.test(auditLines[i])) { pendEnd = i; break; }
+  }
+  const pendText = auditLines.slice(pendStart, pendEnd + 1).join('\n');
+  const contactCount = (pendText.match(/length:\s*(\d+)/) || [0, 0])[1];
+  const portraitCount = (pendText.match(/'portrait_npc_\w+'/g) || []).length;
+  const pendTotal = Number(contactCount) + portraitCount;
+  ok(pendTotal === 3,
+    `V32-21：PENDING 白名单剩 3 张（实际 ${pendTotal} = contact ${contactCount} + portrait ${portraitCount}）`);
+
+  // CR-63：已接线的 ui_* / component_* / act_* 不得留在白名单里
+  ok(!/ui_res_causal/.test(pendText) && !/ui_nav_hub/.test(pendText)
+    && !/component_furnace/.test(pendText) && !/act_01/.test(pendText),
+    'v2.31 CR-63：已接线的图组已从 PENDING 白名单移除');
+}
+
+// ========== v2.32 阶段1：附件A 经济底座（V32-01~05） ==========
+console.log('\nV32-1) 阶段1：额度 / 倍率 / 发货天数 / 许愿池升级');
+{
+  const H = E.HEAT_CONFIG;
+  ok(H.highConvertRatio === 0.7, 'V32-04：许愿池门槛系数为 0.7');
+  ok(JSON.stringify(H.wishingWellLevelCosts) === '[0,300,500,700]'
+    && JSON.stringify(H.wishingWellLevelQuota) === '[0,500,1000,1500]'
+    && JSON.stringify(H.wishingWellLevelMultipliers) === '[1,2,4,6]',
+  'V32-04：许愿池 Lv0~3 费用 / 额度 / 倍率三级表齐全');
+
+  const quotaOf = (rank, rep, merit, lvl) => {
+    const s = E.freshState();
+    s.marketRank = rank; s.reputation = rep; s.resources.merit = merit;
+    s.flags.wishingWellLevel = lvl;
+    return E.convertQuota(s);
+  };
+  ok(quotaOf(1, 0, 0, 0) === 500, 'V32-01：额度档1 开局 = 500');
+  ok(quotaOf(2, 50, 30, 0) === 956, 'V32-01：额度档2 中期 = 956');
+  ok(quotaOf(2, 20, 100, 2) === 1820, 'V32-01：额度档3 后期 = 1820');
+  ok(quotaOf(3, 0, 150, 3) === 2430, 'V32-01：额度档4 后期大单 = 2430');
+  ok(quotaOf(4, 100, 150, 3) === 3130, 'V32-01：额度档5 全满配 = 3130');
+  ok(quotaOf(1, -10, 0, 0) === 500, 'V32-01：声望为负按 0 计');
+  ok(quotaOf(9, 0, 0, 0) === 500 + 8 * 200, 'V32-01：身份 >4 不 clamp');
+
+  const mulOf = (rank, rep, lvl, id) => {
+    const s = E.freshState();
+    s.marketRank = rank; s.reputation = rep; s.flags.wishingWellLevel = lvl;
+    return E.totalMultiplier(s, id ?? 'merit_bridge');
+  };
+  const r2 = n => Number(n.toFixed(2));
+  ok(r2(mulOf(4, 100, 0)) === 1, 'V32-05：倍率档1 Lv0 恒 ×1');
+  ok(r2(mulOf(2, 50, 1)) === 2.4, 'V32-05：倍率档2 ×2.4');
+  ok(r2(mulOf(3, 100, 2)) === 5.6, 'V32-05：倍率档3 ×5.6');
+  ok(r2(mulOf(4, 100, 3)) === 9, 'V32-05：倍率档4 ×9');
+  ok(r2(mulOf(4, 200, 3)) === 10.2, 'V32-05：倍率档5 ×10.2');
+  ok(r2(mulOf(2, 50, 1, 'merit_porridge')) === 2.4, 'V32-05：施粥棚在四项白名单内');
+  const absolveId = read('src/data/meritActions.json').find(a => a.kind === 'absolve')?.id;
+  ok(!!absolveId && r2(mulOf(4, 200, 3, absolveId)) === 1, 'V32-05：消业项恒 ×1');
+
+  // 门槛累计（可中断、未达标不清零）+ 升级标志同清 + 连升被拦
+  let a = E.freshState(); a.phase = 'playing'; a.flags.highConvertStreak = 1;
+  a.convertUsed = Math.ceil(E.convertQuota(a) * H.highConvertRatio); a.day = 29;
+  ok(E.reducer(a, { type: 'RUN_AUDIT' }).flags.canBuildWishingWell === true,
+    'V32-04：累计第 2 次达标即可修建');
+  let b = E.freshState(); b.phase = 'playing'; b.flags.highConvertStreak = 1;
+  b.convertUsed = 0; b.day = 29;
+  ok(E.reducer(b, { type: 'RUN_AUDIT' }).flags.highConvertStreak === 1,
+    'V32-04：未达标不清零（可中断）');
+  let w = E.freshState(); w.phase = 'playing'; w.flags.canBuildWishingWell = true;
+  w.flags.highConvertStreak = 2; w.resources.clean = 3000;
+  const up = E.reducer(w, { type: 'BUILD_WISHING_WELL' });
+  ok(E.getWellLevel(up) === 1 && up.flags.highConvertStreak === 0 && up.flags.canBuildWishingWell === false,
+    'V32-04：升级后 highConvertStreak 与 canBuildWishingWell 同清');
+  ok(E.reducer(up, { type: 'BUILD_WISHING_WELL' }) === up, 'V32-04：标志清零后连升被拦');
+  let w2 = JSON.parse(JSON.stringify(up));
+  w2.flags.canBuildWishingWell = true; w2.resources.clean = 1000;
+  const lv2 = E.reducer(w2, { type: 'BUILD_WISHING_WELL' });
+  ok(E.getWellLevel(lv2) === 2 && lv2.resources.clean === 500, 'V32-04：Lv1→Lv2 扣 500 香火');
+
+  const legacy = E.freshState();
+  legacy.version = '2.32'; legacy.flags.wishingWellBuilt = true;
+  delete legacy.flags.wishingWellLevel;
+  ok(E.getWellLevel(E.migrate(legacy)) === 1, 'V32-04：老档布尔存档迁移为 Lv1');
+
+  const expectDays = [[[4, 5], [7, 8]], [[3, 4], [6, 7]], [[3, 3], [6, 6]]];
+  ok(JSON.stringify(E.SHIPMENT_METHODS.map(m => [m.daysShort, m.daysLong])) === JSON.stringify(expectDays),
+    'V32-02：三运力基准 4-5/7-8、3-4/6-7、3/6');
+  const fd = H.factionDistance;
+  ok(fd.sect === 0.9 && fd.guild === 1 && fd.ghost === 1.2, 'V32-02：买家系数 0.9/1.0/1.2');
+  ok(Math.max(3, Math.round(3 * fd.sect)) === 3 && Math.round(8 * fd.ghost) === 10,
+    'V32-02：乘系数后实际 3~10 天，意外封顶 12 天');
+  const cSrc = readFileSync('src/engine/contracts.ts', 'utf8');
+  ok(/factionDistance\[first\.faction\]/.test(cSrc) && /Math\.max\(3,\s*Math\.round\(base \* factor\)\)/.test(cSrc),
+    'V32-02：dispatch 应用买家系数与 3 天下限');
+  const evState = E.freshState();
+  evState.shipments = [{ id: 'SH_V32', totalDays: 10 }];
+  E.applyEventEffects(evState, { delay: 5 });
+  ok(evState.shipments[0].totalDays === 12, 'V32-02：events.delay 同样封顶 12 天');
+  ok(readFileSync('src/engine/journey.ts', 'utf8').includes('十二日上限'),
+    'V32-02：journey 文案统一为十二日');
+  const nmSrc = readFileSync('src/components/NewModals.tsx', 'utf8');
+  ok(nmSrc.includes('getShipmentMethod') && nmSrc.includes('买家远近会影响实际天数'),
+    'V32-02：发货弹窗天数与系数提示同源可见');
+  const mhSrc = readFileSync('src/components/MeritHall.tsx', 'utf8');
+  ok(mhSrc.includes('totalMultiplier(state, a.id)') && !mhSrc.includes('boostOf'),
+    'V32-05：功德堂删本地倍率副本，改读引擎函数');
+}
+
+// ========== v2.32 阶段2：活动耗时与接单上限（V32-25 / V32-26） ==========
+console.log('\nV32-2) 阶段2：活动恒 1 天 / 待发与在册上限');
+{
+  const activityActions = ['CRAFT', 'DO_MERIT', 'PROMOTE_DISCIPLE', 'DISPATCH',
+    'SELL_DREGS', 'SCAVENGE', 'DO_LABOR', 'PAWN_ASSET', 'NAME_RECIPE', 'SAMPLE_LOYAL'];
+  const bad = [];
+  for (const type of activityActions) {
+    for (let i = 0; i < 20; i++) {
+      if (E.costOf({ type }) !== 1) { bad.push(type); break; }
+    }
+  }
+  ok(bad.length === 0, `V32-25：10 类活动耗时重复采样恒 1 天（异常 ${bad.join(',') || '无'}）`);
+  ok(E.costOf({ type: 'APPLY_RECIPE', codexId: 'X', autoBuy: true }) === 1
+    && E.costOf({ type: 'APPLY_RECIPE', codexId: 'X', autoBuy: false }) === 0,
+  'V32-25：一键配料含购药 1 天、不购药 0 天');
+  ok(E.costOf({ type: 'RESOLVE_EVENT' }) === 1 && E.costOf({ type: 'CLAIM_VISITOR' }) === 1
+    && E.costOf({ type: 'PLANT_HERB', plotIndex: 0, herbId: 'HERB_GANLUGEN' }) === 0
+    && E.costOf({ type: 'REST_DAYS', days: 10 }) === 0,
+  'V32-25：事件/访客仍 1 天，零耗时操作与静修不受影响');
+  ok(JSON.stringify(E.RELIEF.labor.days) === '[1,1]', 'V32-25：relief.labor.days 已对齐 [1,1]');
+  const j = read('src/data/journeyEvents.json');
+  const detour = j.events.find(e => e.id === 'ev_bandit').options.find(o => o.id === 'detour');
+  ok(detour.effects.days === 1 && detour.label.includes('1 天'), 'V32-25：绕路 +1 天且文案同步');
+  ok(!/import\s*\{[^}]*randInt/.test(readFileSync('src/engine/time.ts', 'utf8')),
+    'V32-25：time.ts 已移除 randInt 死引用');
+
+  const lim = [1, 2, 3, 4, 9].map(r => E.acceptedLimit({ marketRank: r }));
+  ok(lim.join(',') === '3,4,5,6,6', `V32-26：待发上限 3/4/5/6/6（实际 ${lim}）`);
+  ok(E.heldLimit({ marketRank: 1 }) === 6, 'V32-26：在册硬顶 = 待发 + 3');
+
+  const mkCt = (id, status) => ({
+    id, title: '测试榜文', faction: 'sect', requiredProduct: 'P01', minQuality: 3,
+    quantity: 1, dueMonth: 9, rewardTainted: 180, karmaGain: 0, requiredRank: 1,
+    status, preferredEffects: []
+  });
+  let g = E.freshState(); g.marketRank = 1; g.phase = 'playing';
+  g.contracts = [0, 1, 2].map(i => mkCt(`C${i}`, 'accepted'));
+  g.shipments = g.contracts.map((c, i) => ({
+    id: `S${i}`, contractId: c.id, contractIds: [c.id], courier: 'paper', route: 'long',
+    productIds: ['P01'], departDay: 1, totalDays: 6, elapsedDays: 0, presetSuccess: true
+  }));
+  g.contracts.push(mkCt('C_EXTRA', 'available'));
+  const accepted = E.reducer(g, { type: 'ACCEPT_CONTRACT', id: 'C_EXTRA' });
+  ok(accepted.contracts.find(c => c.id === 'C_EXTRA').status === 'accepted',
+    'V32-26：3 单在途时仍可接第 4 单（在途不占待发）');
+  let full = E.freshState(); full.marketRank = 1; full.phase = 'playing';
+  full.contracts = [0, 1, 2].map(i => mkCt(`F${i}`, 'accepted'));
+  full.contracts.push(mkCt('F_EXTRA', 'available'));
+  ok(E.reducer(full, { type: 'ACCEPT_CONTRACT', id: 'F_EXTRA' }) === full,
+    'V32-26：rank1 待发满 3 后拒接');
+  let held = JSON.parse(JSON.stringify(accepted));
+  held.contracts = [0, 1, 2, 3, 4, 5].map(i => mkCt(`H${i}`, 'accepted'));
+  held.shipments = held.contracts.slice(0, 3).map((c, i) => ({
+    id: `HS${i}`, contractId: c.id, contractIds: [c.id], courier: 'paper', route: 'long',
+    productIds: ['P01'], departDay: 1, totalDays: 6, elapsedDays: 0, presetSuccess: true
+  }));
+  held.contracts.push(mkCt('H_EXTRA', 'available'));
+  ok(E.reducer(held, { type: 'ACCEPT_CONTRACT', id: 'H_EXTRA' }) === held,
+    'V32-26：在册满 6 后即使待发未满也拒接');
+  const cb = readFileSync('src/components/ContractBoard.tsx', 'utf8');
+  ok(!/持有上限 3/.test(cb) && cb.includes('待发 {pending.length}/{limit}')
+    && cb.includes("'待发已满'") && cb.includes("'在途过多'"),
+  'V32-26：榜文墙文案同源且无字面量 3');
+}
+
+// ========== v2.32 阶段3：附件D 买家系统（V32-21~24） ==========
+console.log('\nV32-3) 阶段3：18 客户 / 头像 / 预算 / 批量结算');
+{
+  const clients = E.CLIENTS;
+  ok(clients.length === 18, `V32-21：客户档案应 18 条（实际 ${clients.length}）`);
+  const perFaction = ['sect', 'guild', 'ghost'].map(f => clients.filter(c => c.faction === f).length);
+  ok(perFaction.join(',') === '6,6,6', `V32-21：每势力恰好 6 人（实际 ${perFaction}）`);
+  const unlocked = [2, 3, 4, 5].map(s => clients.filter(c => c.unlockStage <= s).length);
+  ok(unlocked.join(',') === '6,12,15,18', `V32-21：阶段解锁 6/12/15/18（实际 ${unlocked}）`);
+  ok(clients.every(c => c.titleTemplate === '{shortName}求购{productName}'
+    && ['budgetBase', 'budgetGrowth'].every(k => !(k in c))),
+  'V32-21：标题模板统一且不写客户预算字段');
+  const st2 = E.freshState(); st2.stage = 2;
+  const cs2 = E.generateContracts(st2);
+  ok(cs2.length > 0 && cs2.every(c => !!c.clientId && c.title.includes(
+    clients.find(cl => cl.id === c.clientId)?.shortName ?? '#')),
+  'V32-21：榜文标题带具名客户短名');
+  ok(clients.every(c => c.contactId in initial.contacts), 'V32-21：18 客户的联系人键均在 20 键表内');
+  ok(Object.keys(initial.contacts).length === 20 && Object.keys(initial.npcStatus).length === 20,
+    'V32-21：初始存档 contacts/npcStatus 各 20 键');
+
+  const avatars = Object.keys(initial.contacts).map(k => E.contactImageName(k));
+  ok(avatars.length === 20 && new Set(avatars).size === 20
+    && avatars.every(n => /^contact_(0[1-9]|1[0-9]|20)\.png$/.test(n)),
+  `V32-21：20 键头像一对一且不落兜底（实际去重 ${new Set(avatars).size}）`);
+  for (const dir of ['public/assets/final', 'public/assets/placeholder']) {
+    const files = readdirSync(dir).filter(f => /^contact_\d{2}\.png$/.test(f));
+    const bad = files.filter(f => {
+      const b = readFileSync(join(dir, f));
+      const w = b.readUInt32BE(16), h = b.readUInt32BE(20);
+      // 仓内 head 实际为 192×240（96×120 的 2x 高清版），两种都接受，通道必须 RGBA
+      return !((w === 96 && h === 120) || (w === 192 && h === 240)) || b[25] !== 6;
+    });
+    ok(files.length === 20 && bad.length === 0,
+      `V32-21：${dir} 应 20 张 96×120 RGBA（实际 ${files.length} 张，规格异常 ${bad.join(',') || '无'}）`);
+  }
+
+  const budgetOf = (month, rank, f) => {
+    const st = E.freshState();
+    st.month = month; st.marketRank = rank; st.contacts[E.NPC_OF[f]] = 0;
+    return E.buyerBudget(st, f);
+  };
+  ok([budgetOf(1, 1, 'sect'), budgetOf(1, 1, 'guild'), budgetOf(1, 1, 'ghost')].join(',') === '602,1040,1687',
+    'V32-22：单笔预算封顶 602/1040/1687');
+  ok([budgetOf(4, 1, 'sect'), budgetOf(4, 1, 'guild'), budgetOf(4, 1, 'ghost')].join(',') === '1204,2080,3374',
+    'V32-22：4~6 月两单预算 1204/2080/3374');
+  ok([budgetOf(7, 1, 'sect'), budgetOf(7, 1, 'guild'), budgetOf(7, 1, 'ghost')].join(',') === '1806,3120,5061',
+    'V32-22：7 月+ 三单预算 1806/3120/5061');
+  ok([budgetOf(7, 3, 'sect'), budgetOf(7, 3, 'guild'), budgetOf(7, 3, 'ghost')].join(',') === '2408,4160,6748',
+    'V32-22：身份 3 四单预算 2408/4160/6748');
+  ok([budgetOf(7, 5, 'sect'), budgetOf(7, 5, 'guild'), budgetOf(7, 5, 'ghost')].join(',') === '3010,5200,8435',
+    'V32-22：身份 5 封顶五单 3010/5200/8435');
+  ok(!/CLIENTS/.test(readFileSync('src/engine/market.ts', 'utf8')),
+    'V32-22：预算公式不读客户表（客户人数不影响预算）');
+
+  const mkBulkCt = id => ({
+    id, title: '批量榜文', faction: 'sect', requiredProduct: 'P01', minQuality: 1,
+    quantity: 1, dueMonth: 9, rewardTainted: 100, karmaGain: 0, requiredRank: 1,
+    status: 'accepted', preferredEffects: []
+  });
+  const mkBulkShip = (trusteed, overdue) => ({
+    id: 'SH_BULK', contractId: 'B1', contractIds: ['B1', 'B2'], courier: 'paper', route: 'short',
+    productIds: ['P01'], departDay: 1, totalDays: 3, elapsedDays: 0, presetSuccess: true,
+    trusteed,
+    payloads: ['B1', 'B2'].map(() => ({ productId: 'P01', quality: 3, effects: [] }))
+  });
+  let bulk = E.freshState(); bulk.phase = 'playing'; bulk.factions.sect = 50;
+  bulk.contracts = ['B1', 'B2'].map(mkBulkCt);
+  const bulkResult = E.arrive(bulk, mkBulkShip(false, false));
+  ok(bulkResult.paid === 200 && bulk.contracts.every(c => c.status === 'done')
+    && bulk.shipments.length === 0,
+  `V32-24：2 份契约同运单全部结算（paid=${bulkResult.paid}）`);
+  ok(bulk.factions.sect === 60, 'V32-23：亲手交付势力交情 +5');
+
+  let trustee = E.freshState(); trustee.phase = 'playing'; trustee.factions.sect = 50;
+  trustee.contracts = ['B1', 'B2'].map(mkBulkCt);
+  E.arrive(trustee, mkBulkShip(true, false));
+  ok(trustee.factions.sect === 50, 'V32-23：托管交付不涨交情');
+  let late = E.freshState(); late.phase = 'playing'; late.month = 3; late.factions.sect = 50;
+  late.contracts = ['B1', 'B2'].map(id => ({ ...mkBulkCt(id), dueMonth: 1 }));
+  E.arrive(late, mkBulkShip(true, true));
+  ok(late.factions.sect === 40, 'V32-23：托管逾期仍逐单扣交情 -5（2 单共 -10）');
+
+  const residue = { id: 'P01', name: '残丹', quality: 1, effects: [], quantity: 1, isResidue: true };
+  const sun = clients.find(c => c.id === 'sunYaren');
+  ok(E.canFulfill({ ...mkBulkCt('T'), allowResidue: sun.allowResidue, minQuality: 1 }, residue) === true
+    && E.canFulfill(mkBulkCt('T'), residue) === false,
+  'V32-24：残丹仅孙牙人可交，其余客户与老契约不可交');
+  const wuming = clients.find(c => c.id === 'wumingKe');
+  let oddState = E.freshState(); oddState.stage = 3; oddState.factions.magic = 60;
+  const oddContracts = E.generateContracts(oddState).filter(c => c.clientId === wuming.id);
+  ok(oddContracts.length > 0 && oddContracts.every(c => /^O\d{2}$/.test(c.requiredProduct)),
+    'V32-24：无名客榜文恒奇方');
+  ok(E.ODD_RECIPES.length === 8, 'V32-24：奇方池仍 8 条，未扩池');
+  const karmaByClient = Object.fromEntries(clients.filter(c => c.faction === 'ghost').map(c => [c.id, c.karmaGain]));
+  ok(karmaByClient.guiYeNiang === 15 && karmaByClient.guiShouZhou === 5
+    && karmaByClient.wumingKe === 0 && karmaByClient.youYuanKe === 20,
+  'V32-24：鬼市业障按客户下沉（夜娘 15 / 鬼手周 5 / 无名客 0 / 幽渊客 20）');
+}
+
+console.log('\n32) v2.32 阶段 4 · 附件 B 收口（V32-08/09/07/11）');
+{
+  // ---- V32-08 品质溢价：加法叠加 180 + 27(词条15%) + 18(品质10%) = 225 ----
+  const ct8 = {
+    id: 'CT_X', title: '基准榜文', faction: 'sect', requiredProduct: 'P01', minQuality: 2,
+    quantity: 1, dueMonth: 3, rewardTainted: 180, karmaGain: 0, requiredRank: 1,
+    status: 'accepted', preferredEffects: ['qingxin', 'chengyi'], loyal: false
+  };
+  // 只命中 1 个词条（+15%），品质 6（+10%）
+  const prod6 = { id: 'P01', name: '清心丹', quality: 6, effects: ['qingxin'], quantity: 1 };
+  const prod3 = { id: 'P01', name: '清心丹', quality: 3, effects: ['qingxin'], quantity: 1 };
+  ok(E.estimateReward(ct8, prod6) === 225,
+    `V32-08：品质溢价加法叠加 180+27+18=225（实测 ${E.estimateReward(ct8, prod6)}）`);
+  ok(E.estimateReward(ct8, prod3) === 207,
+    `V32-08：品质 3 无品质溢价 180+27=207（实测 ${E.estimateReward(ct8, prod3)}）`);
+  ok(E.estimateReward(ct8, undefined) === 180, 'V32-08：无成品时返回基础价 180');
+  ok(E.qualityPremiumRate(5) === 0.05 && E.qualityPremiumRate(6) === 0.10 && E.qualityPremiumRate(3) === 0,
+    'V32-08：品质 5 +5% / 6 +10% / 3 及以下无溢价');
+
+  // ---- V32-09 超额结算：按绝对超单数取档 8/6/5/5 折 ----
+  ok(E.quotaOverflowRateFor(1).rate === 0.8 && E.quotaOverflowRateFor(2).rate === 0.8
+    && E.quotaOverflowRateFor(3).rate === 0.6 && E.quotaOverflowRateFor(4).rate === 0.6
+    && E.quotaOverflowRateFor(5).rate === 0.5 && E.quotaOverflowRateFor(6).rate === 0.5
+    && E.quotaOverflowRateFor(7).rate === 0.5,
+    'V32-09：超额单数 1~2→8折 / 3~4→6折 / 5~6→5折 / 7+→5折');
+  const mkSrCt = (id, reward) => ({
+    id, title: '超额榜文', faction: 'sect', requiredProduct: 'P01', minQuality: 1,
+    quantity: 1, dueMonth: 3, rewardTainted: reward, karmaGain: 0, requiredRank: 1,
+    status: 'accepted', preferredEffects: [], loyal: false
+  });
+  const srBase = E.freshState(); srBase.marketRank = 1;   // quota = 5
+  for (let i = 0; i < 5; i++) E.settleReward(srBase, mkSrCt('C' + i, 100), 100);
+  const over1 = E.settleReward(srBase, mkSrCt('C6', 100), 100);
+  ok(over1.paid === 80 && over1.lines.some(l => l.includes('超额')),
+    `V32-09：第 6 单为超额第 1 单，按 8 折结算（实付 ${over1.paid}）`);
+  const sr3 = E.freshState(); sr3.marketRank = 1; sr3.fulfilledQuota.sect = 7;
+  const over3 = E.settleReward(sr3, mkSrCt('X3', 100), 100);
+  ok(over3.paid === 60, `V32-09：超额第 3 单按 6 折结算（实付 ${over3.paid}）`);
+  const sr5 = E.freshState(); sr5.marketRank = 1; sr5.fulfilledQuota.sect = 9;
+  const over5 = E.settleReward(sr5, mkSrCt('X5', 100), 100);
+  ok(over5.paid === 50, `V32-09：超额第 5 单按 5 折结算（实付 ${over5.paid}）`);
+  const sr7 = E.freshState(); sr7.marketRank = 1; sr7.fulfilledQuota.sect = 11;
+  const over7 = E.settleReward(sr7, mkSrCt('X7', 100), 100);
+  ok(over7.paid === 50 && over7.lines.some(l => l.includes('开拓新客源')),
+    `V32-09：超额第 7 单按 5 折结算并附阿墨提示（实付 ${over7.paid}）`);
+  ok(srBase.fulfilledQuota.sect === 6, 'V32-09：超额单仍计入本月履约数');
+
+  // ---- V32-07 托管产能 / 分成 / 月费 ----
+  ok(E.BALANCE.trusteeship.actionsByStage['2'] === 1 && E.BALANCE.trusteeship.actionsByStage['3'] === 2
+    && E.BALANCE.trusteeship.actionsByStage['4'] === 4 && E.BALANCE.trusteeship.actionsByStage['5'] === 4,
+    'V32-07：产能档位 2→1 / 3→2 / 4→4 / 5→4');
+  ok(E.BALANCE.trusteeship.failRateByRank['1'] === 0.05
+    && E.BALANCE.trusteeship.failRateByRank['2'] === 0.08
+    && E.BALANCE.trusteeship.failRateByRank['3'] === 0.10,
+    'V32-07：失误率分层 阶位1 5% / 阶位2 8% / 阶位3 10%');
+  ok(E.BALANCE.trusteeship.shareRateByKind.purchase === 0.05
+    && E.BALANCE.trusteeship.shareRateByKind.brew === 0.10
+    && E.BALANCE.trusteeship.shareRateByKind.deliver === 0.05,
+    'V32-07：分成档位 采购 5% / 成丹 10% / 递送 5%');
+  // 月费只算 baseFee × 阶段系数，不叠加弟子 salary
+  const feeSt = E.freshState();
+  feeSt.stage = 4;
+  feeSt.disciples = [{ id: 'D1', name: '弟子', rank: 2, hired: true, salary: 16, affinity: 'fire', unlocked: {} }];
+  feeSt.trusteeship = [{
+    discipleId: 'D1', kind: 'purchase', pref: {}, sprite: '灵仆', lastTarget: '',
+    task: { label: '空闲', etaDays: 0, status: '空闲' }, recentFail: ''
+  }];
+  ok(E.totalMonthlyFee(feeSt) === 160,
+    `V32-07：月费 = baseFee 80 × 阶段系数 2.0 = 160，不再叠加 salary 16（实测 ${E.totalMonthlyFee(feeSt)}）`);
+  const salaryDeduct = ['src/engine/economy.ts', 'src/engine/state.ts', 'src/engine/trusteeship.ts']
+    .flatMap(f => readFileSync(f, 'utf8').split('\n'))
+    .filter(l => /salary/.test(l) && /clean\s*[-+]=/.test(l));
+  ok(salaryDeduct.length === 0, 'V32-07：salary 不再参与香火扣费（账期只扣 baseFee + 分成 + 任职保证金）');
+  // 采购分成 = 成功次数 × 药材 cost × 5%
+  const shareSt = E.freshState();
+  shareSt.stage = 2; shareSt.resources.clean = 5000;
+  shareSt.candidates = E.rollCandidates(shareSt, 1);
+  const shareD = E.recruitDisciple(shareSt, shareSt.candidates[0].id);
+  E.setTrustee(shareSt, shareD.id, 'purchase');
+  const invKeys = Object.keys(shareSt.inventory);
+  const lowestHerb = invKeys.reduce((b, k) =>
+    (shareSt.inventory[k] ?? 0) < (shareSt.inventory[b] ?? 0) ? k : b, invKeys[0]);
+  const herbCost = E.HERBS.find(h => h.id === lowestHerb)?.cost ?? 0;
+  const shareRes = E.executeTrusteeship(shareSt);
+  const okN = shareRes.filter(r => r.kind === 'purchase' && r.ok).length;
+  const expectShare = okN * herbCost * 0.05;
+  const gotShare = Number(shareSt.flags.pendingTrusteeShare?.purchase ?? 0);
+  ok(okN > 0 && Math.abs(gotShare - expectShare) < 0.001,
+    `V32-07：采购分成 = 成功 ${okN} 次 × 药材成本 ${herbCost} × 5% = ${expectShare.toFixed(2)}（实测 ${gotShare.toFixed(2)}）`);
+
+  // ---- V32-11 任职保证金与弹劾 ----
+  ok(E.OFFICES.length === 3 && E.OFFICES.every(o => o.maintenanceFee === 200)
+    && E.OFFICES.find(o => o.id === 'regulator')?.minReputation === 60
+    && E.OFFICES.find(o => o.id === 'appraiser')?.minReputation === 70
+    && E.OFFICES.find(o => o.id === 'courierEnvoy')?.minReputation === 50,
+    'V32-11：三职位保证金各 200，声望维持线 60/70/50');
+  const imp = E.freshState();
+  imp.stage = 5; imp.ending = 'wash'; imp.month = 10; imp.reputation = 60;
+  imp.office = { role: 'appraiser', switchedMonth: 8, tasks: ['A1', 'A2', 'A3'] };
+  imp.flags.officeTask_A1 = true;
+  const impeached = E.checkImpeachment(imp);
+  ok(impeached === '丹药品鉴官' && imp.office === null && imp.reputation === 50
+    && imp.flags.impeachedUntilMonth === 13 && imp.flags.officeTask_A1 === false,
+    'V32-11：弹劾免职 + 声望 -10 + 任务链作废 + 记三月冷却');
+  ok(E.canEnterOffice(imp) === false, 'V32-11：弹劾冷却期内不得复任');
+  imp.month = 14;
+  ok(E.canEnterOffice(imp) === true, 'V32-11：冷却期满后可复任');
+
+  // ---- V32-10 商队 15 香火扣费，余额不足不发货不扣费 ----
+  const beastSt = E.freshState();
+  beastSt.stage = 3; beastSt.day = 5;
+  beastSt.contracts = [{
+    id: 'BC1', title: '商队榜文', faction: 'sect', requiredProduct: 'P01', minQuality: 1,
+    quantity: 1, dueMonth: 6, rewardTainted: 100, karmaGain: 0, requiredRank: 1,
+    status: 'accepted', preferredEffects: [], loyal: false
+  }];
+  beastSt.products = [{ id: 'P01', name: '清心丹', quality: 3, effects: [], quantity: 1 }];
+  beastSt.resources.clean = 5;
+  const beastFail = E.dispatch(beastSt, ['BC1'], 'beast', 'short', {});
+  ok(beastFail === null && beastSt.resources.clean === 5,
+    'V32-10：商队余额不足不发货也不扣费');
+  beastSt.resources.clean = 100;
+  const beastOk = E.dispatch(beastSt, ['BC1'], 'beast', 'short', {});
+  ok(!!beastOk && beastSt.resources.clean === 85,
+    `V32-10：商队每次扣 15 香火（实测 ${100 - beastSt.resources.clean}）`);
+}
+
+console.log('\n33) v2.32 阶段 5 · 附件 C 视觉反馈收口（V32-13~20）');
+{
+  const readSrc = f => readFileSync(f, 'utf8');
+
+  // ---- 七类动效统一读「界面动效」开关（sanxiu_anim）----
+  const animFiles = [
+    ['资源弹跳', 'src/components/GlobalInfoBar.tsx'],
+    ['开炉光效', 'src/components/AlchemyResultModal.tsx'],
+    ['炉火与投料位移', 'src/components/AlchemyTable.tsx'],
+    ['运单移动', 'src/components/CourierPage.tsx'],
+    ['阿墨表情', 'src/components/AssistantBoy.tsx'],
+    ['坊内视图', 'src/components/WorkshopView.tsx'],
+    ['事件图标', 'src/components/EventModal.tsx'],
+    ['月末场景', 'src/components/AuditModal.tsx'],
+  ];
+  const missingSwitch = animFiles.filter(([, f]) => !/useAnim|sanxiu_anim/.test(readSrc(f)));
+  ok(missingSwitch.length === 0,
+    `V32-20：七类动效全部读同一开关 sanxiu_anim（缺 ${missingSwitch.map(x => x[0]).join('、') || '无'}）`);
+
+  // ---- 资源弹跳只读：组件内不得出现 dispatch ----
+  ok(!/dispatch\s*\(/.test(readSrc('src/components/GlobalInfoBar.tsx')),
+    'V32-13：GlobalInfoBar 只读展示，不写 state、不 dispatch');
+
+  // ---- 打字机 data-fulltext 巡检兼容 ----
+  const abSrc = readSrc('src/components/AssistantBoy.tsx');
+  ok(/data-fulltext/.test(abSrc) && /assistant-typing/.test(abSrc) && /assistant-mood/.test(abSrc),
+    'V32-16：阿墨气泡带 data-fulltext 完整文本 + 打字机样式 + 表情角标');
+
+  // ---- 月末三段文字折叠不删（仍在 details 内，textContent 可读）----
+  const auditSrc = readSrc('src/components/AuditModal.tsx');
+  ok(/data-testid="audit-details"/.test(auditSrc)
+    && /考评分明细/.test(auditSrc) && /本月流水/.test(auditSrc) && /本月纪事/.test(auditSrc)
+    && /<details/.test(auditSrc) && /audit-skip-anim/.test(auditSrc),
+    'V32-19：月末三段原文保留在 details 内，默认收起，且提供「跳过动画」按钮');
+
+  // ---- 事件场景图标：16 条全量映射 + 选项图标 ----
+  const evJson = JSON.parse(readSrc('src/data/events.json'));
+  const visuals = JSON.parse(readSrc('src/data/eventVisuals.json'));
+  ok(evJson.length === 16, `V32-18：事件共 16 条（实际 ${evJson.length}）`);
+  const optCount = evJson.reduce((n, e) => n + e.options.length, 0);
+  const toneMissing = evJson.flatMap(e => e.options.filter(o => o.effects.resultTone !== 'good' && o.effects.resultTone !== 'bad'));
+  ok(toneMissing.length === 0,
+    `V32-18：${optCount} 个选项全部标注 resultTone（缺 ${toneMissing.length}）`);
+  const visualIds = new Set(visuals.map(v => v.id));
+  const visualMissing = evJson.filter(e => !visualIds.has(e.id));
+  ok(visualMissing.length === 0 && visuals.every(v => v.icon && v.color),
+    `V32-18：16 条事件场景图标全量映射且非空（缺 ${visualMissing.length}）`);
+  const visualSrc = readSrc('src/engine/eventVisuals.ts');
+  ok(/export function eventVisualOf/.test(visualSrc) && /export function optionIconOf/.test(visualSrc),
+    'V32-18：eventVisualOf / optionIconOf 均已导出（事件与途中事件共用）');
+
+  // ---- 事件选项 id 与数值未被改动（逐条含 id/label/effects 非空）----
+  const optBad = evJson.flatMap(e => e.options.filter(o => !o.id || !o.label || !o.effects));
+  ok(optBad.length === 0, `V32-18：选项 id / 文案 / effects 齐全未改（异常 ${optBad.length}）`);
+
+  // ---- 炉火只读判定：不得把火候接到成丹率或品质 ----
+  const atSrc = readSrc('src/components/AlchemyTable.tsx');
+  ok(/state\.brew\.heat/.test(atSrc) && !/flame[^"]*rate/.test(atSrc),
+    'V32-14：炉火高度只读 state.brew.heat 三档，不接成丹率/品质判定');
+
+  // ---- 动效样式层已接入且含降级 ----
+  const animCss = readSrc('src/styles/anim-v232.css');
+  const needCls = ['res-changed', 'res-float', 'flame-', 'reveal-gold', 'ship-route-walker',
+    'assistant-shake', 'event-result-good', 'audit-scene', 'screen-shake'];
+  const cssMissing = needCls.filter(c => !animCss.includes(c));
+  ok(cssMissing.length === 0 && /prefers-reduced-motion/.test(animCss) && /max-width: 900px/.test(animCss),
+    `V32-20：动效样式层齐备（缺 ${cssMissing.join('、') || '无'}）且含小屏与 reduced-motion 降级`);
+  ok(/anim-v232\.css/.test(readSrc('src/main.tsx')),
+    'V32-20：动效样式层已在 main.tsx 引入（删一行即回滚）');
+
+  // ---- 设置页文案改为「界面动效」并覆盖七类 ----
+  const setSrc = readSrc('src/components/SettingsPage.tsx');
+  ok(/界面动效/.test(setSrc) && /资源弹跳/.test(setSrc) && /月末场景/.test(setSrc),
+    'V32-20：设置页标题改「界面动效」，说明覆盖七类动效');
 }
 
 unlinkSync(outfile);

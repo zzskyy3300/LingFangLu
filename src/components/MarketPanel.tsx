@@ -3,7 +3,7 @@ import { buyerBudget, sampleProgress } from '../engine/market';
 import { contractFactionName, monthLabel, RELIEF, getContactName } from '../engine/data';
 import { reliefVisible, canRelief } from '../engine/relief';
 import { AssetImage } from './AssetImage';
-import { buyerImageName } from '../engine/assetNames';
+import { buyerImageName, sealName } from '../engine/assetNames';
 
 interface Props {
   state: GameState;
@@ -27,7 +27,9 @@ export function MarketPanel({ state, dispatch, onBack }: Props) {
       </div>
 
       {state.debt && (
-        <div className="card" style={{ marginBottom: 12, borderColor: 'var(--red)' }}>
+        <div className="card debt-card" style={{ marginBottom: 12, borderColor: 'var(--red)' }}>
+          {/* v2.29 CR-47：魔门印鉴 */}
+          <AssetImage name={sealName('momen')} className="debt-seal" alt="魔门印鉴" />
           <div className="title" style={{ color: 'var(--red)' }}>魔门债务</div>
           <div className="meta">欠 {getContactName('magicPatron')} {state.debt.amount} 香火，{monthLabel(state.debt.dueMonth)}到期。逾期将结清债务并增加业障。</div>
         </div>

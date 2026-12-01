@@ -1,6 +1,5 @@
 {
   "baseChance": { "short": 0.033, "long": 0.073 },
-  "heatBonus": 0.10,
   "heatThreshold": 70,
   "events": [
     { "id": "ev_check", "title": "路引稽查", "text": "巡卒拦下车队，要查路引。",
@@ -11,7 +10,7 @@
       ] },
     { "id": "ev_bandit", "title": "山匪劫掠", "text": "山道上跳出一伙匪人。",
       "options": [
-        { "id": "detour", "label": "绕路（多耗 2 天）", "effects": { "days": 2 } },
+        { "id": "detour", "label": "绕路（多耗 1 天）", "effects": { "days": 1 } },
         { "id": "drop", "label": "弃货（损失 1 份）", "effects": { "cargo": -1 } },
         { "id": "fight", "label": "御敌", "effects": { "fightRoll": true } }
       ] },

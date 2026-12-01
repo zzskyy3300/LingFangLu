@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>散修灵坊录 · v2.28 新增精细图片预览</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#1e2421;color:#e8e3d6;padding-bottom:60px;
+  background-image:radial-gradient(circle at 18% 0%,rgba(176,139,62,.10),transparent 44%)}
+.head{max-width:1120px;margin:0 auto;padding:26px 24px 14px}
+.head h1{font-size:25px;font-weight:500;letter-spacing:.05em}
+.head p{margin-top:9px;font-size:13px;color:#a7b0a8;line-height:1.9;max-width:960px}
+.ok{margin-top:12px;padding:10px 13px;border-left:3px solid #6f9b78;background:rgba(111,155,120,.12);font-size:12px;color:#bcd8c1;line-height:1.8}
+.warn{margin-top:10px;padding:10px 13px;border-left:3px solid var(--seal,#a33b32);background:rgba(163,59,50,.12);font-size:12px;color:#dcc0b6;line-height:1.8}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+.sec{margin-top:28px;border-top:1px solid rgba(176,139,62,.22);padding-top:20px}
+.sec h2{font-size:17px;font-weight:500;color:#f0e9d8;margin-bottom:4px}
+.sec .d{font-size:12px;color:#9aa49a;line-height:1.8;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.card{border:1px solid rgba(176,139,62,.28);border-radius:3px;overflow:hidden;background:rgba(246,242,230,.96)}
+.card .img{width:100%;aspect-ratio:16/9;display:block;object-fit:cover;background:#e9e5d8}
+.card.wide{grid-column:1/-1}
+.card.wide .img{aspect-ratio:auto}
+.card .body{padding:12px 14px}
+.card .body b{font-size:14px;font-weight:500;color:#1c453f}
+.card .body .file{font-size:11px;color:#8d958f;margin:4px 0 8px}
+.card .body .use{font-size:12px;color:#59635e;line-height:1.8}
+.demo{position:relative;height:124px;overflow:hidden;border-radius:3px;background:#f6f2e6}
+.demo img{width:100%;height:100%;object-fit:cover}
+.demo::after{content:'';position:absolute;inset:0;background:linear-gradient(to bottom,rgba(251,250,245,0) 0,rgba(251,250,245,.96) 96px,rgba(251,250,245,.99) 108px)}
+.lbl{font-size:11px;color:#c9b27a;margin-top:8px}
+.orn{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.orn .o{background:#f6f2e6;border-radius:2px;padding:14px;height:180px;position:relative;overflow:hidden}
+.orn .o img{width:100%;height:100%;object-fit:contain}
+.orn .o span{position:absolute;left:10px;bottom:8px;font-size:11px;color:#59635e}
+.foot{max-width:1120px;margin:32px auto 0;padding:18px 24px;border-top:1px solid rgba(176,139,62,.22);font-size:12px;color:#9aa49a;line-height:2}
+.foot b{color:#d8bd7c;font-weight:500}
+@media(max-width:820px){.grid,.orn{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div class="head">
+  <h1>v2.28 · 新增精细图片预览</h1>
+  <p>沿用 v2.27 的同一套水墨工笔淡彩风格提示词（青绿 / 赭金 / 黛蓝 / 朱砂，米白纸底，留白雾气），新生成 6 张场景图 + 3 张纹样图。以下全部为样张，<b style="color:#d8bd7c">尚未装进工程</b>，确认后才复制到 public/assets/final/。</p>
+  <div class="ok">风格核对：炉火青铜鼎、驿路商队卷轴与现有 bg_alchemy / bg_courier 同一画风；无文字、无印章、无水印；弹窗切片图下半部自然融进纸面。</div>
+  <div class="warn">图片只放在工作区 <b>linfang_v228_final/</b>，程序仍停在 v2.27，未改任何代码。</div>
+</div>
+
+<div class="wrap">
+
+<section class="sec">
+  <h2>一、弹窗顶部叙事切片（原神手法）</h2>
+  <p class="d">用途：给结算、炼丹、阶段、访客四类弹窗加 108px 场景裁片，底缘渐隐融纸。当前弹窗是纯白顶，加上后能形成"章节感"。下方演示裁片实际效果。</p>
+  <div class="grid">
+    <div class="card">
+      <img class="img" src="_preview/linfang_v228_final/modal_brew.webp" alt="开炉丹成">
+      <div class="body"><b>modal_brew · 开炉丹成</b><div class="file">modal_brew.webp · 1440×810</div><div class="use">用于炼丹结果弹窗。青铜丹炉 + 橙红炉火 + 冷月窗，下半部融纸。</div></div>
+    </div>
+    <div class="card">
+      <img class="img" src="_preview/linfang_v228_final/modal_audit.webp" alt="账房结算">
+      <div class="body"><b>modal_audit · 账房结算</b><div class="file">modal_audit.webp · 1440×810</div><div class="use">用于月度审计弹窗。账簿、铜钱、算盘、油纸灯、雨竹窗。</div></div>
+    </div>
+    <div class="card">
+      <img class="img" src="_preview/linfang_v228_final/modal_stage.webp" alt="幕间阶段">
+      <div class="body"><b>modal_stage · 幕间阶段</b><div class="file">modal_stage.webp · 1440×810</div><div class="use">用于阶段推进弹窗。仙盟殿堂冷金氛围，柱列与香雾光束。</div></div>
+    </div>
+    <div class="card">
+      <img class="img" src="_preview/linfang_v228_final/modal_visitor.webp" alt="访客交货">
+      <div class="body"><b>modal_visitor · 访客交货</b><div class="file">modal_visitor.webp · 1440×810</div><div class="use">用于访客交货确认。山门前访客持包裹，松竹与灯笼。</div></div>
+    </div>
+  </div>
+  <div class="lbl">↓ 裁片套用示意（顶部 124px 场景，底缘融纸）</div>
+  <div class="demo"><img src="_preview/linfang_v228_final/modal_brew.webp" alt=""></div>
+</section>
+
+<section class="sec">
+  <h2>二、超宽场景（Moon 手法 · 21:9）</h2>
+  <p class="d">用途：灵坊全景用于"玄圃玉"沉浸呈现，驿路卷轴用于运单页横向长卷。都是大图定调、不塞信息，文字压在留白处。</p>
+  <div class="grid">
+    <div class="card wide">
+      <img class="img" src="_preview/linfang_v228_final/panorama_lingfang.webp" alt="玄圃玉全景">
+      <div class="body"><b>panorama_lingfang · 玄圃玉全景</b><div class="file">panorama_lingfang.webp · 2016×864（21:9）</div><div class="use">山坳中的完整灵坊：主殿、丹房烟、层叠药圃、木桥溪流，远山云海与晨光。</div></div>
+    </div>
+    <div class="card wide">
+      <img class="img" src="_preview/linfang_v228_final/scroll_road.webp" alt="驿路卷轴">
+      <div class="body"><b>scroll_road · 驿路卷轴</b><div class="file">scroll_road.webp · 2016×864（21:9）</div><div class="use">横向长卷：商队与驿使沿山路前行，驿站在山脊，群峰渐入金色雾霭。</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>三、纹样装饰（光荣手法 · 代码绘制）</h2>
+  <p class="d">用途：面板四角回纹、章节分隔云纹、顶缘缠枝带。透明底淡金，可直接叠在绢帛纸面上。AI 画回纹容易断线，这类精确纹样用 PIL 绘制更规整，和朱印/纸纹同一套做法。</p>
+  <div class="orn">
+    <div class="o"><img src="_preview/linfang_v228_final/ornament_corner.png" alt="回纹角花"><span>ornament_corner · 回纹角花</span></div>
+    <div class="o"><img src="_preview/linfang_v228_final/ornament_divider.png" alt="云纹分隔"><span>ornament_divider · 云纹分隔</span></div>
+    <div class="o"><img src="_preview/linfang_v228_final/ornament_border.png" alt="缠枝纹"><span>ornament_border · 缠枝纹带</span></div>
+  </div>
+</section>
+
+</div>
+
+<div class="foot">
+  <b>请确认：</b>① 6 张场景图风格是否吻合、是否都要保留；② 弹窗切片是否值得接（需改 4 个弹窗组件）；③ 21:9 卷轴是否用于运单页；④ 三张纹样哪些要装进工程。<br>
+  确认后我会把选中的图复制到 public/assets/final/，并按选定方案改程序、升 v2.28、跑全套测试，再出需求文档。未确认前程序和素材都不动。
+</div>
+
+</body>
+</html>

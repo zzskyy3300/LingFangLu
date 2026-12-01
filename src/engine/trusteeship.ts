@@ -134,15 +134,20 @@ export interface TrusteeResult {
 export function executeTrusteeship(s: GameState): TrusteeResult[] {
   const results: TrusteeResult[] = [];
   if (s.stage < 2) return results;
-  const actions = actionsForStage(s.stage);
-  const failBase = BALANCE.trusteeship.failRate;
+  // v2.32 V32-07：产出分成在托管执行时累计，月初与 baseFee、任职保证金合并扣一次
+  const share = (s.flags.pendingTrusteeShare ?? { purchase: 0, brew: 0, deliver: 0 }) as Record<TrusteeKind, number>;
+  s.flags.pendingTrusteeShare = share;
 
   for (const t of [...s.trusteeship]) {
     const d = s.disciples.find(x => x.id === t.discipleId && x.hired);
     if (!d) continue;
+    const rank = Number(d.rank ?? 1);
+    // v2.32 V32-07：产能参数化——Stage 基数 + 阶位修正 + 木灵根采购加成
+    const actions = Math.max(1, actionsForStage(s.stage) + (rank - 2)
+      + (t.kind === 'purchase' && d.affinity === 'wood' ? 1 : 0));
+    const failRate = clamp(BALANCE.trusteeship.failRateByRank[String(rank)] ?? 0.08, 0, 1);
     for (let i = 0; i < actions; i++) {
       // v2.5 CR-10：保留失误率，移除扣忠诚/低忠诚加成（灵仆无忠诚之心）
-      const failRate = clamp(failBase, 0, 1);
       if (rng() < failRate) {
         t.task = { label: `${trusteeKindName(t.kind)}失误`, etaDays: 0, status: '失误' };
         t.recentFail = `${s.month}月${trusteeKindName(t.kind)}出现纰漏`;
@@ -155,6 +160,9 @@ export function executeTrusteeship(s: GameState): TrusteeResult[] {
       if (t.kind === 'purchase') {
         if (target.id) {
           s.inventory[target.id] = (s.inventory[target.id] ?? 0) + 1;
+          // v2.32 V32-07：采购分成基数 = 成功次数 × 药材 cost（不额外花香火，采购分支本就免费入库）
+          share.purchase += (HERBS.find(h => h.id === target.id)?.cost ?? 0)
+            * BALANCE.trusteeship.shareRateByKind.purchase;
           // v2.8：任务文案用中文名，不把 HERB_xxx 之类原始 ID 暴露给玩家
           const herbName = HERBS.find(h => h.id === target.id)?.name ?? target.id;
           t.task = { label: `采购${herbName}`, etaDays: 1, status: '采购中' };
@@ -182,6 +190,9 @@ export function executeTrusteeship(s: GameState): TrusteeResult[] {
             });
           }
           t.task = { label: `开炉${getProductDef(recipe.productId).name}`, etaDays: 2, status: '开炉中' };
+          // v2.32 V32-07：成丹分成基数取丹药基础价值（无显式字段时按势力基准 100）
+          const baseValue = (getProductDef(recipe.productId) as { baseValue?: number }).baseValue ?? 100;
+          share.brew += baseValue * BALANCE.trusteeship.shareRateByKind.brew;
           results.push({ kind: t.kind, ok: true, detail: `${d.name}开炉成丹 1 份` });
         }
       } else if (target.id) {

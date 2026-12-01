@@ -105,6 +105,27 @@ export interface Contract {
   loyal?: boolean;
   /** 高价值契约：发货时可选择亲自押送 */
   highValue?: boolean;
+  /** v2.32 V32-21：具名客户；老档 undefined，展示/结算按 faction → NPC_OF 兜底 */
+  clientId?: string;
+  /** v2.32 V32-24：仅孙牙人可交残丹；老档 undefined 视为不可交 */
+  allowResidue?: boolean;
+}
+
+/** v2.32 V32-21：具名客户档案，预算不随客户人数累加 */
+export interface Client {
+  id: string;
+  name: string;
+  shortName: string;
+  faction: ContractFaction;
+  contactId: ContactKey;
+  unlockStage: number;
+  minQuality: Quality;
+  dueRange: [number, number];
+  preferredEffects: string[];
+  allowResidue: boolean;
+  allowOddOnly: boolean;
+  karmaGain: number;
+  titleTemplate: string;
 }
 
 export interface Product {
@@ -221,6 +242,23 @@ export interface ContactsState {
   official: number;
   magicPatron: number;
   allianceWitness: number;
+  /** v2.32 V32-21：16 位具名客户联系人（玄真复用 sectElder、夜娘复用 magicPatron） */
+  zhouMing: number;
+  liuZhanglao: number;
+  suQinglan: number;
+  chenZhishi: number;
+  wuDantong: number;
+  qianZhanggui: number;
+  sunYaren: number;
+  luZhanggui: number;
+  heZhangfang: number;
+  zhaoXingshang: number;
+  jinWanlou: number;
+  wumingKe: number;
+  guiShouZhou: number;
+  heiPaoKe: number;
+  mengPopo: number;
+  youYuanKe: number;
 }
 export type ContactKey = keyof ContactsState;
 
@@ -376,6 +414,9 @@ export interface OfficeDef {
   name: string;
   desc: string;
   tasks: OfficeTaskDef[];
+  /** v2.32 V32-11：月度保证金与声望维持线 */
+  maintenanceFee: number;
+  minReputation: number;
 }
 
 export interface VisitorOrder {
@@ -400,6 +441,8 @@ export interface OfficeState {
   role: OfficeRole | null;
   switchedMonth: number;
   tasks: string[];
+  /** v2.32 V32-11：弹劾冷却至该月（含），migrate 老档补 0 */
+  impeachedUntilMonth?: number;
 }
 
 export interface BalanceRules {
@@ -409,9 +452,14 @@ export interface BalanceRules {
     baseFee: Record<TrusteeKind, number>;
     failRate: number;
     failRateRange: [number, number];
+    /** v2.32 V32-07：按灵仆阶位分层失误率，旧两字段仅兼容 */
+    failRateByRank: Record<string, number>;
+    shareRateByKind: Record<TrusteeKind, number>;
   };
   safetyStock: { monthsWindow: number; multiplier: number; defaultBase: number; noHistoryMul: number };
   overflowDiscount: { maxRatio: number | null; rate: number; hint?: string }[];
+  /** v2.32 V32-09：按绝对超单数分档，与 quota 取值无关 */
+  quotaOverflowByCount: { maxOver: number | null; rate: number; hint?: string }[];
   escort: { chanceMul: number; fightBonus: number };
   blackMarket: {
     startDay: number; endDay: number; cleanBonus: number;
@@ -436,6 +484,13 @@ export interface BalanceRules {
     maxDisciplesByStage: Record<string, number>;
     salaryOptions: number[];
   };
+}
+
+/** v2.32 V32-15：抵达飘字载荷（只读展示；序列化时剥离，不入存档） */
+export interface ArrivalFlashPayload {
+  paid: number;
+  title: string;
+  status: 'success' | 'discount' | 'fail';
 }
 
 export interface GameState {
@@ -502,7 +557,9 @@ export interface GameState {
   /** v2.3 CR-06：炼丹历史，永久保留，随存档持久化 */
   alchemyLog: AlchemyLogEntry[];
   evidence: string[];
-  flags: Record<string, boolean | number | string | string[] | AuditFlagValue | Record<ContractFaction, boolean> | JourneyEvent | null>;
+  flags: Record<string, boolean | number | string | string[] | AuditFlagValue
+    | Record<ContractFaction, boolean> | Record<TrusteeKind, number> | JourneyEvent
+    | ArrivalFlashPayload | null>;
   ending: string | null;
   log: string[];
   /** v2.5 CR-08：当前使用的存档槽位（1~3） */
@@ -605,6 +662,8 @@ export interface EventEffect {
   evidence?: string[];
   delay?: number;
   log?: string;
+  /** v2.32 V32-18：显式结果倾向（A8 拍板），不解析 messages 中文；缺省按数值符号兜底 */
+  resultTone?: 'good' | 'bad';
 }
 
 export interface EventOption {
@@ -639,6 +698,14 @@ export interface AssistantDef {
   oddQuip?: string;
   stageUpgradeLine?: string;
   cashWarningLine?: string;
+  /** v2.32 V32-06/09/19/24：相冲突侃 / 买家播报 / 月末总结（纯展示） */
+  clashQuip?: string;
+  buyerUnlockLine?: string;
+  budgetRiseLine?: string;
+  residueLine?: string;
+  /** v2.32 V32-09：履约超额提示（7 单以上档） */
+  quotaOverflowLine?: string;
+  auditSummary?: string;
   verbosity?: { more: string; normal: string; less: string };
 }
 
@@ -654,6 +721,15 @@ export interface HeatRules {
   wishingWellCost: number;
   wishingWellQuotaBonus: number;
   wishingWellMultiplier: number;
+  /** v2.32 V32-01/04/05：许愿池 Lv0~3 配置（索引=等级），旧三字段仅兼容读取 */
+  wishingWellLevelCosts: number[];
+  wishingWellLevelQuota: number[];
+  wishingWellLevelMultipliers: number[];
+  /** v2.32 V32-05：身份/声望对四项转换倍率的加成 */
+  meritRankBonusPerRank: number;
+  meritReputationBonusPer50: number;
+  /** v2.32 V32-02：买家远近系数 */
+  factionDistance: Record<ContractFaction, number>;
   absolveQuotaBase: number;
   absolveQuotaPerMerit: number;
   karmaPerHundredTainted: number;
@@ -682,7 +758,8 @@ export interface TrusteeshipRules {
 
 export interface JourneyConfig {
   baseChance: { short: number; long: number };
-  heatBonus: number;
+  /** v2.32 V32-10：旧字段仅兼容；统一读 heatRules.journeyHeatBonus */
+  heatBonus?: number;
   heatThreshold: number;
   events: JourneyEvent[];
 }
@@ -699,6 +776,8 @@ export interface ContractRules {
   overflowRate: number;
   /** v2.0：渐进折扣档位，缺省时回退 overflowRate */
   discountTiers?: { maxRatio: number | null; rate: number; hint?: string }[];
+  /** v2.32 V32-22：势力预算锚定用最高品质档（显式配置，不从客户表推导） */
+  budgetTopQuality: Record<ContractFaction, number>;
 }
 
 export type Action =

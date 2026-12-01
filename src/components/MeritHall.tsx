@@ -1,6 +1,6 @@
 import type { Action, GameState } from '../types/game';
 import { MERIT_ACTIONS, HEAT_CONFIG } from '../engine/data';
-import { convertQuota } from '../engine/state';
+import { convertQuota, getWellLevel, totalMultiplier } from '../engine/state';
 import { AssetImage } from './AssetImage';
 
 interface Props {
@@ -12,10 +12,13 @@ interface Props {
 export function MeritHall({ state, dispatch, onBack }: Props) {
   const quota = convertQuota(state);
   const remain = Math.max(0, quota - state.convertUsed);
-  // v2.21 CR-06：许愿池翻倍白名单，仅这三项显示翻倍后的消耗/香火
-  const wellBoostIds = ['merit_bridge', 'merit_shrine', 'merit_demon'];
-  const wellBuilt = !!state.flags.wishingWellBuilt;
-  const boostOf = (id: string) => wellBuilt && wellBoostIds.includes(id) ? HEAT_CONFIG.wishingWellMultiplier : 1;
+  // v2.32 V32-04/05：引擎与 UI 共用等级、倍率函数，禁止本地副本
+  const level = getWellLevel(state);
+  const wellMul = HEAT_CONFIG.wishingWellLevelMultipliers[level] ?? 1;
+  const rankPct = Math.round((state.marketRank - 1) * HEAT_CONFIG.meritRankBonusPerRank * 100);
+  const repPct = Math.round(Math.floor(Math.max(0, state.reputation) / 50) * HEAT_CONFIG.meritReputationBonusPer50 * 100);
+  const cost = HEAT_CONFIG.wishingWellLevelCosts[level + 1] ?? 0;
+  const canUpgrade = level < 3 && !!state.flags.canBuildWishingWell && state.resources.clean >= cost;
   const absolveQuotaTotal = HEAT_CONFIG.absolveQuotaBase + Math.floor(state.resources.merit / HEAT_CONFIG.absolveQuotaPerMerit);
   const absolveRemain = Math.max(0, absolveQuotaTotal - state.absolveUsed);
   const escrowFee = Math.ceil(state.resources.tainted * 0.08);
@@ -36,22 +39,25 @@ export function MeritHall({ state, dispatch, onBack }: Props) {
         因果灵石<b>不能</b>直接购买升级。在此转换为香火灵石与功德。当前因果灵石：
         <b style={{ color: 'var(--red)' }}>{state.resources.tainted}</b> · 本月可转 <b>{remain}</b> / 共 {quota}
         <br />本月可消业 <b data-testid="absolve-quota">{absolveRemain}</b> / 共 {absolveQuotaTotal}
+        {level >= 1 && <><br />许愿池 Lv{level} · 因果转化 +{HEAT_CONFIG.wishingWellLevelQuota[level]} · 四项 ×{wellMul}
+        · 坊市身份 +{rankPct}% / 声望 +{repPct}%，合计 ×{Number((wellMul * (1 + rankPct / 100 + repPct / 100)).toFixed(2))}</>}
       </p>
       <div className="grid-2">
         {MERIT_ACTIONS.filter(a => a.kind !== 'absolve').map(a => {
-          const mul = boostOf(a.id);
-          const taintedCost = a.taintedCost * mul;
+          const mul = totalMultiplier(state, a.id);
+          const taintedCost = Math.round(a.taintedCost * mul);
           const affordable = state.resources.tainted >= taintedCost;
           const withinQuota = state.convertUsed + taintedCost <= quota;
           const ok = affordable && withinQuota;
-          const demonBoost = a.id === 'merit_demon' && state.factions.magic >= 70;
-          const cleanGain = demonBoost ? Math.round(a.cleanGain * mul * 1.2) : a.cleanGain * mul;
+          let rawClean = a.cleanGain * mul;
+          if (a.id === 'merit_demon' && state.factions.magic >= 70) rawClean *= 1.2;
+          const cleanGain = Math.round(rawClean);
           return (
             <div className="card" key={a.id}>
               <div className="option-with-icon">
                 <AssetImage name={`${a.id}.png`} className="option-icon" alt={a.name} />
                 <div className="title" style={{ margin: 0 }}>
-                  {a.name}{mul > 1 && <span className="warn-text" style={{ marginLeft: 6 }}>许愿池×2</span>}
+                  {a.name}{mul > 1 && <span className="warn-text" style={{ marginLeft: 6 }}>许愿池Lv{level} ×{Number(mul.toFixed(2))}</span>}
                 </div>
               </div>
               <div className="meta">
@@ -67,24 +73,23 @@ export function MeritHall({ state, dispatch, onBack }: Props) {
         })}
       </div>
 
-      {/* v2.21 CR-06：许愿池修建 */}
-      {(wellBuilt || state.flags.canBuildWishingWell) && (
+      {/* v2.32 V32-04：许愿池 Lv0~Lv3 升级 */}
+      {(level >= 1 || state.flags.canBuildWishingWell) && (
         <div className="card" data-testid="wishing-well-card" style={{ marginBottom: 12 }}>
-          <div className="title">修建许愿池</div>
+          <div className="title">许愿池 Lv{level}</div>
           <div className="meta">
-            {wellBuilt ? (
-              <>已修建：因果转化限额 +{HEAT_CONFIG.wishingWellQuotaBonus}，修灵桥 / 守护神庙捐献 / 魔门快渠 因果与香火 ×2，功德与交情不变。</>
+            {level >= 3 ? (
+              <>已满级：因果转化额度 +{HEAT_CONFIG.wishingWellLevelQuota[3]}，四项 ×{HEAT_CONFIG.wishingWellLevelMultipliers[3]}。</>
+            ) : level === 0 ? (
+              <>累计 2 个月因果转化额达当月限额 <b>70%</b>，可花 <b>{cost}</b> 香火修建：限额 +{HEAT_CONFIG.wishingWellLevelQuota[1]}、四项 ×{HEAT_CONFIG.wishingWellLevelMultipliers[1]}。</>
             ) : (
-              <>
-                连续 2 个月因果转化额达限额 80%，可花 <b>{HEAT_CONFIG.wishingWellCost}</b> 香火修建许愿池：
-                限额 +{HEAT_CONFIG.wishingWellQuotaBonus}，仅修灵桥 / 守护神庙捐献 / 魔门快渠的因果与香火 ×2（功德、交情、业障不变）。
-              </>
+              <>累计 2 个月达标可升级：花费 <b>{cost}</b> 香火 → Lv{level + 1}，限额 +{HEAT_CONFIG.wishingWellLevelQuota[level + 1]}、四项 ×{HEAT_CONFIG.wishingWellLevelMultipliers[level + 1]}（功德、交情、业障不变）。</>
             )}
           </div>
           <div className="actions">
-            <button className="small" data-testid="build-wishing-well" disabled={wellBuilt || state.resources.clean < HEAT_CONFIG.wishingWellCost}
+            <button className="small" data-testid="build-wishing-well" disabled={!canUpgrade}
               onClick={() => dispatch({ type: 'BUILD_WISHING_WELL' })}>
-              {wellBuilt ? '已修建' : `修建（${HEAT_CONFIG.wishingWellCost} 香火）`}
+              {level === 0 ? `修建（${cost} 香火）` : level >= 3 ? '已满级' : `升至 Lv${level + 1}（${cost} 香火）`}
             </button>
           </div>
         </div>

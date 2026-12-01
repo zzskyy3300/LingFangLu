@@ -103,16 +103,44 @@ ipcMain.handle('app:save-and-quit', async (event) => {
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    minWidth: 1024,
-    minHeight: 680,
+    // v2.28：默认「无边框满屏」且锁定 1920×1080 设计分辨率。
+    // 不用 fullscreen:true——那会跟着显示器原生分辨率走（4K 屏上 CSS 视口变 2560+），
+    // 破坏 1840 的栅格基准。F11 可临时切真全屏，Esc 退回 1920×1080。
+    width: 1920,
+    height: 1080,
+    minWidth: 1920,
+    minHeight: 1080,
+    maxWidth: 1920,
+    maxHeight: 1080,
+    frame: false,
+    resizable: false,
+    center: true,
     title: `散修灵坊录 · 流程验证版 v${version}`,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.cjs'),
       spellcheck: false
+    }
+  });
+
+  // F11 临时切真全屏；Esc 退回 1920×1080 无边框窗。
+  // 真全屏期间解除最大尺寸限制，否则部分平台不会放大到原生分辨率。
+  const backToFixed = () => {
+    win.setFullScreen(false);
+    win.setMaximumSize(1920, 1080);
+    win.setSize(1920, 1080);
+    win.center();
+  };
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F11') {
+      event.preventDefault();
+      if (win.isFullScreen()) backToFixed();
+      else { win.setMaximumSize(0, 0); win.setFullScreen(true); }
+    } else if (input.key === 'Escape' && win.isFullScreen()) {
+      event.preventDefault();
+      backToFixed();
     }
   });
 

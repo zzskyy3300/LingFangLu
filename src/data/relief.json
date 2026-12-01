@@ -12,7 +12,7 @@
     "baseClean": 10,
     "rankBonus": 2,
     "rankCap": 16,
-    "days": [1, 2]
+    "days": [1, 1]
   },
   "pawn": {
     "perMonth": 2,

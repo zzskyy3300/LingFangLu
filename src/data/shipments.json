@@ -1,17 +1,17 @@
 [
   {
     "id": "paper", "name": "纸人信使", "unlockRank": 1, "cost": 0,
-    "baseRate": 0.8, "daysShort": [2, 3], "daysLong": [5, 7], "batch": 1,
+    "baseRate": 0.8, "daysShort": [4, 5], "daysLong": [7, 8], "batch": 1,
     "feature": "免费，但易损；被劫后本月事件优先「信使被劫」"
   },
   {
     "id": "hire", "name": "雇佣信使", "unlockRank": 1, "cost": 0,
-    "baseRate": 0.95, "daysShort": [1, 2], "daysLong": [3, 4], "batch": 1,
+    "baseRate": 0.95, "daysShort": [3, 4], "daysLong": [6, 7], "batch": 1,
     "feature": "需先雇佣（月费 20 香火），成功率高，稳定可靠"
   },
   {
     "id": "beast", "name": "灵兽商队", "unlockRank": 2, "cost": 15,
-    "baseRate": 0.98, "daysShort": [1, 1], "daysLong": [2, 3], "batch": 3,
+    "baseRate": 0.98, "daysShort": [3, 3], "daysLong": [6, 6], "batch": 3,
     "feature": "第二幕解锁，一次可运 3 份契约，最快且遇劫率极低"
   }
 ]

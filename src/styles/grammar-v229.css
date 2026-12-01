@@ -1,0 +1,378 @@
+/* =====================================================================
+   v2.29 资源接线与结局页重制（CR-46 ~ CR-49）
+   ---------------------------------------------------------------------
+   本轮只做两件事：
+     1. 把工程里「已入库却从未引用」的 9 张资源全部接上；
+     2. 把结局页从旧版式升级为 v2.28 的叙事卷轴语法。
+   引入顺序：global.css → theme-v227.css → tokens.css → grammar-v228.css → grammar-v229.css
+   回滚点：删掉 main.tsx 里 grammar-v229.css 一行即回到 v2.28。
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   0. 结局页满幅修正
+   ---------------------------------------------------------------
+   v2.28 把 .app-shell.shell-bare 的 max-width:none 覆盖成了 1840px，
+   导致标题页与结局页在 1920 视口里两侧各露 40px 白边。
+   结局页要满幅铺插画，这里改回 none；标题页另由 .title-screen 自行居中。 */
+.app-shell.shell-bare {
+  max-width: none;
+  width: 100%;
+}
+
+/* ---------------------------------------------------------------
+   1. 结局页：叙事卷轴（v2.28 语法的延伸版）
+   ---------------------------------------------------------------
+   四张结局插画构图重心各不相同（洗冤中下 / 建市中右 / 投魔左 / 飞升中上），
+   所以插画只做氛围层，文字一律收进居中的卷轴笺，绝不压在图上。
+   铜轴做在 background-image 上：绝对定位的铜轴会随 overflow:auto 的内容滚动。 */
+.ending-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  overflow: hidden;
+  background: #0e1412;
+}
+.ending-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+}
+/* 压暗 + 四周渐晕，让卷轴从画面里浮出来 */
+.ending-art-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 90% at 50% 46%, rgba(14, 20, 18, .16), rgba(14, 20, 18, .80) 74%, rgba(14, 20, 18, .90) 100%),
+    linear-gradient(180deg, rgba(14, 20, 18, .46), rgba(14, 20, 18, .26) 42%, rgba(14, 20, 18, .66));
+}
+.ending-scroll {
+  position: relative;
+  z-index: 2;
+  width: min(880px, 86vw);
+  max-height: calc(100vh - 72px);
+  overflow: auto;
+  padding: 40px 56px 34px;
+  border: 1px solid rgba(176, 139, 62, .52);
+  border-radius: 3px;
+  background-image:
+    /* 上下铜轴：做在 background 上，不会随内容滚动 */
+    linear-gradient(90deg, transparent, #6d5324 8%, var(--gold-pale) 22%, #8a6a2e 50%, var(--gold-pale) 78%, #6d5324 92%, transparent),
+    linear-gradient(90deg, transparent, #6d5324 8%, var(--gold-pale) 22%, #8a6a2e 50%, var(--gold-pale) 78%, #6d5324 92%, transparent),
+    /* 纸面 */
+    linear-gradient(180deg, rgba(252, 250, 243, .965), rgba(243, 238, 224, .945));
+  background-size: 100% 5px, 100% 5px, auto;
+  background-position: left top, left bottom, center;
+  background-repeat: no-repeat;
+  box-shadow:
+    0 28px 70px rgba(10, 14, 13, .62),
+    inset 0 0 0 4px rgba(255, 255, 255, .40);
+}
+.ending-scroll-inner { position: relative; text-align: center; }
+
+.ending-kicker {
+  margin: 0 0 10px;
+  font-size: var(--fs-note);
+  font-weight: var(--fw-display);
+  letter-spacing: .6em;
+  text-indent: .6em;
+  /* 飞白在米白纸面上太虚，用淡墨压实 */
+  color: var(--ink-soft);
+  text-shadow: none;
+}
+.ending-name {
+  margin: 0;
+  font-size: 52px;
+  font-weight: var(--fw-display);
+  letter-spacing: .30em;
+  text-indent: .30em;
+  /* 深金：纸面上 --gold 太浅，用 --gold-leaf 压深保证可读 */
+  color: #8a6420;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .45);
+}
+.ending-name-dim { color: var(--ink-soft); }
+
+/* 印鉴：绝对定位在结局名右上角，pointer-events:none 不拦点击 */
+.ending-seal {
+  position: absolute;
+  right: 4px;
+  top: 20px;
+  width: 92px;
+  height: 92px;
+  pointer-events: none;
+}
+.ending-seal img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: .88;
+  transform: rotate(-4deg);
+  filter: drop-shadow(0 2px 4px rgba(120, 60, 44, .32));
+}
+.ending-fallback {
+  margin: 8px 0 0;
+  font-size: var(--fs-note);
+  text-shadow: none;
+}
+
+/* 金线分隔 + 菱形节点 */
+.ending-rule {
+  position: relative;
+  height: 14px;
+  margin: 16px auto 14px;
+  max-width: 380px;
+}
+.ending-rule::before {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; top: 50%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold-hair-strong) 22%, var(--gold-hair-strong) 78%, transparent);
+}
+.ending-rule i {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 7px; height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  transform: rotate(45deg);
+  background: var(--gold-pale);
+  box-shadow: 0 0 0 3px rgba(252, 250, 243, .92);
+}
+
+.ending-text {
+  margin: 0 auto;
+  max-width: 600px;
+  font-size: var(--fs-body);
+  line-height: 2.05;
+  color: var(--ink);
+  text-align: justify;
+  text-align-last: center;
+}
+
+/* 账目表：账页语汇，虚线行改实线表 */
+.ending-ledger {
+  margin: 22px auto 0;
+  max-width: 660px;
+  padding: 14px 20px;
+  border: 1px solid rgba(120, 112, 88, .28);
+  background: linear-gradient(180deg, rgba(255, 253, 247, .78), rgba(246, 242, 230, .66));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55);
+}
+.ending-ledger-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 5px 0;
+  font-size: var(--fs-body);
+  color: var(--ink-soft);
+}
+.ending-ledger-row + .ending-ledger-row {
+  border-top: 1px dashed rgba(120, 112, 88, .26);
+}
+.ending-ledger-row span { color: var(--ink-soft); }
+.ending-ledger-row b {
+  color: var(--jade-deep);
+  font-weight: var(--fw-display);
+  font-size: var(--fs-sub);
+  margin-right: 16px;
+}
+
+.ending-actions {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  margin-top: 22px;
+}
+.ending-hint {
+  margin: 12px 0 0;
+  font-size: var(--fs-micro);
+  color: var(--ink-faint);
+  text-shadow: none;
+}
+
+/* ---------------------------------------------------------------
+   2. 弹窗印鉴（仙盟 / 魔门）
+   ---------------------------------------------------------------
+   .modal[data-art] 顶部 104~124px 是场景切片，印鉴放在切片之下（top:132px）避免压图。 */
+.modal-seal {
+  position: absolute;
+  right: 18px;
+  top: 132px;
+  width: 54px;
+  height: 54px;
+  opacity: .80;
+  pointer-events: none;
+  transform: rotate(-5deg);
+  filter: drop-shadow(0 2px 3px rgba(120, 60, 44, .26));
+  z-index: 2;
+}
+/* 无切片的老弹窗，印鉴贴右上角即可 */
+.modal:not([data-art]) .modal-seal { top: 14px; }
+
+/* 魔门债务卡上的魔门印鉴 */
+.debt-card { position: relative; padding-right: 72px; }
+.debt-seal {
+  position: absolute;
+  right: 14px;
+  top: 12px;
+  width: 50px;
+  height: 50px;
+  opacity: .52;
+  pointer-events: none;
+  transform: rotate(-6deg);
+  filter: drop-shadow(0 1px 2px rgba(120, 60, 44, .24));
+}
+
+/* ---------------------------------------------------------------
+   3. 真宣纸纹底（tile_paper.png）
+   ---------------------------------------------------------------
+   【关键约束】CSS 里的相对 url() 按「样式表地址」解析
+   （dist/assets/index.css + ./assets/final/... → 多一层 assets，404），
+   只有 inline style 的 url() 按「文档地址」解析。
+   所以真图必须由 PaperPanel.tsx 写在 inline style 里，且独立成层，
+   绝不能通过 var() 塞进 CSS 规则的 background-image 列表。
+
+   层次：
+     .paper-tile (z-index 4) 真纸纹 —— 只乘在纸面上，在内容之下
+     .paper-tex  (z-index 5) 程序化纹理 —— 压在内容之上，保留 v2.27「纸纹覆字」质感 */
+.paper-tile {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: .46;
+  mix-blend-mode: multiply;
+  background-repeat: repeat;
+  background-size: 512px 512px;
+}
+.paper-tile.off { display: none; }
+
+/* 程序化纹理层略降透明度，补偿真纸纹叠加后整体偏暗 */
+.paper-tex { opacity: .42; }
+
+/* ---------------------------------------------------------------
+   4. 灵坊全景（panorama_lingfang.webp）
+   ---------------------------------------------------------------
+   全景整体比室内账房亮，压暗度从 .46 提到 .54 才不抢纸面文字；
+   object-position 偏左，把左侧主殿推到画面中部偏左，右侧云海留白给主区。
+   玄圃玉这一页的纸面比别页略薄（.84），让全景从纸下透出来——
+   全景本身是淡雅山景，透出后不干扰文字，反而有「灵坊就在纸后」的纵深。 */
+.scene-frame[data-pano='1'] .scene-img {
+  object-position: 22% center;
+}
+.app-shell[data-scene='lingfang'] {
+  background: rgba(243, 241, 232, .84);
+}
+
+/* ===============================================================
+   v2.31：资源图标接线（ui_res_* / ui_nav_* / ui_weather_* / ui_quality_* / component_*）
+   ---------------------------------------------------------------
+   放在最后一层，保证覆盖 v2.27/v2.28 的既有规则（深底浅字、特异性）。
+   关键约束：
+   1) 深底（顶栏 / 左栏）上的图标必须自带亮边，否则暗色图标糊进背景；
+   2) 图标一律 flex:none + object-fit:contain，不参与按钮的弹性伸缩，
+      防止 v2.30 修好的左栏 sticky 布局被图标撑破；
+   3) 按钮高度不变 —— 图标 18~22px，行高留白按原样。 */
+
+/* ---- 顶栏资源图标 ---- */
+.app-shell.in-game .gib-topbar .res-icon {
+  width: 17px; height: 17px;
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, .65));
+}
+
+/* ---- 顶栏天时图标 ---- */
+.app-shell.in-game .gib-weather {
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.app-shell.in-game .gib-weather-icon {
+  width: 19px; height: 19px; flex: none; object-fit: contain;
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, .55));
+}
+
+/* ---- 左栏菜单图标 ---- */
+.app-shell.in-game .nav-rail button {
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.app-shell.in-game .nav-rail .nav-icon {
+  width: 19px; height: 19px; flex: none; object-fit: contain;
+  opacity: .82;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, .55));
+  transition: opacity .15s ease, filter .15s ease;
+}
+.app-shell.in-game .nav-rail button:hover:not(:disabled) .nav-icon,
+.app-shell.in-game .nav-rail button.active .nav-icon {
+  opacity: 1;
+  filter: drop-shadow(0 0 4px rgba(176, 139, 62, .55));
+}
+/* 组标题（玄圃玉小世界）用主图标，略微放大以区分层级 */
+.app-shell.in-game .nav-rail .nav-group-title .nav-icon {
+  width: 21px; height: 21px; opacity: .92;
+}
+/* 窄屏（左栏转为顶部横排）时图标缩小，避免挤占标签空间 */
+@media (max-width: 1100px) {
+  .app-shell.in-game .nav-rail .nav-icon { width: 15px; height: 15px; }
+  .app-shell.in-game .nav-rail .nav-group-title .nav-icon { width: 16px; height: 16px; }
+}
+
+/* ---- 品质图标（v2.31：实物角标，叠在丹药右下角） ----
+   注意：.product-icon img 有 position:absolute; inset:0 的通用规则，
+   角标必须显式覆盖 inset/width/height，否则会被撑满整个图标框。 */
+.product-icon img.product-icon-quality {
+  position: absolute;
+  inset: auto;
+  right: -7px; bottom: -7px;
+  width: 22px; height: 22px;
+  object-fit: contain;
+  z-index: 3;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .45));
+  pointer-events: none;
+}
+/* 角标压在丹药外框上会糊（金辉框 vs 金珠），加一圈浅描边把两者分开 */
+.product-icon img.product-icon-quality:not(.sparkle) {
+  filter: drop-shadow(0 0 2px rgba(255, 252, 240, .95)) drop-shadow(0 1px 2px rgba(0, 0, 0, .45));
+}
+.product-icon img.product-icon-quality.sparkle {
+  filter: drop-shadow(0 0 6px rgba(255, 226, 150, .85));
+  animation: frameShine 2.2s ease-in-out infinite;
+}
+
+/* ---- 页面内联天时图标（丹房标签 / 账房正文） ---- */
+.inline-weather {
+  display: inline-flex; align-items: center; gap: 5px;
+  vertical-align: middle;
+}
+.inline-weather-icon {
+  width: 17px; height: 17px; flex: none; object-fit: contain;
+  vertical-align: -3px;
+}
+.tag .inline-weather-icon {
+  width: 16px; height: 16px; vertical-align: -3px;
+  margin-right: 2px;
+}
+
+/* ---- v2.31：左栏加宽后，标题与底部按钮文字不再折行 ----
+   170px 宽度下「玄圃玉小世界」「月末账期（自动）」会被挤成两行，
+   加宽到 196px 后再配 nowrap 保证一行到底。 */
+.app-shell.in-game .nav-rail .nav-group-title {
+  white-space: nowrap;
+}
+.app-shell.in-game .nav-rail button:last-child {
+  white-space: nowrap;
+}
+
+/* ---- v2.31：左栏加宽后，标题与底部按钮文字不再折行 ----
+   170px 宽度下「玄圃玉小世界」「月末账期（自动）」会被挤成两行，
+   加宽到 196px 后再配 nowrap 保证一行到底。 */
+.app-shell.in-game .nav-rail .nav-group-title {
+  white-space: nowrap;
+}
+.app-shell.in-game .nav-rail button:last-child {
+  white-space: nowrap;
+}

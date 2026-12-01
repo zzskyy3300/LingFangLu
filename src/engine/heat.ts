@@ -1,10 +1,13 @@
 import type { GameState } from '../types/game';
 import { HEAT_CONFIG, clamp, qualityName } from './data';
 import { addMonthLog } from './time';
+import { seasonHeatMul } from './season';
 
 /** 增减天衡警戒；deltaKey 为 delta 表中的键，也可直接传数值 */
 export function addHeat(state: GameState, key: string, detail: string, direct?: number) {
-  const d = direct ?? (HEAT_CONFIG.delta[key] ?? 0);
+  let d = direct ?? (HEAT_CONFIG.delta[key] ?? 0);
+  // v2.32 V32-10：季节 heatGain 只放大正向热度增长，direct 显式值保持原样
+  if (d > 0 && direct === undefined) d = Math.round(d * seasonHeatMul(state));
   state.heat = clamp(state.heat + d, 0, 100);
   addMonthLog(state, '天衡警戒', detail, `${d > 0 ? '+' : ''}${d} → ${state.heat}/100`);
 }

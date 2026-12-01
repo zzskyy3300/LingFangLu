@@ -65,12 +65,28 @@ export function servantImageName(name: string): string {
   return `servant_${String(i >= 0 ? i + 1 : 1).padStart(2, '0')}.png`;
 }
 
-/** v2.13：人脉人物图，4 位固定人物 */
+/** v2.32 V32-21：人脉人物图，20 位一对一（contact_01~20，禁止落兜底） */
 const CONTACT_IDS: Record<string, string> = {
   sectElder: 'contact_01.png',
   official: 'contact_02.png',
   magicPatron: 'contact_03.png',
   allianceWitness: 'contact_04.png',
+  zhouMing: 'contact_05.png',
+  liuZhanglao: 'contact_06.png',
+  suQinglan: 'contact_07.png',
+  chenZhishi: 'contact_08.png',
+  wuDantong: 'contact_09.png',
+  qianZhanggui: 'contact_10.png',
+  sunYaren: 'contact_11.png',
+  luZhanggui: 'contact_12.png',
+  heZhangfang: 'contact_13.png',
+  zhaoXingshang: 'contact_14.png',
+  jinWanlou: 'contact_15.png',
+  wumingKe: 'contact_16.png',
+  guiShouZhou: 'contact_17.png',
+  heiPaoKe: 'contact_18.png',
+  mengPopo: 'contact_19.png',
+  youYuanKe: 'contact_20.png',
 };
 export function contactImageName(contactId: string): string {
   return CONTACT_IDS[contactId] ?? 'contact_01.png';
@@ -103,6 +119,9 @@ export function reputationImageName(name: string): string {
 const SCENE_MAP: Record<string, string> = {
   title: 'bg_title.webp',
   splash: 'bg_splash.webp',
+  // v2.29 CR-49：玄圃玉主场景改用山坳全景（主殿 + 药圃 + 木桥溪流 + 云海留白），
+  // 账房内景仍由 settings / disciples 使用。
+  lingfang: 'panorama_lingfang.webp',
   account_room: 'bg_account_room.webp',
   codex: 'bg_codex.webp',
   herb_shop: 'bg_herb_shop.webp',
@@ -147,6 +166,96 @@ export const sealName = (id: 'lingfang' | 'xianmeng' | 'momen'): string => `seal
 
 /** 宣纸纹理整幅图（未接线时由 CSS 纹理兜底） */
 export const paperTileName = (): string => 'tile_paper.png';
+
+/**
+ * v2.31：顶栏资源图标（因果 / 香火 / 功德 / 业障）。
+ * 顶栏原来用四个 CSS 圆点表示资源，v2.31 起改用正式图标。
+ */
+export const RES_ICON_IDS = {
+  tainted: 'ui_res_causal.png',
+  clean: 'ui_res_incense.png',
+  merit: 'ui_res_merit.png',
+  karma: 'ui_res_karma.png',
+} as const;
+export type ResKey = keyof typeof RES_ICON_IDS;
+export const resIconName = (k: ResKey): string => RES_ICON_IDS[k];
+
+/**
+ * v2.31：天时图标。
+ * ui_weather_01~12 按月 1~12 排布（雨/风/骄阳/蒸腾/金风/月蚀/雷雨/流火/云阔/寒露/玄雪/岁暮），
+ * 与 months.json 的 weather 字段顺序一致 —— 但映射按**天时中文名**建立，
+ * 不按下标：数据顺序将来若调整，按名字才稳（与 WeatherLayer 的约定一致）。
+ */
+const WEATHER_ICON_IDS: Record<string, string> = {
+  灵雨如酥: 'ui_weather_01.png',
+  灵风拂柳: 'ui_weather_02.png',
+  骄阳灼灵: 'ui_weather_03.png',
+  地气蒸腾: 'ui_weather_04.png',
+  金风肃灵: 'ui_weather_05.png',
+  月蚀天晦: 'ui_weather_06.png',
+  雷雨洗尘: 'ui_weather_07.png',
+  流火铄金: 'ui_weather_08.png',
+  天高云阔: 'ui_weather_09.png',
+  寒露凝霜: 'ui_weather_10.png',
+  玄雪封灵: 'ui_weather_11.png',
+  岁暮天寒: 'ui_weather_12.png',
+};
+/** 天时图标；未登记的天时回落到当月序号（12 张按月排布） */
+export function weatherIconName(weather: string, month: number): string {
+  const hit = WEATHER_ICON_IDS[weather];
+  if (hit) return hit;
+  const m = Math.min(12, Math.max(1, month));
+  return `ui_weather_${String(m).padStart(2, '0')}.png`;
+}
+
+/**
+ * v2.31：阵材实物图。components.json 的 7 个 id → component_* 图。
+ */
+const COMPONENT_IMAGE_IDS: Record<string, string> = {
+  C_WOOD_PLOT: 'component_wood.png',
+  C_DRY_RACK: 'component_dry_rack.png',
+  C_FURNACE: 'component_furnace.png',
+  C_SPRING: 'component_spring.png',
+  C_THUNDER: 'component_thunder.png',
+  C_MOON: 'component_moon.png',
+  C_RED: 'component_red.png',
+};
+export function componentImageName(componentId: string): string {
+  return COMPONENT_IMAGE_IDS[componentId] ?? 'component_wood.png';
+}
+
+/**
+ * v2.31：左栏菜单图标。18 个按钮与 ui_nav_* 一一对应。
+ */
+const NAV_ICON_IDS: Record<string, string> = {
+  hub: 'ui_nav_hub.png',
+  customer: 'ui_nav_customer.png',
+  goods: 'ui_nav_goods.png',
+  karma: 'ui_nav_karma.png',
+  alchemy: 'ui_nav_alchemy.png',
+  codex: 'ui_nav_codex.png',
+  garden: 'ui_nav_garden.png',
+  disciples: 'ui_nav_disciples.png',
+  merit: 'ui_nav_merit.png',
+  contract: 'ui_nav_contract.png',
+  market: 'ui_nav_market.png',
+  courier: 'ui_nav_courier.png',
+  contacts: 'ui_nav_contacts.png',
+  visitor: 'ui_nav_visitor.png',
+  reputation: 'ui_nav_reputation.png',
+  relief: 'ui_nav_relief.png',
+  settings: 'ui_nav_settings.png',
+  month: 'ui_nav_month.png',
+};
+export const navIconName = (key: string): string | null => NAV_ICON_IDS[key] ?? null;
+
+/**
+ * v2.31：品质图标。6 档实心图标，替代旧的空心边框。
+ * 注意文件名是 ui_quality_1 ~ ui_quality_6（一位数不补零）——
+ * 补零成 ui_quality_02 会 404 掉到 placeholder。
+ */
+export const qualityIconName = (quality: number): string =>
+  `ui_quality_${Math.min(6, Math.max(1, Math.round(quality)))}.png`;
 
 /** 结局中文名 → 插画键。endings.json 里是 5 个（含残账未清），未出图的回退「洗冤」那张 */
 const ENDING_IMAGE_IDS: Record<string, 'wash' | 'market' | 'demon' | 'ascend'> = {

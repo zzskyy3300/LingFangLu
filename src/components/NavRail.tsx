@@ -1,3 +1,6 @@
+import { AssetImage } from './AssetImage';
+import { navIconName } from '../engine/assetNames';
+
 interface Props {
   page: string;
   hubTab: string;
@@ -35,6 +38,34 @@ const LINKS: { page: string; label: string; count?: boolean }[] = [
   { page: 'settings', label: '设置' }
 ];
 
+/** v2.31：菜单图标（ui_nav_*）。图标键与 assetNames 的 NAV_ICON_IDS 对应 */
+const ICON_FOR_PAGE: Record<string, string> = {
+  hub: 'hub',
+  customer: 'customer',
+  goods: 'goods',
+  karma: 'karma',
+  alchemy: 'alchemy',
+  codex: 'codex',
+  herbShop: 'garden',
+  disciples: 'disciples',
+  merit: 'merit',
+  contract: 'contract',
+  market: 'market',
+  courier: 'courier',
+  contacts: 'contacts',
+  visitor: 'visitor',
+  reputation: 'reputation',
+  relief: 'relief',
+  settings: 'settings',
+};
+
+/** v2.31：左栏按钮统一带图标 */
+function NavIcon({ iconKey }: { iconKey: string }) {
+  const name = navIconName(iconKey);
+  if (!name) return null;
+  return <AssetImage name={name} className="nav-icon" alt="" />;
+}
+
 /** v2.13：左侧菜单常驻；玄圃玉小世界与其子项用框圈起，与其他选项区分 */
 export function NavRail({ page, hubTab, shipmentCount, onNavigate, onHubTab }: Props) {
   return (
@@ -42,13 +73,15 @@ export function NavRail({ page, hubTab, shipmentCount, onNavigate, onHubTab }: P
       <div className="nav-group" data-testid="nav-group-xuanpu">
         {/* v2.14：hub 页该按钮为深青底，需浅色字；其余页为透明底深字 */}
         <button className={page === 'hub' ? 'small nav-group-title nav-group-title-active' : 'ghost small nav-group-title'}
-          onClick={() => onNavigate('hub')}>玄圃玉小世界</button>
+          onClick={() => onNavigate('hub')}>
+          <NavIcon iconKey={ICON_FOR_PAGE.hub} />玄圃玉小世界
+        </button>
         <div className="tabs" style={{ flexDirection: 'column', margin: 0 }}>
           {HUB_TABS.map(t => (
             <button key={t.id}
               className={`${page === 'hub' && hubTab === t.id ? 'active' : 'ghost'} small`}
               onClick={() => { onNavigate('hub'); onHubTab(t.id); }}>
-              {t.label}
+              <NavIcon iconKey={ICON_FOR_PAGE[t.id] ?? t.id} />{t.label}
             </button>
           ))}
         </div>
@@ -56,7 +89,7 @@ export function NavRail({ page, hubTab, shipmentCount, onNavigate, onHubTab }: P
           <button key={l.page}
             className={`${page === l.page ? 'active' : 'ghost'} small`}
             onClick={() => onNavigate(l.page)}>
-            {l.label}
+            <NavIcon iconKey={ICON_FOR_PAGE[l.page] ?? l.page} />{l.label}
           </button>
         ))}
       </div>
@@ -65,10 +98,13 @@ export function NavRail({ page, hubTab, shipmentCount, onNavigate, onHubTab }: P
         <button key={l.page}
           className={`${page === l.page ? 'active' : 'ghost'} small`}
           onClick={() => onNavigate(l.page)}>
+          <NavIcon iconKey={ICON_FOR_PAGE[l.page] ?? l.page} />
           {l.label}{l.count ? `（在途 ${shipmentCount}）` : ''}
         </button>
       ))}
-      <button className="ghost small" disabled title="满 30 天自动结算">月末账期（自动）</button>
+      <button className="ghost small" disabled title="满 30 天自动结算">
+        <NavIcon iconKey="month" />月末账期（自动）
+      </button>
     </nav>
   );
 }

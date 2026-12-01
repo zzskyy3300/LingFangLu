@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>散修灵坊录 · v2.28 七家手法覆盖对照与补齐效果图</title>
+<style>
+:root{
+  --silk:#f6f2e6;--silk-warm:#efe9d8;--silk-deep:#e4dcc6;--ink:#232b28;--ink-soft:#59635e;
+  --gold:#b08b3e;--gold-pale:#d8bd7c;--gold-hair:rgba(176,139,62,.5);
+  --seal:#a33b32;--jade:#2f6b63;--jade-deep:#1c453f;
+  --fs-display:20px;--fs-sub:17px;--fs-body:15px;--fs-note:13px;--fs-micro:12px;--fw-d:500;--fw-b:400;
+  --sh-panel:0 1px 0 rgba(255,255,255,.6) inset,0 8px 22px rgba(22,19,12,.13);
+  --sh-card:0 1px 0 rgba(255,255,255,.62) inset,0 3px 10px rgba(22,19,12,.10);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#1e2421;color:#e8e3d6;padding-bottom:70px;
+  background-image:radial-gradient(circle at 18% 0%,rgba(176,139,62,.10),transparent 44%)}
+.head{max-width:1240px;margin:0 auto;padding:26px 24px 14px}
+.head h1{font-size:25px;font-weight:500;letter-spacing:.05em}
+.head p{margin-top:9px;font-size:13px;color:#a7b0a8;line-height:1.9;max-width:1000px}
+.alert{margin-top:14px;padding:12px 14px;border-left:3px solid var(--seal);background:rgba(163,59,50,.12);font-size:12px;color:#e0c9bd;line-height:1.9}
+.wrap{max-width:1240px;margin:0 auto;padding:0 24px}
+
+/* ---- 对照表 ---- */
+.audit{margin-top:22px;border:1px solid rgba(176,139,62,.3);border-radius:3px;overflow:hidden}
+.audit h2{font-size:15px;font-weight:500;padding:12px 15px;background:rgba(176,139,62,.13);color:#f0e3c4;letter-spacing:.04em}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:9px 12px;text-align:left;border-top:1px solid rgba(176,139,62,.16);line-height:1.7;vertical-align:top}
+th{color:#d8bd7c;font-weight:500;background:rgba(246,242,230,.04)}
+td{color:#aeb6aa}
+td b{color:#e2dccb;font-weight:500}
+.st{white-space:nowrap;font-size:11px;padding:1px 7px;border-radius:2px;display:inline-block}
+.ok{background:rgba(90,130,100,.22);color:#a9d4b0;border:1px solid rgba(140,190,150,.3)}
+.half{background:rgba(176,139,62,.18);color:#e0c48a;border:1px solid rgba(176,139,62,.4)}
+.no{background:rgba(163,59,50,.18);color:#e3a396;border:1px solid rgba(163,59,50,.4)}
+.sum{margin-top:10px;font-size:12px;color:#c6cdbf;line-height:1.9}
+.sum b{color:#e3a396}
+
+/* ---- 补齐区块 ---- */
+.fill{margin-top:34px;border-top:1px solid rgba(176,139,62,.22);padding-top:22px}
+.fill-head{display:flex;align-items:center;gap:12px}
+.badge{flex:none;font-size:11px;padding:3px 9px;border:1px solid rgba(216,189,124,.55);color:#d8bd7c;border-radius:2px;letter-spacing:.06em}
+.fill h2{font-size:18px;font-weight:500;color:#f0e9d8;letter-spacing:.03em}
+.fill .why{font-size:12px;color:#9aa49a;margin:8px 0 14px 60px;line-height:1.8}
+.stage{position:relative;background:#e9e5d8;border:1px solid rgba(176,139,62,.28);border-radius:3px;padding:16px;overflow:hidden}
+.stage>*{position:relative;z-index:1}
+.cap{font-size:11px;color:#7c857d;margin-bottom:10px;letter-spacing:.04em}
+.panel{background:linear-gradient(180deg,rgba(255,253,247,.98),rgba(246,242,230,.96));border:1px solid rgba(120,112,88,.26);border-radius:3px;padding:14px;box-shadow:var(--sh-panel)}
+.note{font-size:12px;color:#b3bcae;line-height:1.85;margin-top:10px;padding:9px 12px;background:rgba(246,242,230,.06);border-left:2px solid rgba(176,139,62,.4)}
+.note b{color:var(--gold-pale);font-weight:500}
+
+/* ---- 1 宣纸纹底 + 纹样 ---- */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.tex{position:relative;overflow:hidden;min-height:210px;padding:16px}
+.tex.plain{background:linear-gradient(180deg,#fffdf7,#f4f0e4)}
+.tex.paper{background-color:#f6f2e6;background-image:url('../public/assets/final/tile_paper.png');background-size:260px;background-repeat:repeat}
+.tex.paper::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,253,247,.72),rgba(240,235,220,.78));pointer-events:none}
+.tex>*{position:relative;z-index:2}
+.corner{position:absolute;width:46px;height:46px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46' viewBox='0 0 46 46'%3E%3Cg fill='none' stroke='%23b08b3e' stroke-width='1' opacity='.62'%3E%3Cpath d='M1 1h24v2H3v22H1z'/%3E%3Cpath d='M5 5h16v2H7v16H5z'/%3E%3Cpath d='M9 9h9v2h-7v9H9z'/%3E%3Cpath d='M13 13h4v4h-4z'/%3E%3C/g%3E%3C/svg%3E");background-repeat:no-repeat;z-index:3;pointer-events:none}
+.c-tl{top:3px;left:3px}.c-tr{top:3px;right:3px;transform:scaleX(-1)}
+.c-bl{bottom:3px;left:3px;transform:scaleY(-1)}.c-br{bottom:3px;right:3px;transform:scale(-1,-1)}
+.rule-gold{position:relative;height:1px;margin:16px 0;background:linear-gradient(90deg,transparent,var(--gold) 16%,var(--gold) 84%,transparent)}
+.rule-gold::after{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;background:var(--gold);transform:rotate(45deg)}
+.ttl{font-size:17px;color:var(--jade-deep);font-weight:500;letter-spacing:.06em}
+
+/* ---- 2 弹窗切片 ---- */
+.modalold,.modalnew{width:100%;max-width:520px;margin:0 auto;background:#fbfaf6;border-radius:4px;overflow:hidden;box-shadow:0 20px 50px rgba(12,16,14,.4)}
+.modalnew{padding-top:124px;background-image:linear-gradient(to bottom,rgba(251,250,245,0) 0,rgba(251,250,245,.96) 96px,rgba(251,250,245,.99) 108px),url('../public/assets/final/bg_alchemy.webp');background-size:100% 108px,100% 108px;background-position:top center;background-repeat:no-repeat}
+.mbody{padding:20px 24px;font-size:12px;color:#4a544d;line-height:1.9}
+.mbody h3{font-size:18px;color:var(--jade-deep);font-weight:500;margin-bottom:10px;letter-spacing:.05em}
+.modalold h3{padding-top:20px;margin-left:24px}
+.mbody .btn{display:inline-block;margin-top:14px;background:linear-gradient(180deg,#b4473a,#8e2f25);border:1px solid rgba(216,189,124,.7);color:#fdf3e6;padding:7px 16px;font-size:12px;border-radius:2px}
+
+/* ---- 3 开炉重量感 ---- */
+@keyframes drop{0%{opacity:0;transform:translateY(-14px) scale(.965)}62%{opacity:1;transform:translateY(2px) scale(1.012)}100%{opacity:1;transform:none}}
+@keyframes settle{0%{transform:scale(.94)}60%{transform:scale(1.015)}100%{transform:none}}
+.brew{animation:drop .42s cubic-bezier(.34,1.26,.64,1) 1}
+.brew .ic{animation:settle .42s cubic-bezier(.34,1.26,.64,1) 1}
+.brewcard{max-width:440px;margin:0 auto;border:1px solid rgba(176,139,62,.35);border-radius:3px;padding:16px;background:#fffdf8;box-shadow:0 16px 40px rgba(12,16,14,.32)}
+.brewcard .ic{width:74px;height:74px;display:block;margin:0 auto 10px;object-fit:contain}
+.brewcard h3{font-size:18px;color:var(--jade-deep);font-weight:500;text-align:center;letter-spacing:.06em}
+.brewcard p{font-size:12px;color:var(--ink-soft);text-align:center;line-height:1.9;margin-top:6px}
+.replay{font-size:12px;border:1px solid rgba(176,139,62,.4);background:transparent;color:#d8bd7c;padding:5px 11px;border-radius:2px;cursor:pointer;margin-left:10px}
+.typegrid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:12px}
+.typerow{background:rgba(255,253,248,.92);border:1px solid rgba(120,112,88,.2);border-radius:2px;padding:12px}
+.typerow .s20{font-size:20px;font-weight:500;color:#1c453f;letter-spacing:.06em}
+.typerow .s17{font-size:17px;font-weight:500;color:#1c453f}
+.typerow .s15{font-size:15px;font-weight:400;color:#232b28}
+.typerow .s13{font-size:13px;font-weight:400;color:#59635e}
+.typerow .s12{font-size:12px;font-weight:400;color:#8d958f}
+.typerow .lbl{font-size:11px;color:#8d958f;margin-top:5px}
+
+/* ---- 4 密度切换 ---- */
+.dense,.calm{background:linear-gradient(180deg,rgba(255,253,247,.98),rgba(246,242,230,.96));border:1px solid rgba(120,112,88,.26);border-radius:3px;padding:14px;box-shadow:var(--sh-panel)}
+.calm{padding:22px}
+.dense .stack{display:flex;flex-direction:column;gap:9px}
+.calm .stack{display:flex;flex-direction:column;gap:16px}
+.minicard{border:none;border-left:3px solid var(--jade);background:rgba(255,253,248,.95);box-shadow:var(--sh-card)}
+.dense .minicard{padding:10px;line-height:1.66;font-size:13px}
+.calm .minicard{padding:16px;line-height:1.86;font-size:13px}
+.minicard b{font-size:15px;font-weight:500;color:var(--jade-deep)}
+.dense .hd{font-size:17px;font-weight:500;color:var(--jade-deep);margin-bottom:10px}
+.calm .hd{font-size:17px;font-weight:500;color:var(--jade-deep);margin-bottom:14px}
+
+/* ---- 5 灵坊全景 / 驿路卷轴 ---- */
+.immersive{position:relative;height:300px;border-radius:3px;overflow:hidden;box-shadow:0 18px 44px rgba(0,0,0,.42)}
+.immersive img{width:100%;height:100%;object-fit:cover;display:block;filter:brightness(.62) saturate(.8)}
+.immersive::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,16,14,.5),transparent 55%,rgba(10,16,14,.28))}
+.imtxt{position:absolute;left:26px;bottom:22px;z-index:2;color:#f2ecdc;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+.imtxt h3{font-size:30px;font-weight:500;letter-spacing:.2em}
+.imtxt p{font-size:12px;letter-spacing:.08em;margin-top:6px;opacity:.85}
+.imseal{position:absolute;right:24px;top:20px;width:58px;height:58px;z-index:2;opacity:.85}
+.scroll{position:relative;height:210px;border-radius:3px;overflow:hidden;border-top:5px solid #8a6a2c;border-bottom:5px solid #8a6a2c;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.scroll img{width:100%;height:100%;object-fit:cover;display:block;filter:brightness(.7) saturate(.85)}
+.scroll::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,16,14,.55),transparent 30%,transparent 65%,rgba(10,16,14,.5))}
+.node{position:absolute;z-index:2;display:flex;align-items:center;gap:7px;font-size:11px;color:#f4eedc;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+.node::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--gold-pale);box-shadow:0 0 0 3px rgba(216,189,124,.25)}
+.n1{left:12%;top:38%}.n2{left:45%;top:62%}.n3{left:74%;top:32%}
+.wheel{position:absolute;right:0;top:0;bottom:0;width:14px;background:linear-gradient(90deg,#6b4f22,#a88443,#6b4f22);z-index:3}
+
+.foot{max-width:1240px;margin:36px auto 0;padding:20px 24px;border-top:1px solid rgba(176,139,62,.22);font-size:12px;color:#9aa49a;line-height:2}
+.foot b{color:var(--gold-pale);font-weight:500}
+@media(max-width:900px){.two,.typegrid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div class="head">
+  <h1>七家手法 · 覆盖对照与补齐效果图</h1>
+  <p>你问「七家混合做到了哪几点」——先把账摊开：共 16 个子手法，此前效果图完整演示 5 项、部分演示 4 项、<b style="color:#e3a396">缺失 7 项</b>。缺失的正是最能拉开高级感的：宣纸纹理、纹样装饰、弹窗切片、开炉动效、密度切换、场景沉浸。下面逐项补齐。</p>
+  <div class="alert">此前两份效果图只覆盖了「按钮三档 / 页首叠字 / 势力三色 / 通知条 / 右栏立轴」，这些都属表层规范；真正体现七家手法的部分基本没画。程序仍未改动。</div>
+</div>
+
+<div class="wrap">
+
+<!-- ===== 覆盖对照 ===== -->
+<div class="audit">
+  <h2>覆盖对照表（17 个子手法）</h2>
+  <table>
+    <thead><tr><th style="width:110px">参考对象</th><th style="width:270px">抽取的手法</th><th style="width:100px">此前效果图</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td rowspan="3"><b>光荣</b></td><td>材质细节的层次感</td><td><span class="st half">部分</span></td><td>面板渐变、卡片阴影有；缺纹理</td></tr>
+      <tr><td><b>图案填充的装饰语言</b></td><td><span class="st no">缺失</span></td><td>没有纹样角花、没有边框填充 → 见补齐 ①</td></tr>
+      <tr><td><b>和纸/绢帛的温润基调</b></td><td><span class="st no">缺失</span></td><td>tile_paper.png 未接线，只有纯色渐变 → 见补齐 ①</td></tr>
+      <tr><td rowspan="4"><b>原神</b></td><td>场景大图明度压暗与留白</td><td><span class="st half">部分</span></td><td>压暗有，留白靠页面本身 → 见补齐 ⑤</td></tr>
+      <tr><td><b>弹窗顶部叙事切片</b></td><td><span class="st no">缺失</span></td><td>CSS 草稿有 .modal[data-art]，效果图没画 → 见补齐 ②</td></tr>
+      <tr><td>场景转场推镜</td><td><span class="st ok">已做</span></td><td>第一版效果图有「重播推镜」按钮</td></tr>
+      <tr><td>大图定调不塞信息</td><td><span class="st half">部分</span></td><td>→ 见补齐 ⑤</td></tr>
+      <tr><td rowspan="2"><b>鹰角/Atlus</b></td><td>极致的色彩统一</td><td><span class="st ok">已做</span></td><td>Token 色板、四级字号两档字重</td></tr>
+      <tr><td>平面层级（按钮/面板规范）</td><td><span class="st ok">已做</span></td><td>按钮三档、卡片层级</td></tr>
+      <tr><td rowspan="2"><b>Supergiant</b></td><td><b>材质化动效（开炉重量感）</b></td><td><span class="st no">缺失</span></td><td>CSS 草稿有 brew-heavy，效果图没演示 → 见补齐 ③</td></tr>
+      <tr><td>清晰的两级字体系统</td><td><span class="st half">部分</span></td><td>只有文字说明，没有排版演示 → 见补齐 ③</td></tr>
+      <tr><td><b>香草社</b></td><td><b>经营页 vs 剧情页密度切换</b></td><td><span class="st no">缺失</span></td><td>CSS 草稿有 data-density，效果图没画 → 见补齐 ④</td></tr>
+      <tr><td rowspan="2"><b>开罗/星露谷</b></td><td><b>统一的材质纹理</b></td><td><span class="st no">缺失</span></td><td>同光荣纹理项 → 见补齐 ①</td></tr>
+      <tr><td>即时清晰的反馈</td><td><span class="st ok">已做</span></td><td>通知条 + 资源飘字</td></tr>
+      <tr><td rowspan="2"><b>Moon</b></td><td>用色彩引导替代冗余 UI</td><td><span class="st ok">已做</span></td><td>势力三色</td></tr>
+      <tr><td><b>灵坊全景/驿路卷轴沉浸呈现</b></td><td><span class="st no">缺失</span></td><td>你原表明确点名，此前完全没做 → 见补齐 ⑤</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="sum">统计：<b>完整 5 / 部分 4 / 缺失 7</b>。缺的 7 项里有 5 项直接决定「高级感」，所以你觉得不理想是合理的。</div>
+
+<!-- ===== 补齐 1 ===== -->
+<section class="fill">
+  <div class="fill-head"><span class="badge">补齐 ①</span><h2>光荣 + 开罗：宣纸纹底与纹样填充</h2></div>
+  <p class="why">要确认：面板要不要铺真实纸张纹理？四角要不要加回纹角花？这是「温润的历史感」的地基，此前完全没做。</p>
+  <div class="stage">
+    <div class="cap">左：现状纯色渐变　右：提案（tile_paper.png 纹理 + 四角回纹 + 菱形节点金线）</div>
+    <div class="two">
+      <div class="tex plain"><div class="ttl">榜文墙 · 第三月</div><div class="rule-gold"></div>
+        <div style="font-size:12px;color:#59635e;line-height:1.9">每类榜文各 5 份，接令后自动补货。<br>酬劳 <b style="color:var(--seal);font-size:16px;font-weight:500">203</b> 因果灵石。</div>
+      </div>
+      <div class="tex paper"><span class="corner c-tl"></span><span class="corner c-tr"></span><span class="corner c-bl"></span><span class="corner c-br"></span>
+        <div class="ttl">榜文墙 · 第三月</div><div class="rule-gold"></div>
+        <div style="font-size:12px;color:#59635e;line-height:1.9">每类榜文各 5 份，接令后自动补货。<br>酬劳 <b style="color:var(--seal);font-size:16px;font-weight:500">203</b> 因果灵石。</div>
+      </div>
+    </div>
+  </div>
+  <div class="note"><b>方案</b>：纹理用现成 tile_paper.png 重复铺底，上覆半透明绢帛渐变压到若隐若现；角花用细金线回纹，只在面板四角出现，不做满版填充；章节金线保留菱形节点。<b>代价</b>：纹理在低分屏上可能显得脏，需控制对比度。</div>
+</section>
+
+<!-- ===== 补齐 2 ===== -->
+<section class="fill">
+  <div class="fill-head"><span class="badge">补齐 ②</span><h2>原神：弹窗顶部叙事切片</h2></div>
+  <p class="why">要确认：弹窗顶部要不要用场景图裁一条横带、底缘融进纸面？此前 CSS 草稿写了但效果图一次都没展示。</p>
+  <div class="stage">
+    <div class="cap">左：现状（纯白弹窗，与主页面无叙事衔接）　右：提案（顶部 108px 场景裁片 + 渐变融纸）</div>
+    <div class="two">
+      <div class="modalold"><div class="mbody"><h3>丹成 · 清心丹</h3>
+        <p>炉火既收，丹香满室。此丹清心明目，可解焦躁，中品成色。</p>
+        <p>品质：中品 · 特性：清心<br>获得：因果灵石 +18</p><span class="btn">收入囊中</span></div></div>
+      <div class="modalnew"><div class="mbody"><h3>丹成 · 清心丹</h3>
+        <p>炉火既收，丹香满室。此丹清心明目，可解焦躁，中品成色。</p>
+        <p>品质：中品 · 特性：清心<br>获得：因果灵石 +18</p><span class="btn">收入囊中</span></div></div>
+    </div>
+  </div>
+  <div class="note"><b>方案</b>：用 bg_alchemy.webp 顶部裁 108px，下方渐变到纸色；不同弹窗换不同场景图（炼丹用丹房、结算用账房、阶段用对应幕图）。<b>代价</b>：需要给弹窗传场景键，改动涉及 NewModals / AlchemyResultModal / AuditModal。</div>
+</section>
+
+<!-- ===== 补齐 3 ===== -->
+<section class="fill">
+  <div class="fill-head"><span class="badge">补齐 ③</span><h2>Supergiant：开炉重量感 + 两级字体</h2></div>
+  <p class="why">要确认：开炉结算要不要有「重物落下」的过冲回弹？字体的两级系统实际排版长什么样？</p>
+  <div class="stage">
+    <div class="cap">炼丹结算弹窗（点「重播」看落下动画）　＋　字号字重实排</div>
+    <div class="two">
+      <div>
+        <div class="brewcard brew" id="brewDemo"><img class="ic" src="../public/assets/final/product_p01.png" alt=""><h3>丹成 · 清心丹</h3>
+          <p>炉火既收，丹香满室。<br>品质 <b style="color:var(--seal);font-weight:500">中品</b> · 因果灵石 <b style="color:var(--seal);font-weight:500">+18</b></p></div>
+        <button class="replay" onclick="replayBrew()">重播落下</button>
+      </div>
+      <div class="typegrid">
+        <div class="typerow"><div class="s20">榜文墙 · 第三月</div><div class="lbl">显示级 20px / 500 / 字距 .06em</div></div>
+        <div class="typerow"><div class="s17">拾云观宗门 · 可接 3 份</div><div class="lbl">次标题 17px / 500</div></div>
+        <div class="typerow"><div class="s15">需求清心丹，品质≥中品，数量 1。</div><div class="lbl">正文 15px / 400</div></div>
+        <div class="typerow"><div class="s13">每类榜文各 5 份，接令后自动补货。</div><div class="lbl">注 13px / 400</div>
+          <div class="s12" style="margin-top:8px">交期：第四月</div><div class="lbl">微 12px / 400</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="note"><b>方案</b>：弹窗整体 translateY(−14px) 落下，62% 处过冲到 +2px 再回位，用带过冲的回弹曲线；卡片独立 scale(.94→1.015→1) 错开半拍。字重全局只有 400/500。<b>代价</b>：reduced-motion 下需整套关掉。</div>
+</section>
+
+<!-- ===== 补齐 4 ===== -->
+<section class="fill">
+  <div class="fill-head"><span class="badge">补齐 ④</span><h2>香草社：经营页 / 剧情页密度切换</h2></div>
+  <p class="why">要确认：同样是内容卡片，经营页收紧、剧情页放松，这个节奏切换要不要做？此前 CSS 草稿有但没演示。</p>
+  <div class="stage">
+    <div class="cap">左：经营页（榜文/账房/炼丹/货卷）　右：剧情页（访客/听证/任职/结局）</div>
+    <div class="two">
+      <div class="dense"><div class="hd">客卷 · 契约</div><div class="stack">
+        <div class="minicard"><b>宗门采购令</b><br>需求 清心丹 · 数量 1 · 酬劳 203 因果灵石<br>交期 第四月</div>
+        <div class="minicard"><b>鬼市密契</b><br>需求 烈阳丹 · 数量 2 · 酬劳 380 因果灵石<br>交期 第四月</div>
+        <div class="minicard"><b>凡人商会采购</b><br>需求 清心丹 · 数量 1 · 酬劳 120 因果灵石<br>交期 第五月</div>
+      </div><div style="font-size:11px;color:#8d958f;margin-top:10px">内边距 14 / 卡片 10 / 间距 9 / 行高 1.66</div></div>
+      <div class="calm"><div class="hd">客卷 · 契约</div><div class="stack">
+        <div class="minicard"><b>宗门采购令</b><br>需求 清心丹 · 数量 1 · 酬劳 203 因果灵石<br>交期 第四月</div>
+        <div class="minicard"><b>鬼市密契</b><br>需求 烈阳丹 · 数量 2 · 酬劳 380 因果灵石<br>交期 第四月</div>
+        <div class="minicard"><b>凡人商会采购</b><br>需求 清心丹 · 数量 1 · 酬劳 120 因果灵石<br>交期 第五月</div>
+      </div><div style="font-size:11px;color:#8d958f;margin-top:10px">内边距 22 / 卡片 16 / 间距 16 / 行高 1.86</div></div>
+    </div>
+  </div>
+  <div class="note"><b>方案</b>：在 .app-shell 上按页面打 data-density=dense / calm，四个间距变量跟着变，内容完全不动。<b>代价</b>：剧情页会变长，需要确认滚动可接受。</div>
+</section>
+
+<!-- ===== 补齐 5 ===== -->
+<section class="fill">
+  <div class="fill-head"><span class="badge">补齐 ⑤</span><h2>Moon：灵坊全景 / 驿路卷轴的沉浸呈现</h2></div>
+  <p class="why">要确认：这是你原表明确点名的两项，此前完全没做。用色彩引导替代冗余 UI，大图只定调、不塞信息。</p>
+  <div class="stage">
+    <div class="cap">上：灵坊全景（几乎无文字，角落一枚朱印）　下：驿路卷轴（三站用金点引导，不用表格）</div>
+    <div class="immersive"><img src="../public/assets/final/bg_account_room.webp" alt=""><img class="imseal" src="../public/assets/final/seal_lingfang.png" alt="">
+      <div class="imtxt"><h3>玄圃玉</h3><p>第三月 · 骄阳似火 · 天衡警戒 45/70</p></div></div>
+    <div class="scroll" style="margin-top:14px"><img src="../public/assets/final/bg_courier.webp" alt="">
+      <div class="node n1">拾云观宗门 · 已发</div><div class="node n2">山路 · 在途 2 天</div><div class="node n3">鬼市 · 待抵</div><div class="wheel"></div></div>
+  </div>
+  <div class="note"><b>方案</b>：全景页把场景图铺满压暗，只留页名与一行天时，印章点题；驿路用横向卷轴承载三站，金色节点表示位置，颜色区分买家（青/金/紫），不再堆运单表格。<b>代价</b>：沉浸呈现与信息密度冲突，需要提供「切回列表」入口，且运单多时卷轴会拥挤。</div>
+</section>
+
+</div>
+
+<div class="foot">
+  <b>这轮要确认的是：</b>补齐①纹理角花、②弹窗切片、③开炉回弹、④密度切换、⑤全景/卷轴，哪些保留哪些砍掉。<br>
+  可以直接回「①保留 ②保留 ③砍 ④保留 ⑤卷轴砍、全景保留」。确认后我按保留项改程序、升 v2.28、跑全套测试，再出需求文档。
+</div>
+
+<script>
+function replayBrew(){
+  var el=document.getElementById('brewDemo');
+  el.classList.remove('brew');
+  var ic=el.querySelector('.ic'); ic.classList.remove('ic');
+  void el.offsetWidth;
+  el.classList.add('brew'); ic.classList.add('ic');
+}
+</script>
+</body>
+</html>

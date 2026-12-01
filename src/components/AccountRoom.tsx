@@ -1,7 +1,7 @@
 import type { GameState } from '../types/game';
 import { AssetImage } from './AssetImage';
 import { ProductIcon } from './ProductIcon';
-import { buyerImageName } from '../engine/assetNames';
+import { buyerImageName, weatherIconName } from '../engine/assetNames';
 import {
   factionName, qualityName, effectName, getProductDef, getHerb, getHeat,
   RECIPES, monthLabel, evidenceName, weatherOf
@@ -134,7 +134,10 @@ export function AccountRoom({ state, onNavigate, tab, onTab, onRest }: Props) {
               <>
                 <h2>丹卷 · 炼丹台</h2>
                 <div className="meta">
-                  当前天时：<b>{weather}</b>（{weatherHint}，影响开炉成丹率）。<br />
+                  当前天时：<b className="inline-weather">
+                    <AssetImage name={weatherIconName(weather, state.month)} className="inline-weather-icon" alt="" />
+                    {weather}
+                  </b>（{weatherHint}，影响开炉成丹率）。<br />
                   主药定丹 · 辅药提成功率 · 药引改变异 · 火候定品质。<br />
                   当前投料：{state.brew.inputs.length === 0 ? '空'
                     : state.brew.inputs.map(i => getHerb(i.herbId).name).join('、')}

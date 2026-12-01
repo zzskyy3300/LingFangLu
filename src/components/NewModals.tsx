@@ -1,23 +1,33 @@
 import type { GameState, Shipment, JourneyEvent } from '../types/game';
-import { getEvent, getShipmentMethod, getProductDef } from '../engine/data';
+import { getEvent, getShipmentMethod, getProductDef, HEAT_CONFIG } from '../engine/data';
 import { contractLabel, isContractInTransit, previewArrival, checkDispatch } from '../engine/contracts';
 import { haggleAnchor } from '../engine/contacts';
 import { NPC_OF } from '../engine/market';
 import { endingRules } from '../engine/endings';
+import { MARKER_IMG, MODAL_ART, modalArtVar, eventArt } from '../engine/newAssets';
+import { eventVisualOf } from '../engine/eventVisuals';
+import { sealName } from '../engine/assetNames';
+import { AssetImage } from './AssetImage';
 
 /** 天衡突袭弹窗：打点 / 硬扛 */
 export function RaidModal({ onChoose }: { onChoose: (optionId: string) => void }) {
   const ev = getEvent('ev_raid');
   if (!ev) return null;
+  const visual = eventVisualOf(ev.id, ev.title);
   return (
     <div className="modal-backdrop">
-      <div className="modal">
+      <div className="modal" data-art="1" style={modalArtVar(MODAL_ART.stage) as React.CSSProperties}>
+        <div className="event-scene" data-testid="event-scene">
+          <span className="event-scene-icon" aria-hidden="true">{visual.icon}</span>
+          <span className={`event-scene-block ${visual.color}`} aria-hidden="true" />
+        </div>
         <h2>{ev.title}</h2>
         <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }}>{ev.text}</p>
         <div className="divider-line" />
         <div className="ending-list">
-          {ev.options.map(o => (
-            <button key={o.id} className="ending-card" onClick={() => onChoose(o.id)}>{o.label}</button>
+          {ev.options.map((o, i) => (
+            <button key={o.id} className="ending-card choice-slip" data-tone={i === 0 ? 'risk' : 'safe'}
+              onClick={() => onChoose(o.id)}>{o.label}</button>
           ))}
         </div>
       </div>
@@ -31,19 +41,31 @@ export function JourneyEventModal({
 }: { shipment: Shipment; state?: GameState; onChoose: (choiceId: string) => void }) {
   const ev: JourneyEvent | null = shipment.pendingEvent ?? null;
   if (!ev) return null;
+  // v2.32 V32-18：途中事件复用同一套场景图标映射
+  const visual = eventVisualOf(ev.id, ev.title);
   return (
     <div className="modal-backdrop">
-      <div className="modal">
+      <div className="modal" data-art="1" data-kind="urgent"
+        style={modalArtVar(eventArt(ev.id)) as React.CSSProperties}>
+        <div className="event-scene" data-testid="event-scene">
+          <span className="event-scene-icon" aria-hidden="true">{visual.icon}</span>
+          <span className={`event-scene-block ${visual.color}`} aria-hidden="true" />
+        </div>
         <h2>{ev.title} · 途中急报</h2>
-        <p className="muted" style={{ marginTop: -6 }}>📦 来自运单：{(() => {
-          const ct = state?.contracts.find(c => c.id === shipment.contractId);
-          return ct ? contractLabel(ct) : '在途运单';
-        })()}（左侧浮窗已高亮）</p>
+        <div className="journey-ticket">
+          <img src={`${import.meta.env.BASE_URL}assets/final/${MARKER_IMG[shipment.courier] ?? MARKER_IMG.hire}`} alt="运送方式" />
+          <span>驿票：{(() => {
+            const ct = state?.contracts.find(c => c.id === shipment.contractId);
+            return ct ? contractLabel(ct) : '在途运单';
+          })()} · 对应运单卡正在呼吸闪动</span>
+        </div>
         <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }}>{ev.text}</p>
         <div className="divider-line" />
         <div className="ending-list">
-          {ev.options.map(o => (
-            <button key={o.id} className="ending-card" onClick={() => onChoose(o.id)}>{o.label}</button>
+          {ev.options.map((o, i) => (
+            <button key={o.id} className="ending-card choice-slip"
+              data-tone={i === 0 ? 'risk' : i === 1 ? 'neutral' : 'safe'}
+              onClick={() => onChoose(o.id)}>{o.label}</button>
           ))}
         </div>
       </div>
@@ -57,7 +79,8 @@ export function JourneyResultModal({ lines, onClose }: { lines: string[]; onClos
   const failed = lines.some(l => l.includes('运送失败'));
   return (
     <div className="modal-backdrop">
-      <div className="modal">
+      <div className="modal" data-art="1" data-kind="confirm"
+        style={modalArtVar(MODAL_ART.audit) as React.CSSProperties}>
         <h2>{failed ? '运送失败' : '途中事件 · 处置结果'}</h2>
         <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }}>{lines.join('；')}</p>
         {failed && (
@@ -65,7 +88,7 @@ export function JourneyResultModal({ lines, onClose }: { lines: string[]; onClos
         )}
         <div className="divider-line" />
         <div className="actions">
-          <button onClick={onClose}>确认</button>
+          <button className="seal" onClick={onClose}>确认</button>
         </div>
       </div>
     </div>
@@ -101,7 +124,8 @@ export function ArrivalModal({
 
   return (
     <div className="modal-backdrop">
-      <div className="modal arrival-modal">
+      <div className="modal arrival-modal seal-stamped" data-art="1" data-kind="confirm"
+        style={modalArtVar(MODAL_ART.audit) as React.CSSProperties}>
         <h2>运单抵达 · {method.name}</h2>
         <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }}>
           {ct ? contractLabel(ct) : '在途运单'} 已在第 {shipment.departDay + shipment.totalDays} 天抵达。
@@ -134,7 +158,7 @@ export function ArrivalModal({
         )}
 
         <div className="actions">
-          <button data-testid="arrival-confirm" onClick={onConfirm}>确认结算并关闭</button>
+          <button className="seal" data-testid="arrival-confirm" onClick={onConfirm}>确认结算并关闭</button>
         </div>
       </div>
     </div>
@@ -149,7 +173,7 @@ export function KarmaReminderModal({ tainted, onGoMerit, onDismiss }: {
 }) {
   return (
     <div className="modal-backdrop">
-      <div className="modal">
+      <div className="modal" data-art="1" style={modalArtVar(MODAL_ART.audit) as React.CSSProperties}>
         <h2>阿墨提醒 · 账期将近</h2>
         <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }}>
           「还有两天账期结算，手里 <b>{tainted}</b> 因果没转。月底每满 100 记 1 点业障，快去功德堂化浊为清！」
@@ -175,7 +199,10 @@ export function HearingConfirmModal({ state, onCancel, onConfirm }: {
   const available = rules.filter(r => r.ok);
   return (
     <div className="modal-backdrop">
-      <div className="modal hearing-confirm">
+      <div className="modal hearing-confirm seal-stamped" data-art="1" data-kind="confirm"
+        style={modalArtVar(MODAL_ART.stage) as React.CSSProperties}>
+        {/* v2.29 CR-47：仙盟印鉴 —— 走 sealName 映射，不硬编码文件名 */}
+        <AssetImage name={sealName('xianmeng')} className="modal-seal" alt="仙盟印鉴" />
         <h2>仙盟听证 · 行前确认</h2>
         <p className="muted">踏入听证堂后须当场定局。请先看清自己的账目与可达结局。</p>
         <div className="divider-line" />
@@ -214,7 +241,7 @@ export function HearingConfirmModal({ state, onCancel, onConfirm }: {
         <div className="divider-line" />
         <div className="actions">
           <button className="ghost" data-testid="hearing-cancel" onClick={onCancel}>再想想</button>
-          <button data-testid="hearing-confirm" onClick={onConfirm}>确认进入听证</button>
+          <button className="seal" data-testid="hearing-confirm" onClick={onConfirm}>确认进入听证</button>
         </div>
       </div>
     </div>
@@ -238,11 +265,18 @@ export function ShipmentModal({
   /** v2.24 CR-04：发货被拒时的明确原因 */
   error?: string;
 }) {
+  // v2.32 V32-02：天数与成功率与 shipments.json 同源，禁止硬编码旧基准
   const methods = [
-    { id: 'paper' as const, name: '纸人信使', rate: 80, cost: '免费', batch: 1, days: '近 2–3 / 远 5–7' },
-    { id: 'hire' as const, name: '雇佣信使', rate: 95, cost: '月费 20', batch: 1, days: '近 1–2 / 远 3–4' },
-    { id: 'beast' as const, name: '灵兽商队', rate: 98, cost: '每次 15', batch: 3, days: '近 1 / 远 2–3' }
-  ];
+    { id: 'paper' as const, name: '纸人信使', cost: '免费' },
+    { id: 'hire' as const, name: '雇佣信使', cost: '月费 20' },
+    { id: 'beast' as const, name: '灵兽商队', cost: '每次 15' }
+  ].map(m => {
+    const d = getShipmentMethod(m.id);
+    const short = d.daysShort[0] === d.daysShort[1] ? `${d.daysShort[0]}` : `${d.daysShort[0]}–${d.daysShort[1]}`;
+    const long = d.daysLong[0] === d.daysLong[1] ? `${d.daysLong[0]}` : `${d.daysLong[0]}–${d.daysLong[1]}`;
+    return { ...m, rate: Math.round(d.baseRate * 100), batch: d.batch, days: `近 ${short} / 远 ${long}` };
+  });
+  const fd = HEAT_CONFIG.factionDistance;
   const chosen = methods.find(m => m.id === courier)!;
   // v2.24 CR-04：与引擎同源的发货预检，库存不足直接给出缺口说明
   const check = checkDispatch(state, contractIds);
@@ -256,7 +290,7 @@ export function ShipmentModal({
 
   return (
     <div className="modal-backdrop">
-      <div className="modal">
+      <div className="modal" data-art="1" style={modalArtVar(MODAL_ART.road) as React.CSSProperties}>
         <h2>发货 · 选运货方式</h2>
         <p className="muted">本次发出 {contractIds.length} 份契约：{contractIds.map(id => {
           const c = state.contracts.find(x => x.id === id);
@@ -276,6 +310,9 @@ export function ShipmentModal({
           <button className={route === 'long' ? '' : 'ghost'} onClick={() => onRoute('long')}>远路（安全、较慢）</button>
           <button className={route === 'short' ? '' : 'ghost'} onClick={() => onRoute('short')}>近路（快、稽查高、可议价）</button>
         </div>
+        <p className="muted" style={{ marginTop: 8 }}>
+          买家远近会影响实际天数：宗门 ×{fd.sect.toFixed(1)} / 商会 ×{fd.guild.toFixed(1)} / 鬼市 ×{fd.ghost.toFixed(1)}（近路最低 3 天，意外延误最高 12 天）
+        </p>
         {contractIds.length === 1 && state.contracts.find(c => c.id === contractIds[0])?.highValue && (
           <>
             <h3>押送方式</h3>
@@ -287,7 +324,7 @@ export function ShipmentModal({
         )}
         <div className="actions">
           <button className="ghost" onClick={onClose}>取消</button>
-          <button disabled={disabled} onClick={onDispatch}>发出运单</button>
+          <button className="seal" disabled={disabled} onClick={onDispatch}>发出运单</button>
         </div>
         {/* v2.24 CR-04：拒绝原因可见 */}
         {(error || !check.ok) && (

@@ -3,12 +3,14 @@ import type {
 } from '../types/game';
 import {
   CONTRACTS_TEMPLATE, CONTRACT_RULES, clamp, effectName, getShipmentMethod,
-  getProductDef, qualityName, factionName, ODD_RECIPES
+  getProductDef, qualityName, factionName, ODD_RECIPES, HEAT_CONFIG, CLIENTS,
+  CONTACT_CLIENT, BALANCE, ASSISTANT
 } from './data';
 import { randInt, rng } from '../utils/rng';
 import { NPC_OF, settleReward } from './market';
 import { addHeat } from './heat';
 import { addMonthLog } from './time';
+import { seasonDemandWeight } from './season';
 import { isBlackMarketArrival, blackMarketCleanBonus, blackMarketReputationBonus } from './blackMarket';
 import {
   allocateStacks, mergeSlices, sliceProduct, StockAllocation, StockSlice
@@ -25,6 +27,16 @@ export function factionKeyOf(faction: ContractFaction): FactionKeyMapped {
 
 export function applyFaction(state: GameState, key: FactionKeyMapped, delta: number) {
   state.factions[key] = clamp(state.factions[key] + delta, 0, 100);
+}
+
+/** v2.32 V32-26：同时可持有的「待发货」契约数（身份 1→3 / 2→4 / 3→5 / 4+→6） */
+export function acceptedLimit(state: GameState): number {
+  return Math.min(6, 2 + state.marketRank);
+}
+
+/** v2.32 V32-26：在册总数（含在途）上限，防无限囤单 */
+export function heldLimit(state: GameState): number {
+  return acceptedLimit(state) + 3;
 }
 
 /**
@@ -44,8 +56,18 @@ export function isContractInTransit(state: GameState, contractId: string): boole
  * 上限 U(m)=min(3, 1+⌊(m-1)/3⌋)：1~3月固定1，4~6月1~2，7月+ 1~3（永久封顶不回卷）。
  * 档内沿用 [40,35,25] 归一化权重，保持「数量越多越少见」。
  */
+/** v2.32 V32-22：批量系数，预算侧与酬劳侧唯一来源 */
+export function batchFactor(quantity: number): number {
+  return quantity === 1 ? 1 : quantity === 2 ? 2 * 0.90 : 3 * 0.85;
+}
+
+/** v2.32 V32-22：月份数量上限，与 rollQuantity 同源 */
+export function quantityCap(month: number): number {
+  return Math.min(3, 1 + Math.floor((month - 1) / 3));
+}
+
 export function rollQuantity(month: number): number {
-  const maxQty = Math.min(3, 1 + Math.floor((month - 1) / 3));
+  const maxQty = quantityCap(month);
   const w = [40, 35, 25].slice(0, maxQty);
   const total = w.reduce((a, b) => a + b, 0);
   let roll = rng() * total;
@@ -68,6 +90,18 @@ function makeContract(state: GameState, faction: ContractFaction, seq: number, f
   const tpl = CONTRACTS_TEMPLATE[faction];
   const npc = NPC_OF[faction];
   const loyal = forceLoyal || state.contacts[npc] >= CONTRACT_RULES.loyalRank;
+  // v2.32 V32-21：按幕筛出具名客户；交情仍按势力代表 NPC_OF，客户只提供差异化参数
+  const eligible = CONTACT_CLIENT[faction].filter(c => state.stage >= c.unlockStage);
+  const client = eligible.length
+    ? eligible[randInt(0, eligible.length - 1)]
+    : CLIENTS.find(c => c.faction === faction && c.unlockStage <= 2)!;
+
+  // v2.32 V32-24：客户首次登场播报（一次性 flag，App 消费后清空；纯展示）
+  const knownClients = (state.flags.knownClients as string[] | undefined) ?? [];
+  if (!knownClients.includes(client.id)) {
+    state.flags.knownClients = [...knownClients, client.id];
+    state.flags.pendingAssistantQuip = `${ASSISTANT.buyerUnlockLine ?? '坊市又添了新主顾。'}${client.shortName}。`;
+  }
 
   // v2.25 CR-01：品种概率化 —— 主力50 / 常规40 / 奇方10
   const weights = tpl.productWeights;
@@ -75,11 +109,19 @@ function makeContract(state: GameState, faction: ContractFaction, seq: number, f
   let isOdd = false;
   const tier = rng();
   if (tier < 0.50) {
-    // 主力（1 种，等权）
-    product = weights.main[randInt(0, weights.main.length - 1)];
+    // v2.32 V32-10：季节权重只影响出现概率，不改酬劳公式
+    const mainEntries = weights.main.map(id => [id, seasonDemandWeight(state, id)] as [string, number]);
+    const mainTotal = mainEntries.reduce((s, [, v]) => s + v, 0);
+    let roll = rng() * mainTotal;
+    product = mainEntries[mainEntries.length - 1][0];
+    for (const [id, v] of mainEntries) {
+      if (roll < v) { product = id; break; }
+      roll -= v;
+    }
   } else if (tier < 0.90) {
-    // 常规：按 Q4=B 偏重权重归一化
-    const entries = Object.entries(weights.common);
+    // 常规：按 Q4=B 偏重权重归一化，再乘季节需求权重
+    const entries = Object.entries(weights.common)
+      .map(([id, v]) => [id, v * seasonDemandWeight(state, id)] as [string, number]);
     const total = entries.reduce((s, [, v]) => s + v, 0);
     let roll = rng() * total;
     product = entries[entries.length - 1][0];
@@ -92,24 +134,30 @@ function makeContract(state: GameState, faction: ContractFaction, seq: number, f
     product = ODD_RECIPES[randInt(0, ODD_RECIPES.length - 1)].id;
     isOdd = true;
   }
+  // v2.32 V32-24：无名客恒奇方——只在单客户榜文强制，不扩大 ODD_RECIPES 池、不改全局奇方权重
+  if (client.allowOddOnly && !isOdd) {
+    product = ODD_RECIPES[randInt(0, ODD_RECIPES.length - 1)].id;
+    isOdd = true;
+  }
 
-  // v2.25 CR-01：奇方品质恒 3（即使熟客也不 +1，避免无人能交付的死榜）；常规/主力沿用熟客 +1
-  const minQuality = (isOdd ? 3 : (loyal ? Math.min(6, tpl.minQuality + 1) : tpl.minQuality)) as Quality;
+  // 奇方品质恒 3（即使熟客也不 +1）；常规/主力按客户门槛，熟客仍 +1
+  const minQuality = (isOdd ? 3
+    : (loyal ? Math.min(6, client.minQuality + 1) : client.minQuality)) as Quality;
 
   // v2.25 CR-02：数量按月份分档
   const quantity = rollQuantity(state.month);
 
   // v2.25 CR-03：酬劳 = 单价 × 批量系数 × K(±5%)，熟客再 ×1.5
   const unit = tpl.basePrice * (1 + minQuality * 0.1);
-  const batchFactor = quantity === 1 ? 1 : quantity === 2 ? 2 * 0.90 : 3 * 0.85;
+  const batchFactorValue = batchFactor(quantity);
   const K = 0.95 + rng() * 0.10;
-  let reward = Math.round(unit * batchFactor * K);
+  let reward = Math.round(unit * batchFactorValue * K);
   if (loyal) reward = Math.round(reward * CONTRACT_RULES.loyalMultiplier);
 
   // v2.25 CR-01：奇方跳过词条抽取（恒空，避免死词条）；常规/主力沿用原逻辑
   let preferredEffects: string[] = [];
   if (!isOdd) {
-    const pool = [...tpl.preferredEffects];
+    const pool = [...client.preferredEffects];
     const pickCount = loyal || (rng() < 0.3 && pool.length >= 2) ? 2 : 1;
     preferredEffects = [];
     for (let k = 0; k < pickCount && pool.length > 0; k++) {
@@ -119,20 +167,24 @@ function makeContract(state: GameState, faction: ContractFaction, seq: number, f
 
   return {
     id: `CT_${state.month}_${faction}_${seq}`,
-    title: tpl.title,
+    // v2.32 V32-21：具名标题；客户参数覆盖势力模板
+    title: client.titleTemplate
+      .replace('{shortName}', client.shortName)
+      .replace('{productName}', getProductDef(product).name),
     faction,
     requiredProduct: product,
     minQuality,
     quantity,
-    // v2.1 CR-02：交期为生成月之后随机 1~6 月
-    dueMonth: state.month + randInt(1, 6),
+    dueMonth: state.month + randInt(client.dueRange[0], client.dueRange[1]),
     rewardTainted: reward,
-    karmaGain: tpl.karmaGain,
+    karmaGain: client.karmaGain,
     requiredRank: tpl.requiredRank,
     status: 'available',
     preferredEffects,
     loyal,
-    highValue: !isOdd && (tpl.highValueProducts?.includes(product) ?? false)
+    highValue: !isOdd && (tpl.highValueProducts?.includes(product) ?? false),
+    clientId: client.id,
+    allowResidue: client.allowResidue
   };
 }
 
@@ -270,7 +322,10 @@ export function canAccept(state: GameState, contract: Contract): boolean {
 
 export function canFulfill(contract: Contract, product: Product | undefined): boolean {
   if (!product) return false;
-  return product.id === contract.requiredProduct && product.quality >= contract.minQuality;
+  if (product.id !== contract.requiredProduct) return false;
+  // v2.32 V32-24：仅孙牙人（allowResidue=true）可交残丹；老档 undefined 视为不可交
+  if (product.isResidue && !contract.allowResidue) return false;
+  return product.quality >= contract.minQuality;
 }
 
 export function matchedEffectCount(contract: Contract, product: Product | undefined): number {
@@ -286,8 +341,18 @@ export function premiumRate(contract: Contract, product: Product | undefined): n
   return 0;
 }
 
+/** v2.32 V32-08：品质 5 +5%，品质 6 +10%；与词条溢价加法叠加 */
+export function qualityPremiumRate(q: Quality): number {
+  return q >= 6 ? 0.10 : q === 5 ? 0.05 : 0;
+}
+
 export function estimateReward(contract: Contract, product: Product | undefined): number {
-  return Math.round(contract.rewardTainted * (1 + premiumRate(contract, product)));
+  if (!product) return contract.rewardTainted;
+  const base = contract.rewardTainted;
+  // 180 + round(180×0.15) + round(180×0.10) = 225；乘法会得 228（错）
+  return base
+    + Math.round(base * premiumRate(contract, product))
+    + Math.round(base * qualityPremiumRate(product.quality));
 }
 
 /** v2.5 CR-04：抵达结算状态 */
@@ -369,18 +434,26 @@ export function dispatch(
   const method = getShipmentMethod(courier);
   if (contractIds.length > method.batch) return null;
   if (courier === 'beast' && state.stage < 2) return null;
-
   const first = state.contracts.find(c => c.id === contractIds[0] && c.status === 'accepted');
   if (!first) return null;
+  // v2.32 V32-10：商队每次 15 香火在发货时扣；余额不足不发货也不扣费
+  if (courier === 'beast') {
+    if (state.resources.clean < 15) return null;
+    state.resources.clean -= 15;
+  }
 
   // v2.24 CR-01：跨堆分配（品质达标即可凑数，优先扣高品级）；任一不足则整单不发出（不修改状态）
   const check = checkDispatch(state, contractIds);
   if (!check.ok || !check.allocation) return null;
   const slices: StockSlice[] = check.allocation.slices;
 
-  const days = route === 'short'
+  const base = route === 'short'
     ? randInt(method.daysShort[0], method.daysShort[1])
     : randInt(method.daysLong[0], method.daysLong[1]);
+  // v2.32 V32-02：买家远近系数；批量运单取第一份契约势力（与 computeRate 同口径）。
+  // 基准近 3~5 / 远 6~8，乘系数后实际 3~10 天；意外封顶 12 天（time.MAX_SHIPMENT_DAYS）。
+  const factor = HEAT_CONFIG.factionDistance[first.faction] ?? 1;
+  const days = Math.max(3, Math.round(base * factor));
   const rate = computeRate(state, courier, route, first.faction);
   const success = rng() < rate;
 
@@ -434,6 +507,8 @@ export function dispatch(
 
 /** 抵达：按预掷结果结算，成功走预算/额度结算，失败沿用 v1.4 惩罚 */
 export function arrive(state: GameState, shipment: Shipment): FulfillResult {
+  // v2.32 V32-24：批量运单先收集全部结果，循环结束后统一返回（原循环内 return 会丢第二份起的钱）
+  const results: FulfillResult[] = [];
   for (const cid of shipment.contractIds ?? [shipment.contractId]) {
     const ct = state.contracts.find(c => c.id === cid && c.status === 'accepted');
     if (!ct) continue;
@@ -470,6 +545,13 @@ export function arrive(state: GameState, shipment: Shipment): FulfillResult {
         lines.push(`黑市暗涌期亲手交付：灵石 +${Math.round(blackMarketCleanBonus() * 100)}%，声望 +${Math.round(blackMarketReputationBonus() * 100)}%`);
       }
       state.resources.tainted += paid;
+      // v2.32 V32-07：托管递送分成按实收酬劳计，月初随托管月费一起收
+      if (shipment.trusteed) {
+        const share = (state.flags.pendingTrusteeShare
+          ?? { purchase: 0, brew: 0, deliver: 0 }) as Record<'purchase' | 'brew' | 'deliver', number>;
+        share.deliver += paid * BALANCE.trusteeship.shareRateByKind.deliver;
+        state.flags.pendingTrusteeShare = share;
+      }
       state.resources.karma += ct.karmaGain;
       state.meritPoints += gain;
       state.monthlyMeritGain += gain;
@@ -480,7 +562,8 @@ export function arrive(state: GameState, shipment: Shipment): FulfillResult {
         applyFaction(state, factionKeyOf(ct.faction), -5);
         lines.push('逾期抵达，折价收货：报酬 ×50%，声望 -5，关系 -5');
       }
-      applyFaction(state, factionKeyOf(ct.faction), 5);
+      // v2.32 V32-23：亲手 +5，托管不涨交情；逾期 -5 无论托管与否仍执行
+      if (!shipment.trusteed) applyFaction(state, factionKeyOf(ct.faction), 5);
       addHeat(state, 'fulfillSuccess', `${ct.title}履约成功`);
       if (ct.faction === 'ghost') addHeat(state, 'fulfillGhost', '鬼市交易');
 
@@ -492,23 +575,36 @@ export function arrive(state: GameState, shipment: Shipment): FulfillResult {
       );
       ct.status = 'done';
 
-      // v2.3.1 BUGFIX：成品已在 dispatch() 发货时扣除，抵达不再扣（原此处扣货造成双重扣减）
-      state.shipments = state.shipments.filter(s => s.id !== shipment.id);
+      // v2.3.1 BUGFIX：成品已在 dispatch() 发货时扣除，抵达不再扣；运单在循环外统一移除
       // v2.5 CR-04：结算明细（供抵达弹窗预览，与正式结算同源）
       const detailLines = [
         `因果灵石 +${paid}`,
         `功绩 +${gain.toFixed(1)}`,
         `业障 +${ct.karmaGain}`,
-        `关系：${factionName(factionKeyOf(ct.faction))} ${overdue ? '逾期 -5 / 交付 +5' : '+5'}`
+        `关系：${factionName(factionKeyOf(ct.faction))} ${overdue ? '逾期 -5 / 交付 +5' : (shipment.trusteed ? '托管不涨交情' : '+5')}`
       ];
       if (overdue) detailLines.push('逾期抵达：酬劳 ×50%（折价收货），声望 -5');
       detailLines.push(...lines.filter(l => l.includes('黑市') || l.includes('折扣')));
-      return {
+      results.push({
         success: true, reward, paid,
         status: overdue ? 'discount' : 'success', detailLines,
         messages: lines, triggeredAmbush: false, witnessed: false
-      };
+      });
     }
+  }
+
+  if (results.length) {
+    state.shipments = state.shipments.filter(s => s.id !== shipment.id);
+    return {
+      success: true,
+      reward: results.reduce((a, r) => a + r.reward, 0),
+      paid: results.reduce((a, r) => a + r.paid, 0),
+      status: results.some(r => r.status === 'discount') ? 'discount' : 'success',
+      detailLines: results.flatMap(r => r.detailLines),
+      messages: results.flatMap(r => r.messages),
+      triggeredAmbush: false,
+      witnessed: results.some(r => r.witnessed)
+    };
   }
 
   // 失败分支：散修盟救场可能翻盘
@@ -526,7 +622,8 @@ export function arrive(state: GameState, shipment: Shipment): FulfillResult {
     state.meritPoints += gain;
     state.monthlyMeritGain += gain;
     state.stats.fulfilledTotal += 1;
-    applyFaction(state, factionKeyOf(ct.faction), 5);
+    // v2.32 V32-23：救场也遵守「托管不涨交情」
+    if (!shipment.trusteed) applyFaction(state, factionKeyOf(ct.faction), 5);
     addMonthLog(state, `${ct.title}抵达`, '散修盟证人出面', `失败转成功：因果 +${paid}`);
     ct.status = 'done';
     state.shipments = state.shipments.filter(s => s.id !== shipment.id);

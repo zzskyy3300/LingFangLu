@@ -23,28 +23,12 @@ const IMG_EXT = /\.(png|webp)$/i;
  * 清空后脚本回到"零豁免"状态，此后任何新入仓但未引用的图都会让审计失败。
  */
 const PENDING = [
-  // CR-28：40 张 ui_*，待接到 GlobalInfoBar / NavRail / AccountRoom / AlchemyTable / AlchemyResultModal / InventoryPanel
-  ...[
-    'ui_res_causal', 'ui_res_incense', 'ui_res_merit', 'ui_res_karma',
-    'ui_quality_1', 'ui_quality_2', 'ui_quality_3', 'ui_quality_4', 'ui_quality_5', 'ui_quality_6',
-    ...Array.from({ length: 12 }, (_, i) => `ui_weather_${String(i + 1).padStart(2, '0')}`),
-    'ui_nav_hub', 'ui_nav_customer', 'ui_nav_goods', 'ui_nav_karma', 'ui_nav_alchemy',
-    'ui_nav_codex', 'ui_nav_garden', 'ui_nav_disciples', 'ui_nav_merit', 'ui_nav_contract',
-    'ui_nav_market', 'ui_nav_courier', 'ui_nav_contacts', 'ui_nav_visitor', 'ui_nav_reputation',
-    'ui_nav_relief', 'ui_nav_settings', 'ui_nav_month',
-  ].map(n => `${n}.png`),
-  // A9：16 张新客户头像，待扩 CONTACT_IDS 为 20 条
-  ...Array.from({ length: 16 }, (_, i) => `contact_${String(i + 5).padStart(2, '0')}.png`),
-  // A13：7 张阵材图，待接 FormationGrid
-  ...['component_dry_rack', 'component_furnace', 'component_moon', 'component_red',
-      'component_spring', 'component_thunder', 'component_wood'].map(n => `${n}.png`),
-  // CR-30（v2.27）：16 张 L2/L3 大图，待接 SceneBackdrop / ActCurtain / PortraitSlot / EndingScene
-  ...[
-    'act_01', 'act_02', 'act_03', 'act_04', 'act_05',
-    'ending_wash', 'ending_market', 'ending_demon', 'ending_ascend',
-    'portrait_npc_steward', 'portrait_npc_demon', 'portrait_npc_assistant',
-    'seal_lingfang', 'seal_xianmeng', 'seal_momen', 'tile_paper',
-  ].map(n => (/^(act_|ending_)/.test(n) ? `${n}.webp` : `${n}.png`)),
+  // v2.31：ui_*（40 张）与 component_*（7 张）已全部接线并从白名单移除；
+  // act_*（5 张）由 EXPAND 展开表穷举，同步移出。
+  // v2.32 V32-21：contact_05~20 已随 18 位具名客户接入 CONTACT_IDS（20 键一对一），从白名单移除。
+  // 剩余一项是"内容未定"而非"接线未做"：三位固定 NPC 立绘待确定登场位。
+  // CR-30（v2.27）：三位固定 NPC 立绘，待确定出场位（PortraitSlot 已支持 npc 属性，但无调用点）
+  ...['portrait_npc_steward', 'portrait_npc_demon', 'portrait_npc_assistant'].map(n => `${n}.png`),
 ];
 
 // ---------- 1. 收集源码 ----------
@@ -113,6 +97,21 @@ const EXPAND = {
     (_, i) => `servant_${String(i + 1).padStart(2, '0')}.png`),
   'product_p0': () => [1, 2, 3, 4, 5].map(i => `product_p0${i}.png`),
   'garden_': () => ['empty', 'seed', 'leaf', 'fruit'].map(s => `garden_${s}.png`),
+  // v2.31：结局插画与朱印改由 endingImageById / sealName 模板产出，
+  // 有了确定的取值集合，展开表能穷举，从 PENDING 白名单里正式收口。
+  'ending_': () => ['wash', 'market', 'demon', 'ascend'].map(e => `ending_${e}.webp`),
+  'seal_': () => ['lingfang', 'xianmeng', 'momen'].map(s => `seal_${s}.png`),
+  // v2.31：actImageName() 拼出的幕间插画名字是 act_01~05.webp，
+  // 源码里没有字面量文件名，缺展开表会被误判成"待接线"（实际 ActIntro 已在渲染）。
+  'act_': () => [1, 2, 3, 4, 5].map(i => `act_0${i}.webp`),
+  // v2.31：天时图标按天时中文名映射，取值集合固定（months.json 的 12 个天时），
+  // 展开表能穷举，故不再计入"无法穷举前缀"。
+  'ui_weather_': () => [
+    '灵雨如酥', '灵风拂柳', '骄阳灼灵', '地气蒸腾', '金风肃灵', '月蚀天晦',
+    '雷雨洗尘', '流火铄金', '天高云阔', '寒露凝霜', '玄雪封灵', '岁暮天寒',
+  ].map((_, i) => `ui_weather_${String(i + 1).padStart(2, '0')}.png`),
+  // v2.31：品质图标 1~6。
+  'ui_quality_': () => [1, 2, 3, 4, 5, 6].map(q => `ui_quality_${q}.png`),
 };
 
 const expanded = new Set();

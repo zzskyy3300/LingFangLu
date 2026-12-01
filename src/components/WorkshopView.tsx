@@ -1,18 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GameState } from '../types/game';
 import { trusteeKindName } from '../engine/data';
+import { useAnim, usePref, setPref } from '../utils/prefs';
 
+/** v2.32 V32-17：岗位标区域归属（purchase→药圃 / brew→丹炉区 / deliver→货架/驿传阵） */
 const POINT: Record<string, string> = {
-  purchase: '药圃', brew: '炼丹台', deliver: '驿传点'
+  purchase: '药圃', brew: '丹炉区', deliver: '货架/驿传阵'
 };
 
 /** 坊内动态视图（v2.3.2：移入右栏、紧凑卡片、可折叠） */
 export function WorkshopView({ state }: { state: GameState }) {
-  const [enabled, setEnabled] = useState(() => {
-    try { return localStorage.getItem('sanxiu_anim') !== 'off'; } catch { return true; }
-  });
+  // v2.32 V32-20：坊内视图动效与设置页共用同一个开关（走 prefs 缓存，改完即时生效）
+  const enabled = usePref('sanxiu_anim');
   const [collapsed, setCollapsed] = useState(false);
   const [playing, setPlaying] = useState(false);
+  // v2.32 V32-17/20：账房区飘字取香火灵石的月内增量（同一份 diff，不另算收益）
+  const [cleanDelta, setCleanDelta] = useState<number | null>(null);
+  const prevClean = useRef(state.resources.clean);
+  const animOn = useAnim();
 
   useEffect(() => {
     if (!enabled || !state.trusteeship.some(t => t.task && t.task.status !== '空闲')) return;
@@ -22,6 +27,15 @@ export function WorkshopView({ state }: { state: GameState }) {
     // 只在进入玄圃玉时播一次，不按动作次数循环
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const d = state.resources.clean - prevClean.current;
+    prevClean.current = state.resources.clean;
+    if (!d || !animOn) return undefined;
+    setCleanDelta(d);
+    const timer = window.setTimeout(() => setCleanDelta(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [state.resources.clean, animOn]);
 
   const hired = state.disciples.filter(d => d.hired);
   if (!hired.length) return null;
@@ -33,11 +47,7 @@ export function WorkshopView({ state }: { state: GameState }) {
         <span className="workshop-head-actions">
           <label className="muted" title="开关灵仆走动动画">
             <input type="checkbox" checked={enabled}
-              onChange={e => {
-                const v = e.target.checked;
-                setEnabled(v);
-                try { localStorage.setItem('sanxiu_anim', v ? 'on' : 'off'); } catch { /* 忽略 */ }
-              }} />
+              onChange={e => setPref('sanxiu_anim', e.target.checked)} />
             动画
           </label>
           <button className="workshop-fold" onClick={() => setCollapsed(v => !v)}
@@ -50,14 +60,20 @@ export function WorkshopView({ state }: { state: GameState }) {
             const t = state.trusteeship.find(x => x.discipleId === d.id);
             const status = t?.task?.status ?? '空闲';
             const label = t ? trusteeKindName(t.kind) : '空闲';
+            // v2.32 V32-17：灵田飘字具体化为「+N <药材名>」，取托管任务的真实药名
+            const herbName = t?.task?.label?.startsWith('采购') ? t.task.label.replace(/^采购/, '') : '';
+            const floatText = t?.kind === 'purchase'
+              ? (herbName ? `+1 ${herbName}` : '采购中')
+              : t?.kind === 'brew' ? '成丹 ×1' : '已送达';
             return (
-              <div className="workshop-point" key={d.id}>
+              <div className="workshop-point" key={d.id} data-task={t?.kind ?? 'idle'}>
                 <div className="wp-line">
                   <span className={`sprite ${playing && t ? 'sprite-move' : ''}`} title={d.name}>
                     {t?.sprite ?? '灵仆'}
                   </span>
                   <b>{d.name}</b>
-                  <span className="status-bubble">{status}{t ? `：${POINT[t.kind] ?? label}` : ''}</span>
+                  <span className="status-bubble">{status}</span>
+                  {t && <span className="workshop-zone">{POINT[t.kind] ?? label}</span>}
                 </div>
                 <div className="muted wp-task">
                   {t?.task?.label ?? '尚未安排'}
@@ -65,13 +81,24 @@ export function WorkshopView({ state }: { state: GameState }) {
                 </div>
                 {t?.recentFail && <div className="muted wp-fail">最近失误：{t.recentFail}</div>}
                 {playing && t && t.task && t.task.status !== '失误' && (
-                  <div className="float-number">
-                    {t.kind === 'purchase' ? '+1 灵草' : t.kind === 'brew' ? '成丹 ×1' : '已送达'}
-                  </div>
+                  <div className="float-number">{floatText}</div>
                 )}
               </div>
             );
           })}
+          {/* v2.32 V32-17：账房区——阿墨拨算盘 + 香火增量飘字 */}
+          <div className="workshop-point" data-task="ledger">
+            <div className="wp-line">
+              <span className="wp-zone-ledger" aria-hidden="true">🧮</span>
+              <b>账房</b>
+              <span className="status-bubble">阿墨拨算盘</span>
+              <span className="workshop-zone">账房</span>
+            </div>
+            <div className="muted wp-task">香火灵石 {state.resources.clean}</div>
+            {cleanDelta !== null && (
+              <div className="float-number">{cleanDelta > 0 ? `+${cleanDelta} 香火` : `${cleanDelta} 香火`}</div>
+            )}
+          </div>
         </div>
       )}
     </section>

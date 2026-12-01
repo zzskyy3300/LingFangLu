@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { GameState } from '../types/game';
 import {
   ASSISTANT, contractFactionName, factionName, getHeat, getHerb, getProductDef, getStage,
@@ -9,6 +9,7 @@ import { daysToReady } from '../engine/garden';
 import { reliefVisible } from '../engine/relief';
 import { sampleProgress } from '../engine/market';
 import { AssetImage } from './AssetImage';
+import { useAnim } from '../utils/prefs';
 
 interface Props {
   state: GameState;
@@ -16,16 +17,34 @@ interface Props {
   notice?: string;
 }
 
+/** v2.28：书童按钮两级化——常驻高频 4 话题 + 5 引路，其余收进二级纸条 */
+const PRIMARY_TOPICS = new Set(['tasks', 'ledger', 'contracts', 'alchemy']);
+const PRIMARY_LINKS = new Set(['contract', 'alchemy', 'inventory', 'garden', 'hub']);
+
+/** v2.32 V32-16：四种表情（emoji 角标，不新增生图、不改 portrait_assistant.png） */
+type Mood = 'calm' | 'urgent' | 'happy' | 'tease';
+const MOOD_ICON: Record<Mood, string> = { calm: '🙂', urgent: '😰', happy: '😄', tease: '😏' };
+
 /** 小童头像：final/placeholder 图片驱动，精细图同名覆盖 public/assets/final/ 即可 */
-function BoyAvatar() {
+function BoyAvatar({ mood, showMood, animClass }: { mood: Mood; showMood: boolean; animClass?: string }) {
   // v2.13：书童头像改为半身像（保留「阿墨」名字）
-  return <AssetImage name="portrait_assistant.png" className="assistant-avatar halfbody" alt="书童阿墨" />;
+  return (
+    <span className={`assistant-avatar-wrap${animClass ? ' ' + animClass : ''}`}>
+      <AssetImage name="portrait_assistant.png" className="assistant-avatar halfbody" alt="书童阿墨" />
+      {showMood && <span className="assistant-mood" aria-hidden="true">{MOOD_ICON[mood]}</span>}
+    </span>
+  );
 }
 
 export function AssistantBoy({ state, onNavigate, notice }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [topic, setTopic] = useState<string | null>(null);
   const [chatIndex, setChatIndex] = useState(0);
+  // v2.32 V32-16/20：表情角标与打字机统一读「界面动效」开关
+  const animOn = useAnim();
+  // 二级按钮默认收起，不写 localStorage：避免存档/巡检状态漂移
+  const [moreTopics, setMoreTopics] = useState(false);
+  const [moreLinks, setMoreLinks] = useState(false);
   const verbosity = (() => {
     try {
       const v = localStorage.getItem('sanxiu_verbosity');
@@ -165,6 +184,10 @@ export function AssistantBoy({ state, onNavigate, notice }: Props) {
             return `${contractFactionName(f)}关系 ${p.current}/${p.threshold}${p.delta > 0
               ? `，再送约 ${p.approxOrders ?? 0} 单可解锁熟客榜文` : '，熟客榜文已开'}`;
           }),
+          // v2.32 V32-24：残丹去向提示——榜文允许交残丹且手上确有焦味丹时才提
+          ...(accepted.some(c => c.allowResidue) && state.products.some(p => p.isResidue && p.quantity > 0)
+            ? [ASSISTANT.residueLine ?? '散修集市的孙牙人连残丹都收，焦味丹也有去处。']
+            : []),
           '天衡司交情过高，近路履约吃亏；散修盟够高，听证才有人作证。'
         ];
       }
@@ -176,6 +199,36 @@ export function AssistantBoy({ state, onNavigate, notice }: Props) {
     }
   }, [topic, state, idleTip, chatIndex]);
 
+  // v2.32 V32-16：表情判定（急报 / 欠债 / 缺香火 → 着急；闲聊 → 调侃；货备齐 → 高兴）
+  const mood: Mood = useMemo(() => {
+    if (state.shipments.some(s => s.pendingEvent) || state.debt || state.resources.clean < 30) return 'urgent';
+    if (topic === 'chat') return 'tease';
+    const ready = state.contracts.some(c => c.status === 'accepted'
+      && state.products.some(p => p.id === c.requiredProduct && p.quality >= c.minQuality && p.quantity >= c.quantity));
+    return ready ? 'happy' : 'calm';
+  }, [state, topic]);
+
+  // v2.32 V32-16：打字机（20~35ms 逐字），播完保留全文；
+  // data-fulltext 从第一帧就写完整文本，巡检读该属性即可，不必等播完。
+  const lastLine = lines[lines.length - 1] ?? '';
+  const [typedCount, setTypedCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (!animOn || !lastLine) { setTypedCount(null); return; }
+    setTypedCount(0);
+    let i = 0;
+    const step = Math.max(20, Math.min(35, Math.round(1400 / Math.max(1, lastLine.length))));
+    const timer = window.setInterval(() => {
+      i += 1;
+      if (i >= lastLine.length) {
+        window.clearInterval(timer);
+        setTypedCount(lastLine.length);
+      } else {
+        setTypedCount(i);
+      }
+    }, step);
+    return () => window.clearInterval(timer);
+  }, [lastLine, animOn]);
+
   const chooseTopic = (id: string) => {
     if (id === 'chat') setChatIndex(i => i + 1);
     setTopic(id);
@@ -185,7 +238,7 @@ export function AssistantBoy({ state, onNavigate, notice }: Props) {
     return (
       <aside className="assistant assistant-collapsed">
         <button className="assistant-open" onClick={() => setCollapsed(false)} title="唤出书童阿墨">
-          <BoyAvatar />
+          <BoyAvatar mood={mood} showMood={false} />
           <span>小童</span>
         </button>
       </aside>
@@ -195,7 +248,12 @@ export function AssistantBoy({ state, onNavigate, notice }: Props) {
   return (
     <aside className="assistant">
       <div className="assistant-head">
-        <BoyAvatar />
+        {/* v2.32 V32-16：紧急抖动 / 闲聊歪头（受「界面动效」开关控制） */}
+        <BoyAvatar
+          mood={mood}
+          showMood={animOn}
+          animClass={animOn ? (mood === 'urgent' ? 'assistant-shake' : mood === 'tease' ? 'assistant-tilt' : '') : ''}
+        />
         <div className="assistant-ident">
           <b>{ASSISTANT.name}</b>
           <span>{ASSISTANT.title}</span>
@@ -203,14 +261,25 @@ export function AssistantBoy({ state, onNavigate, notice }: Props) {
         <button className="assistant-fold" onClick={() => setCollapsed(true)} title="收起小童">—</button>
       </div>
 
-      <div className="assistant-bubble">
+      <div className={`assistant-bubble${mood === 'urgent' ? ' urgent' : ''}`}>
         <p className="assistant-speaker">{topic ? '阿墨答：' : '阿墨提醒：'}</p>
-        {notice && <p className="assistant-line assistant-notice">· {notice}</p>}
-        {lines.map((line, i) => <p key={i} className="assistant-line">· {line}</p>)}
+        {notice && <p className="assistant-line assistant-notice" data-fulltext={`· ${notice}`}>· {notice}</p>}
+        {lines.map((line, i) => {
+          const isLast = i === lines.length - 1;
+          const typing = isLast && typedCount !== null && typedCount < line.length;
+          const shown = isLast && typedCount !== null ? line.slice(0, typedCount) : line;
+          return (
+            <p key={i}
+              className={`assistant-line${typing ? ' assistant-typing' : ''}`}
+              data-fulltext={`· ${line}`}>
+              · {shown}
+            </p>
+          );
+        })}
       </div>
 
       <div className="assistant-topics">
-        {ASSISTANT.topics.map(t => (
+        {ASSISTANT.topics.filter(t => PRIMARY_TOPICS.has(t.id)).map(t => (
           <button
             key={t.id}
             className={`assistant-topic ${topic === t.id ? 'active' : ''}`}
@@ -219,6 +288,18 @@ export function AssistantBoy({ state, onNavigate, notice }: Props) {
             {t.label}
           </button>
         ))}
+        <button className="assistant-more" data-testid="assistant-more-topics"
+          aria-expanded={moreTopics}
+          onClick={() => setMoreTopics(v => !v)}>
+          {moreTopics ? '收起话题 ▴' : '更多话题 ▾'}
+        </button>
+      </div>
+      <div className="assistant-more-row" hidden={!moreTopics}>
+          {ASSISTANT.topics.filter(t => !PRIMARY_TOPICS.has(t.id)).map(t => (
+            <button key={t.id}
+              className={`assistant-topic ${topic === t.id ? 'active' : ''}`}
+              onClick={() => chooseTopic(t.id)}>{t.label}</button>
+          ))}
       </div>
       {topic && (
         <button className="assistant-reset" onClick={() => setTopic(null)}>再问点别的</button>
@@ -230,11 +311,20 @@ export function AssistantBoy({ state, onNavigate, notice }: Props) {
           <button onClick={() => onNavigate('contract')}>去榜文墙</button>
           <button onClick={() => onNavigate('alchemy')}>去炼丹台</button>
           <button onClick={() => onNavigate('inventory')}>去交货</button>
-          <button onClick={() => onNavigate('courier')}>去驿传</button>
           <button onClick={() => onNavigate('garden')}>去药圃</button>
+          <button onClick={() => onNavigate('hub')}>回玄圃玉</button>
+          <button className="assistant-more" data-testid="assistant-more-links"
+            aria-expanded={moreLinks}
+            onClick={() => setMoreLinks(v => !v)}>
+            {moreLinks ? '收起去处 ▴' : '其他去处 ▾'}
+          </button>
+        </div>
+      )}
+      {onNavigate && (
+        <div className="assistant-more-row" hidden={!moreLinks}>
+          <button onClick={() => onNavigate('courier')}>去驿传</button>
           <button onClick={() => onNavigate('market')}>去坊市</button>
           <button onClick={() => onNavigate('visitor')}>去访客</button>
-          <button onClick={() => onNavigate('hub')}>回玄圃玉</button>
         </div>
       )}
     </aside>

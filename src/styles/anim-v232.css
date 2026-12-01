@@ -1,0 +1,348 @@
+/* =====================================================================
+   v2.32 界面动效层（V32-13 ~ V32-20，附件 C）
+   ---------------------------------------------------------------------
+   共同边界：只换反馈形态，不改引擎、不改数值、不引入新依赖。
+   叙事文本一字不改；数值明细折叠不删；操作确认必须保留文字。
+   七类动效全部读同一个开关 localStorage['sanxiu_anim']：
+     ① 资源弹跳 ② 开炉光效 ③ 运单移动 ④ 阿墨表情 ⑤ 坊内视图
+     ⑥ 事件图标 ⑦ 月末场景
+   关闭时只是不挂动画 class，数字 / 文字 / 明细 / 按钮完全可用。
+   引入顺序：global.css → theme-v227.css → tokens.css → grammar-v228.css
+             → grammar-v229.css → anim-v232.css
+   回滚点：删掉 main.tsx 里 anim-v232.css 一行即回到 v2.31。
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   1. V32-13 资源变化弹跳（顶栏四项资源）
+   ---------------------------------------------------------------
+   只读展示：组件内不写 state、不 dispatch。 */
+.res-changed { animation: resPop .6s var(--ease-out) 1; }
+.res-up { animation: resPopUp .6s var(--ease-out) 1; }
+.res-down { animation: resPopDown .6s var(--ease-out) 1; }
+@keyframes resPop {
+  0% { transform: scale(1); }
+  34% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+@keyframes resPopUp {
+  0% { transform: scale(1); }
+  34% { transform: scale(1.14); filter: brightness(1.45); }
+  100% { transform: scale(1); filter: none; }
+}
+@keyframes resPopDown {
+  0% { transform: scale(1); }
+  34% { transform: scale(.92); filter: brightness(.86); }
+  100% { transform: scale(1); filter: none; }
+}
+/* 业障增加：轻微抖动 + 暗红飘字（飘字本体在 grammar-v228.css） */
+.karma-shake { animation: karmaShake .5s ease-in-out 1; }
+@keyframes karmaShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  50% { transform: translateX(2px); }
+  75% { transform: translateX(-1px); }
+}
+.res-float.karma { color: #d08a80; }
+
+/* ---------------------------------------------------------------
+   2. V32-14 炼丹炉火 + 投料位移
+   ---------------------------------------------------------------
+   炉火只读 tastingLines() 的相合/相冲结果与 state.brew.heat 的三档高度，
+   不接 heatEstimateText()、不碰成丹率与品质判定。 */
+.alchemy-furnace {
+  position: relative;
+  overflow: hidden;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  line-height: 0;
+}
+.alchemy-furnace .flame {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  width: 34px;
+  margin-left: -17px;
+  height: var(--flame-h, 44px);
+  border-radius: 50% 50% 42% 42%;
+  opacity: .92;
+  animation: flameFlicker .9s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.flame-normal {
+  background: radial-gradient(ellipse at 50% 78%, #f6e2b4 0%, #e0a758 46%, rgba(176, 139, 62, 0) 78%);
+}
+.flame-harmony {
+  background: radial-gradient(ellipse at 50% 78%, #fdeed0 0%, #e88b3c 46%, rgba(200, 110, 40, 0) 78%);
+}
+.flame-clash {
+  background: radial-gradient(ellipse at 50% 78%, #f6d2c4 0%, #c9503c 48%, rgba(150, 50, 40, 0) 80%);
+}
+@keyframes flameFlicker {
+  from { transform: scaleY(.92) scaleX(1.02); }
+  to { transform: scaleY(1.08) scaleX(.97); }
+}
+/* 投料位移：药材图标从药材架飞向炉口 */
+.herb-flying {
+  position: fixed;
+  z-index: 140;
+  pointer-events: none;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  animation: herbFly .45s var(--ease-out) 1 forwards;
+}
+@keyframes herbFly {
+  0% { opacity: .95; transform: translate(0, 0) scale(1); }
+  70% { opacity: .9; }
+  100% { opacity: 0; transform: translate(var(--fx, 0px), var(--fy, 0px)) scale(.45); }
+}
+/* 开炉光效分级：1~2 灰烟 / 3~4 白光 / 5 金光 / 6 绝世 + 屏幕微震 */
+.reveal-fail { animation: revealSmoke .9s ease-out 1; }
+.reveal-low { animation: revealSmoke .9s ease-out 1; }
+.reveal-mid { animation: revealGlow 1.1s var(--ease-out) 1; }
+.reveal-gold { animation: revealGold 1.3s var(--ease-out) 1; }
+.reveal-peerless { animation: revealGold 1.5s var(--ease-out) 1; }
+@keyframes revealSmoke {
+  0% { opacity: 0; filter: grayscale(1); transform: translateY(4px); }
+  30% { opacity: .8; }
+  100% { opacity: 1; filter: none; transform: translateY(0); }
+}
+@keyframes revealGold {
+  0% { opacity: 0; transform: scale(.96); filter: drop-shadow(0 0 0 rgba(176, 139, 62, 0)); }
+  35% { opacity: 1; transform: scale(1.02); filter: drop-shadow(0 0 14px rgba(214, 176, 92, .9)); }
+  100% { opacity: 1; transform: scale(1); filter: none; }
+}
+.screen-shake { animation: screenShake .5s ease-in-out 1; }
+@keyframes screenShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-3px, 2px); }
+  40% { transform: translate(3px, -2px); }
+  60% { transform: translate(-2px, -1px); }
+  80% { transform: translate(2px, 1px); }
+}
+
+/* ---------------------------------------------------------------
+   3. V32-15 运单路线图（驿传页简版路线 + 移动标记）
+   --------------------------------------------------------------- */
+.ship-route {
+  position: relative;
+  height: 40px;
+  margin: 10px 0 2px;
+}
+.ship-route-line {
+  position: absolute;
+  left: 14%; right: 14%; top: 50%;
+  height: 2px;
+  background: var(--line);
+}
+.ship-route-node {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 19px;
+  line-height: 1;
+}
+.ship-route-node.start { left: 6%; }
+.ship-route-node.end { right: 6%; }
+.ship-route-walker {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 17px;
+  line-height: 1;
+  transition: left 3.5s linear;
+}
+.ship-route-walker.paused { transition: none; animation: none; }
+/* 途中事件：图标停住闪烁 */
+.ship-route-walker.holding { animation: walkerHold .8s ease-in-out infinite; }
+@keyframes walkerHold {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .32; }
+}
+.dock-walker-paused { animation-play-state: paused; transition: none !important; }
+/* 抵达飘字（因果 +N，数值只取 FulfillResult.paid） */
+.dock-arrival-flash {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 3px;
+  border: 1px solid rgba(176, 139, 62, .55);
+  background: rgba(251, 246, 232, .95);
+  color: #7a571d;
+  font-size: 15px;
+  text-align: center;
+  animation: dockFlashIn .5s var(--ease-out) 1, arrivalFloat 2.4s var(--ease-out) 1 forwards;
+}
+.dock-arrival-fail { border-color: rgba(163, 59, 50, .55); color: var(--red); }
+@keyframes arrivalFloat {
+  0% { opacity: 0; transform: translateY(6px); }
+  18% { opacity: 1; transform: translateY(0); }
+  80% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-12px); }
+}
+
+/* ---------------------------------------------------------------
+   4. V32-16 阿墨表情与打字机
+   --------------------------------------------------------------- */
+.assistant-mood {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  font-size: 17px;
+  line-height: 1;
+  background: rgba(251, 246, 232, .94);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  padding: 2px;
+  pointer-events: none;
+}
+.assistant-avatar-wrap { position: relative; display: inline-block; }
+.assistant-shake { animation: assistantShake .55s ease-in-out infinite; }
+@keyframes assistantShake {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-2.5deg); }
+  75% { transform: rotate(2.5deg); }
+}
+.assistant-tilt { animation: assistantTilt 2.6s ease-in-out infinite; }
+@keyframes assistantTilt {
+  0%, 70%, 100% { transform: rotate(0deg); }
+  78% { transform: rotate(-5deg); }
+  86% { transform: rotate(4deg); }
+}
+.assistant-bubble.urgent { border-color: var(--red); box-shadow: 0 0 0 1px rgba(163, 59, 50, .35); }
+.assistant-typing::after {
+  content: '▌';
+  opacity: .55;
+  animation: caretBlink .7s steps(2) infinite;
+}
+@keyframes caretBlink { 50% { opacity: 0; } }
+
+/* ---------------------------------------------------------------
+   5. V32-17 坊内动态区域标签与飘字
+   --------------------------------------------------------------- */
+.workshop-zone {
+  display: inline-block;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #fffdf6;
+  color: var(--ink-soft);
+  margin-left: 6px;
+}
+.wp-zone-ledger { font-size: 15px; line-height: 1; }
+
+/* ---------------------------------------------------------------
+   6. V32-18 事件场景图标与结果反馈
+   --------------------------------------------------------------- */
+.event-scene {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.event-scene-icon { font-size: 30px; line-height: 1; }
+.event-scene-block {
+  width: 46px;
+  height: 46px;
+  border-radius: 3px;
+  border: 1px solid rgba(0, 0, 0, .12);
+}
+.event-scene-block.blue { background: linear-gradient(150deg, #4a6f8f, #2d4a63); }
+.event-scene-block.red { background: linear-gradient(150deg, #a5503f, #6f2f26); }
+.event-scene-block.purple { background: linear-gradient(150deg, #6f5a8c, #413252); }
+.event-scene-block.green { background: linear-gradient(150deg, #5a8060, #33513c); }
+.event-scene-block.neutral { background: linear-gradient(150deg, #9a9787, #6d6a5d); }
+.event-opt-icon { margin-right: 6px; opacity: .85; }
+.event-result-good { animation: resultGood .55s var(--ease-out) 1; }
+.event-result-bad { animation: resultBad .55s var(--ease-out) 1; }
+@keyframes resultGood {
+  0% { opacity: 0; transform: scale(.7); }
+  60% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes resultBad {
+  0% { opacity: 0; transform: translateX(-6px); }
+  50% { opacity: 1; transform: translateX(4px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+/* ---------------------------------------------------------------
+   7. V32-19 月末结算场景
+   --------------------------------------------------------------- */
+.audit-scenes {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.audit-scene {
+  font-size: 24px;
+  line-height: 1;
+  animation: auditScenePop .7s var(--ease-out) 1 both;
+  animation-delay: var(--d, 0s);
+}
+.audit-scene-text {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-soft);
+  margin-top: 3px;
+  text-align: center;
+}
+@keyframes auditScenePop {
+  0% { opacity: 0; transform: translateY(8px) scale(.8); }
+  40% { opacity: 1; transform: translateY(-2px) scale(1.1); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.audit-assistant-summary {
+  text-align: center;
+  color: var(--ink-soft);
+  font-size: 14px;
+  margin: 6px 0 2px;
+}
+.audit-details { margin-top: 10px; }
+.audit-details > summary {
+  cursor: pointer;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: #fffdf6;
+  font-size: 14px;
+}
+.audit-details[open] > summary { margin-bottom: 8px; }
+
+/* ---------------------------------------------------------------
+   8. V32-20 统一降级
+   ---------------------------------------------------------------
+   关闭动效的两种方式：小屏 ≤900px、系统偏好 reduced-motion。
+   降级只停动画与过渡，数字 / 文字 / 明细 / 按钮一律保留。 */
+@media (max-width: 900px) {
+  .res-changed, .res-up, .res-down, .karma-shake,
+  .alchemy-furnace .flame,
+  .herb-flying,
+  .reveal-fail, .reveal-low, .reveal-mid, .reveal-gold, .reveal-peerless,
+  .screen-shake,
+  .assistant-shake, .assistant-tilt, .assistant-typing::after,
+  .event-result-good, .event-result-bad,
+  .audit-scene {
+    animation: none !important;
+  }
+  .ship-route-walker { transition: none !important; }
+  .ship-route-walker.holding { animation: none !important; }
+  .audit-scene { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .res-changed, .res-up, .res-down, .karma-shake,
+  .alchemy-furnace .flame,
+  .herb-flying,
+  .reveal-fail, .reveal-low, .reveal-mid, .reveal-gold, .reveal-peerless,
+  .screen-shake,
+  .assistant-shake, .assistant-tilt, .assistant-typing::after,
+  .event-result-good, .event-result-bad,
+  .audit-scene {
+    animation: none !important;
+  }
+  .ship-route-walker { transition: none !important; }
+  .ship-route-walker.holding { animation: none !important; }
+  .audit-scene { opacity: 1; transform: none; }
+}

@@ -1,5 +1,4 @@
 import type { GameState, MonthLogEntry, Shipment, Action } from '../types/game';
-import { randInt } from '../utils/rng';
 import { monthLabel } from './data';
 
 export const DAYS_PER_MONTH = 30;
@@ -39,8 +38,8 @@ export function spendDays(
 }
 
 /** 各 Action 的基础耗时（1~2 天随机），页面切换/弹窗关闭不耗时 */
-/** v2.1 CR-07：运单全程硬上限（含途中事件延迟），最迟第 10 天抵达 */
-export const MAX_SHIPMENT_DAYS = 10;
+/** v2.32 V32-02：运单全程硬上限（含途中事件延迟），最迟第 12 天抵达（日常 3~10 天） */
+export const MAX_SHIPMENT_DAYS = 12;
 
 export function costOf(action: Action): number {
   switch (action.type) {
@@ -60,10 +59,10 @@ export function costOf(action: Action): number {
     case 'PAWN_ASSET':
     case 'NAME_RECIPE':
     case 'SAMPLE_LOYAL':
-      return randInt(1, 2);
+      return 1;                              // v2.32 V32-25：原 randInt(1, 2)
     // v2.3 CR-02：一键配料只在确实执行自动购药时耗一次采购时间
     case 'APPLY_RECIPE':
-      return action.autoBuy ? randInt(1, 2) : 0;
+      return action.autoBuy ? 1 : 0;         // v2.32 V32-25
     // v2.1 CR-01：种药/采收不耗时间，过几天来收即可
     case 'PLANT_HERB':
     case 'HARVEST_PLOT':

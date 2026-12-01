@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Action, GameState, Heat, HerbSlot } from '../types/game';
 import {
   HERBS, HEATS, RECIPES, ODD_RECIPES, getHerb, getHeat, getProductDef,
-  weatherOf, qualityName, slotName
+  weatherOf, qualityName, slotName, ASSISTANT
 } from '../engine/data';
 import { findRecipe, findOddRecipe, missingHerbs, tastingLines, heatEstimateText } from '../engine/alchemy';
-import { herbImageName } from '../engine/assetNames';
+import { herbImageName, weatherIconName } from '../engine/assetNames';
 import { AssetImage } from './AssetImage';
 import { RecipeQuickBar } from './RecipeQuickBar';
 import { ProductIcon } from './ProductIcon';
+import { useAnim } from '../utils/prefs';
 
 interface Props {
   state: GameState;
@@ -29,6 +30,10 @@ const ZONES: { slot: HerbSlot; label: string; limit: number }[] = [
 
 export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft, onNavigateShop, onBack }: Props) {
   const [expanded, setExpanded] = useState<string | null>(null);
+  // v2.32 V32-14/20：炉火与投料位移（只读展示，不改任何数值判定）
+  const animOn = useAnim();
+  const furnaceRef = useRef<HTMLDivElement | null>(null);
+  const [flying, setFlying] = useState<{ id: string; x: number; y: number; fx: number; fy: number } | null>(null);
   const inputs = state.brew.inputs;
   const recipe = findRecipe(inputs);
   const odd = findOddRecipe(inputs);
@@ -36,6 +41,10 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
   const estimate = heatEstimateText(state.brew.heat, odd?.heat ?? recipe?.heat ?? null);
   const missing = missingHerbs(state);
   const canCraft = inputs.length >= 2 && missing.length === 0;
+  // 炉火只读 tastingLines() 的相合/相冲结果，不改判定
+  const taste = tasting.some(l => l.includes('相冲')) ? 'clash' : tasting.length > 1 ? 'harmony' : 'normal';
+  // 炉火高度只读 state.brew.heat 三档（仅 CSS 高度，不接预估文本、不接成丹率）
+  const flameH = state.brew.heat === 'mild' ? 30 : state.brew.heat === 'medium' ? 46 : 64;
   // v2.1 CR-03：丹房提示由五行天时改为天气 + 炉温修正
   const { weather, tempMod } = weatherOf(state.month);
   const weatherTag = tempMod > 0
@@ -44,7 +53,20 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
       ? `丹房 · ${weather}（炉温 -10%，成丹率 -5%）`
       : `丹房 · ${weather}（炉温持平）`;
 
-  const addHerb = (herbId: string, slot: HerbSlot) => {
+  const addHerb = (herbId: string, slot: HerbSlot, srcEl?: HTMLElement | null) => {
+    // v2.32 V32-14：药材图标从药材架位移到炉口（约 450ms），纯视觉
+    if (animOn && srcEl && furnaceRef.current) {
+      const from = srcEl.getBoundingClientRect();
+      const to = furnaceRef.current.getBoundingClientRect();
+      setFlying({
+        id: herbId,
+        x: from.left + from.width / 2 - 14,
+        y: from.top + from.height / 2 - 14,
+        fx: (to.left + to.width / 2) - (from.left + from.width / 2),
+        fy: (to.top + to.height / 2) - (from.top + from.height / 2),
+      });
+      window.setTimeout(() => setFlying(null), 470);
+    }
     onAdd(herbId, slot);
     setExpanded(null);
   };
@@ -53,7 +75,10 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
     <div className="panel">
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
         <h2 style={{ margin: 0 }}>炼丹台 · 投料 → 选火候 → 开炉</h2>
-        <span className="tag">{weatherTag}</span>
+        <span className="tag">
+          <AssetImage name={weatherIconName(weather, state.month)} className="inline-weather-icon" alt="" />
+          {weatherTag}
+        </span>
         <span style={{ flex: 1 }} />
         <button className="ghost small" onClick={onNavigateShop}>前往药材园</button>
         <button className="ghost small" onClick={onBack}>← 返回玄圃玉</button>
@@ -76,7 +101,7 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
                     <button
                       className="herb-name"
                       disabled={stock <= 0 || totalPut >= 3}
-                      onClick={() => h.slots.length > 1 ? setExpanded(isOpen ? null : h.id) : addHerb(h.id, h.slots[0])}
+                      onClick={e => h.slots.length > 1 ? setExpanded(isOpen ? null : h.id) : addHerb(h.id, h.slots[0], e.currentTarget)}
                       title={`${h.hint ?? ''} · 单价 ${h.cost} 香火 · 库存 ${stock}`}
                     >
                       {h.name}
@@ -93,7 +118,7 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
                           key={s}
                           className="small ghost"
                           disabled={inputs.filter(i => i.slot === s).length >= (s === 'main' ? 3 : s === 'side' ? 2 : 1)}
-                          onClick={() => addHerb(h.id, s)}
+                          onClick={e => addHerb(h.id, s, e.currentTarget)}
                         >投{slotName(s)}</button>
                       ))}
                     </div>
@@ -112,6 +137,12 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
           {tasting.length > 0 && (
             <div className="tasting-lines">
               {tasting.map((line, i) => <span key={i} className="tag">{line}</span>)}
+            </div>
+          )}
+          {/* v2.32 V32-14：投料相冲时阿墨调侃（纯展示，数值判定不变） */}
+          {taste === 'clash' && (
+            <div className="warn-text" data-testid="alchemy-clash">
+              {ASSISTANT.clashQuip ?? '公子，这几味药性相冲，炉里怕是要闹脾气。'}
             </div>
           )}
           {ZONES.map(z => {
@@ -185,11 +216,33 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
         </div>
 
         <div>
-          <AssetImage
-            name="bg_alchemy.webp"
-            alt="炼丹台丹炉"
-            style={{ width: '100%', height: 150, objectFit: 'cover', borderRadius: 3, border: '1px solid var(--line)' }}
-          />
+          {/* v2.32 V32-14：炉火层（相合橙 / 相冲红 / 中性常规），高度只读火候三档 */}
+          <div
+            className="alchemy-furnace"
+            data-testid="alchemy-furnace"
+            ref={furnaceRef}
+            style={{ '--flame-h': `${flameH}px` } as React.CSSProperties}
+          >
+            <AssetImage
+              name="bg_alchemy.webp"
+              alt="炼丹台丹炉"
+              style={{ width: '100%', height: 150, objectFit: 'cover' }}
+            />
+            {animOn && <i className={`flame flame-${taste}`} aria-hidden="true" />}
+          </div>
+          {/* v2.32 V32-14：投料位移（药材图标飞向炉口） */}
+          {animOn && flying && (
+            <AssetImage
+              name={herbImageName(flying.id)}
+              alt=""
+              className="herb-flying"
+              style={{
+                left: flying.x, top: flying.y,
+                ['--fx' as string]: `${flying.fx}px`,
+                ['--fy' as string]: `${flying.fy}px`,
+              } as React.CSSProperties}
+            />
+          )}
           <h3 style={{ marginTop: 12 }}>配方速查</h3>
           <div className="recipe-list">
             {RECIPES.map(r => {

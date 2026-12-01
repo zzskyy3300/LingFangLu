@@ -1,0 +1,18 @@
+[
+  { "id": "ev_audit", "icon": "🎩", "color": "blue" },
+  { "id": "ev_ambush", "icon": "🗡", "color": "red" },
+  { "id": "ev_bribe_disciple", "icon": "🎭", "color": "purple" },
+  { "id": "ev_magic_offer", "icon": "🎭", "color": "purple" },
+  { "id": "ev_alliance_help", "icon": "🤝", "color": "green" },
+  { "id": "ev_caravan", "icon": "🤝", "color": "green" },
+  { "id": "ev_inner_demon", "icon": "😈", "color": "purple" },
+  { "id": "ev_tax", "icon": "🎩", "color": "blue" },
+  { "id": "ev_old_letter", "icon": "📜", "color": "neutral" },
+  { "id": "ev_eclipse", "icon": "🌙", "color": "blue" },
+  { "id": "ev_ghost_client", "icon": "🎭", "color": "purple" },
+  { "id": "ev_road_audit", "icon": "🎩", "color": "blue" },
+  { "id": "ev_caravan_ambush", "icon": "🗡", "color": "red" },
+  { "id": "ev_raid", "icon": "🎩", "color": "blue" },
+  { "id": "ev_ghost_contact", "icon": "🎭", "color": "purple" },
+  { "id": "ev_betrayal", "icon": "🗡", "color": "red" }
+]

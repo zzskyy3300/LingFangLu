@@ -3,6 +3,7 @@ import type { GameState } from '../types/game';
 import { COMPONENTS, elementName, getMonthConfig, weatherOf } from '../engine/data';
 import { previewFormation, checkApprentice } from '../engine/formation';
 import { AssetImage } from './AssetImage';
+import { componentImageName } from '../engine/assetNames';
 
 interface Props {
   state: GameState;
@@ -56,7 +57,16 @@ export function FormationGrid({ state, onPlace, onClear, onCraft, onBack }: Prop
                   title={comp ? '点击清空该格' : '放置组件'}
                 >
                   <span className="elem">{elementName(cell.element)}</span>
-                  {comp && <span className="comp">{comp.name}</span>}
+                  {comp && (
+                    <>
+                      <AssetImage
+                        name={componentImageName(comp.id)}
+                        className="formation-comp-img"
+                        alt=""
+                      />
+                      <span className="comp">{comp.name}</span>
+                    </>
+                  )}
                 </div>
               );
             })}
@@ -77,7 +87,10 @@ export function FormationGrid({ state, onPlace, onClear, onCraft, onBack }: Prop
                 onDragStart={e => e.dataTransfer.setData('text/plain', c.id)}
                 onClick={() => setSelected(selected === c.id ? null : c.id)}
               >
-                {c.name} <span className="muted">[{elementName(c.element)}]</span>
+                <AssetImage name={componentImageName(c.id)} className="component-chip-img" alt="" />
+                <span className="component-chip-text">
+                  {c.name} <span className="muted">[{elementName(c.element)}]</span>
+                </span>
               </div>
             ))}
           </div>

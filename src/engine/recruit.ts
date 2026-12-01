@@ -69,7 +69,7 @@ export function rollCandidates(s: GameState, count = BALANCE.recruit.candidateCo
 /**
  * 招收一名候选灵仆。
  * 校验：已解锁、未超上限、候选存在、香火足够。
- * 聘礼一次性扣除；灵仆月费由后续账期结算按 salary 扣除。
+ * 聘礼一次性扣除；灵仆月费改由账期按托管 baseFee × 阶段系数统一结算（v2.32 V32-07），不再按 salary 扣。
  */
 export function recruitDisciple(s: GameState, candidateId: string): Disciple | null {
   if (!recruitUnlocked(s)) return null;

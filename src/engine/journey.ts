@@ -1,5 +1,5 @@
 import type { GameState, Shipment, JourneyEvent } from '../types/game';
-import { JOURNEY_CONFIG, BALANCE } from './data';
+import { JOURNEY_CONFIG, BALANCE, HEAT_CONFIG } from './data';
 import { MAX_SHIPMENT_DAYS } from './time';
 import { rng } from '../utils/rng';
 import { addHeat } from './heat';
@@ -12,7 +12,8 @@ import { isBlackMarketPeriod } from './blackMarket';
 export function journeyChance(s: GameState, shipment: Shipment): number {
   const cfg = JOURNEY_CONFIG;
   let chance = cfg.baseChance[shipment.route];
-  if (s.heat >= cfg.heatThreshold) chance += cfg.heatBonus / 100;
+  // v2.32 V32-10：10(%) 来自 heatRules.journeyHeatBonus，避免与 journeyEvents 两份配置漂移
+  if (s.heat >= cfg.heatThreshold) chance += HEAT_CONFIG.journeyHeatBonus / 100;
   if (shipment.escort) chance *= BALANCE.escort.chanceMul;
   if (isBlackMarketPeriod(s)) chance *= BALANCE.blackMarket.chanceMul;
   return Math.min(chance, BALANCE.blackMarket.chanceCap);
@@ -39,11 +40,11 @@ export function resolveJourney(
   const fx = opt.effects;
   const msgs: string[] = [];
   if (fx.days) {
-    // v2.1 CR-07：全程硬上限 10 天，达到上限后延迟不再叠加
+    // v2.32 V32-02：全程硬上限 12 天，达到上限后延迟不再叠加
     const before = shipment.totalDays;
     shipment.totalDays = Math.min(before + fx.days, MAX_SHIPMENT_DAYS);
     const added = shipment.totalDays - before;
-    msgs.push(added > 0 ? `延误 ${added} 天` : '行程已达十日上限，延误未再叠加');
+    msgs.push(added > 0 ? `延误 ${added} 天` : '行程已达十二日上限，延误未再叠加');
   }
   if (fx.clean) {
     s.resources.clean = Math.max(0, s.resources.clean + fx.clean);

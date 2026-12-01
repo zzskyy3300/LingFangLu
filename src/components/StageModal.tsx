@@ -1,6 +1,7 @@
 import type { GameState } from '../types/game';
 import { evidenceName } from '../engine/data';
 import { nextStage, stageReady, stageProgressText, stageMissingText } from '../engine/stages';
+import { MODAL_ART, modalArtVar } from '../engine/newAssets';
 
 interface Props {
   state: GameState;
@@ -16,7 +17,7 @@ export function StageModal({ state, onAdvance, onHold }: Props) {
 
   return (
     <div className="modal-backdrop">
-      <div className="modal">
+      <div className="modal" data-art="1" style={modalArtVar(MODAL_ART.stage) as React.CSSProperties}>
         <h2>阶段推进</h2>
         <p style={{ color: 'var(--gold)', fontSize: 18 }}>下一阶段：第{def.id}幕 · {def.name}</p>
         <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }}>{def.hint}</p>
@@ -41,7 +42,7 @@ export function StageHintModal({ state, onClose }: { state: GameState; onClose: 
   const speaker = witness ? '散修盟证人 · 柳瓢' : '书童 · 阿墨';
   return (
     <div className="modal-backdrop">
-      <div className="modal">
+      <div className="modal" data-art="1" style={modalArtVar(MODAL_ART.visitor) as React.CSSProperties}>
         <h2>故人提点</h2>
         <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }}>
           {speaker}捎来一句话：「账可以慢慢做，可听证堂的门不会一直开着。

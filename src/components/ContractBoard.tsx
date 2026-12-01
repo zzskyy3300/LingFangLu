@@ -1,7 +1,10 @@
-import type { GameState, ContractFaction } from '../types/game';
+import type { GameState, ContractFaction, Product } from '../types/game';
 import { AssetImage } from './AssetImage';
 import { effectName, getProductDef, qualityName, monthLabel, getContactName } from '../engine/data';
-import { canAccept } from '../engine/contracts';
+import {
+  canAccept, acceptedLimit, heldLimit, isContractInTransit,
+  estimateReward, premiumRate, qualityPremiumRate
+} from '../engine/contracts';
 import { buyerBudget, NPC_OF } from '../engine/market';
 import { useStagger } from '../hooks/useStagger';
 
@@ -23,29 +26,32 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
   const available = state.contracts.filter(
     c => c.status === 'available' && c.dueMonth >= state.month
   );
-  const acceptedCount = state.contracts.filter(c => c.status === 'accepted').length;
+  // v2.32 V32-26：待发 / 在途 / 在册与引擎共用同一口径，删所有字面量 3
+  const pending = state.contracts.filter(
+    c => c.status === 'accepted' && !isContractInTransit(state, c.id));
+  const held = state.contracts.filter(c => c.status === 'accepted');
+  const inTransit = held.length - pending.length;
+  const limit = acceptedLimit(state);
+  const full = pending.length >= limit;
+  const hardFull = held.length >= heldLimit(state);
   // v2.27：榜文逐张错峰入场，避免一眼看过去是一片同时出现的白块
   const ready = useStagger(available.length);
 
   return (
     <div className="panel">
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-        <h2 style={{ margin: 0 }}>榜文墙 · {monthLabel(state.month)}</h2>
-        <span className="muted">本月契约刷新 · 持有上限 3（当前 {acceptedCount}/3）</span>
+        <span className="muted">拾云观 · 凡人商会 · 鬼市，三方榜文按月轮换</span>
         <span style={{ flex: 1 }} />
         <button className="ghost small" onClick={onBack}>← 返回玄圃玉</button>
       </div>
-      {/* v2.27：页首图从 120px 装饰条升级为「章节画」，底部渐隐融进纸面 */}
-      <AssetImage
-        name="bg_contract_wall.webp"
-        alt="榜文墙"
-        style={{
-          width: '100%', height: 168, objectFit: 'cover', objectPosition: 'center 38%',
-          borderRadius: 2, marginBottom: 14,
-          maskImage: 'linear-gradient(to bottom, #000 58%, rgba(0,0,0,.65) 82%, transparent)',
-          WebkitMaskImage: 'linear-gradient(to bottom, #000 58%, rgba(0,0,0,.65) 82%, transparent)',
-        }}
-      />
+      {/* v2.28：页首改「章节画」——叠字压在左下，底缘渐隐融进纸面 */}
+      <div className="board-hero" data-testid="board-hero">
+        <AssetImage name="bg_contract_wall.webp" alt="榜文墙" />
+        <div className="board-hero-text">
+          <h2>榜文墙 · {monthLabel(state.month)}</h2>
+          <span className="muted">本月契约刷新 · 待发 {pending.length}/{limit} · 在途 {inTransit} · 在册 {held.length}/{heldLimit(state)}</span>
+        </div>
+      </div>
       <p className="muted">
         每类榜文各 5 份，接令后自动补货。买家本月预算：
         {GROUPS.map(g => ` ${g.label} ${buyerBudget(state, g.key)}`).join(' · ')}（超额五折）。
@@ -56,12 +62,13 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
         const relation = state.contacts[NPC_OF[g.key]];
         const canSample = !state.sampleUsedThisMonth[g.key] && state.products.some(p => p.quality >= 3);
         return (
-          <div key={g.key} style={{ marginTop: 14 }}>
+          <div key={g.key} className="board-group" data-faction={g.key}>
             {/* v2.19 CR-05：data-available-count 供 UI 巡检断言「可接 N 份」与卡片数一致 */}
             <div className="section-head" data-faction={g.key} data-available-count={list.length}>
               <h3 style={{ margin: 0 }}>
                 <AssetImage name={`faction_${g.key}.png`} className="faction-icon" alt={g.label} />
-                {g.label} · 可接 {list.length} 份
+                <span className={`faction-chip ${g.key}`}>{g.label}</span>
+                · 可接 {list.length} 份
                 {relation >= 60 && <span className="tag q4" style={{ marginLeft: 6 }}>{getContactName(NPC_OF[g.key])} · 熟客</span>}
               </h3>
               <button className="small ghost" disabled={!canSample}
@@ -76,6 +83,15 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
               {list.length === 0 && <div className="muted">下月再议</div>}
               {list.map((c, i) => {
                 const product = getProductDef(c.requiredProduct);
+                // v2.32 V32-08：三行收益与结算共用同一引擎函数，注入品质 3/6 虚拟体
+                const base = c.rewardTainted;
+                const perfect: Product = {
+                  id: c.requiredProduct, name: product.name, quality: 6,
+                  effects: c.preferredEffects, quantity: 1
+                };
+                const hand = estimateReward(c, perfect);
+                const wordPart = Math.round(base * premiumRate(c, perfect));
+                const qualityPart = Math.round(base * qualityPremiumRate(6));
                 return (
                   <div className={`card enter ${i < ready ? 'in' : ''}`} key={c.id}>
                     <div className="title">
@@ -84,7 +100,7 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
                     </div>
                     <div className="meta">
                       需求：<b>{product.name}</b> · 品质 ≥{qualityName(c.minQuality)} · 数量 {c.quantity}<br />
-                      酬劳：<b style={{ color: 'var(--red)' }}>{c.rewardTainted} 因果灵石</b>
+                      酬劳：<span className="reward-line"><b>{c.rewardTainted}</b>因果灵石</span>
                       {c.preferredEffects.length > 0 && (
                         <>
                           <br />偏好词条：<span style={{ color: 'var(--gold)' }}>{c.preferredEffects.map(effectName).join('、')}</span>
@@ -94,13 +110,22 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
                       <br />需求身份：{c.requiredRank}<br />
                       交期：{monthLabel(c.dueMonth)}
                     </div>
+                    <div className="meta" style={{ marginTop: 6 }}>
+                      基础酬劳：<b>{base}</b><br />
+                      托管交付：<b>{base}</b>（无溢价、不涨交情）<br />
+                      亲手交付：{base} + 词条溢价 {wordPart} + 品质溢价 {qualityPart} = <b>{hand}</b>（涨交情）
+                    </div>
                     <div className="actions">
                       <button
-                        className="small"
-                        disabled={acceptedCount >= 3 || !canAccept(state, c)}
+                        className="small seal"
+                        disabled={full || hardFull || !canAccept(state, c)}
                         onClick={() => onAccept(c.id)}
                       >
-                        {canAccept(state, c) ? '接令' : `需坊市身份 ${c.requiredRank}${c.faction === 'ghost' ? ' 或魔门≥40' : ''}`}
+                        {!canAccept(state, c)
+                          ? `需坊市身份 ${c.requiredRank}${c.faction === 'ghost' ? ' 或魔门≥40' : ''}`
+                          : hardFull ? '在途过多'
+                          : full ? '待发已满'
+                          : '接令'}
                       </button>
                     </div>
                   </div>

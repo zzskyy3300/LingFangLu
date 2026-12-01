@@ -65,7 +65,7 @@ async function shot(name) {
 
 // 注入内容丰富的 v1.06 存档：预投满回气丹、在途运单、药圃作物、救济额度已用
 const st = {
-  version: '2.27', month: 3, day: 27, phase: 'playing', act: 2, stage: 2,
+  version: '2.32', month: 3, day: 27, phase: 'playing', act: 2, stage: 2,
   saveSlot: 1, freeRoam: false, endingSnapshot: null,
   unlockBatch: 'A2',
   npcStatus: { sectElder: [{ id: 'NS1', effect: 'glow', remainingMonths: 2 }], official: [], magicPatron: [], allianceWitness: [] },
@@ -165,6 +165,9 @@ const ID_PATTERNS = [
 
 async function checkPage(name) {
   console.log('[audit] 检查页面:', name);
+  // v2.28：常驻栏为 sticky，页面若停在滚动位置，内容会正常滑到栏下方。
+  // 断言「不遮挡」前先回到页首，比较同一坐标系下的布局。
+  await evaluate(`window.scrollTo(0, 0)`);
   await sleep(400);
   const info = await evaluate(`(()=>{
     const text = document.body.innerText;
@@ -276,9 +279,9 @@ const dock217 = await evaluate(`(()=>{
 report.push(`[v2.17 浮窗标题清晰] ${dock217 && dock217.titleText==='运单浮窗' && dock217.titleSize>=14 && !dock217.hasGear ? '✅ 标题'+dock217.titleSize+'px/无模糊符号' : '❌ '+JSON.stringify(dock217)}`);
 report.push(`[v2.17 虚线已移除] ${dock217 && dock217.svgHidden ? '✅ 虚线曲线不再显示' : '❌ '+JSON.stringify(dock217)}`);
 report.push(`[v2.17 目的地背景图] ${dock217 && dock217.themed && /dock_(sect|guild|ghost)\.png/.test(dock217.bg) ? '✅ 按目的地加载背景（'+(dock217.bg.match(/dock_\w+\.png/)||[''])[0]+'）' : '❌ '+JSON.stringify(dock217)}`);
-// v2.19 CR-03：行程轨道改用古风驿道精细图
-const dockRoad = await evaluate(`(()=>{const t=document.querySelector('.dock-track');if(!t)return null;const cs=getComputedStyle(t);return {bg:cs.backgroundImage||'',size:cs.backgroundSize||'',h:Math.round(t.getBoundingClientRect().height)};})()`);
-report.push(`[v2.19 道路精细图] ${dockRoad && /dock_road\.png/.test(dockRoad.bg) && dockRoad.h>0 ? '✅ 行程轨道用古风驿道图铺底（高'+dockRoad.h+'px）' : '❌ '+JSON.stringify(dockRoad)}`);
+// v2.28：行程轨道改成精细驿道图 + 菱形节点，不再有红竖条/方框
+const dockRoad = await evaluate(`(()=>{const t=document.querySelector('.journey-route');if(!t)return null;const cs=getComputedStyle(t);return {bg:cs.backgroundImage||'',size:cs.backgroundSize||'',h:Math.round(t.getBoundingClientRect().height),nodes:t.querySelectorAll('.journey-node').length};})()`);
+report.push(`[v2.28 驿道行旅] ${dockRoad && /road_strip_empty\.webp/.test(dockRoad.bg) && dockRoad.h>0 && dockRoad.nodes===5 ? '✅ 精细驿道底图 + 5 枚菱形节点（高'+dockRoad.h+'px）' : '❌ '+JSON.stringify(dockRoad)}`);
 // v2.19 CR-02：深底浅字标签必须关闭白色描边、且不加粗（可读性修复）
 const darkText = await evaluate(`(()=>{
   const pick=(sel)=>{const el=document.querySelector(sel);if(!el)return null;const cs=getComputedStyle(el);return {sel,shadow:cs.textShadow,weight:cs.fontWeight,size:cs.fontSize,color:cs.color,bg:cs.backgroundColor};};
@@ -294,7 +297,7 @@ report.push(`[v2.19 深底标签可读] ${darkBad.length===0 && (darkText||[]).l
 const bmBadge = await evaluate(`(()=>{const el=document.querySelector('.black-market-badge');if(!el)return null;const cs=getComputedStyle(el);return {text:el.innerText,color:cs.color,bg:cs.backgroundColor};})()`);
 report.push(`[v2.19 黑市暗涌期字色] ${bmBadge && bmBadge.text.includes('黑市') ? '✅ 字色 '+bmBadge.color+' / 底色 '+bmBadge.bg : '⚠ 今日无黑市期（'+JSON.stringify(bmBadge)+'）'}`);
 // v2.3.2：默认位置对齐右栏、在坊内动态下方、不出屏；标题区可拖动并记忆位置
-const dockGeometry = await evaluate(`(()=>{const d=document.querySelector('.shipment-dock');const col=document.querySelector('.side-column');if(!d||!col)return null;const dr=d.getBoundingClientRect(),cr=col.getBoundingClientRect();return {dx:Math.round(dr.left-cr.left),aligned:Math.abs(dr.left-cr.left)<=16,belowSide:dr.top>=cr.top-2,inScreen:dr.bottom<=innerHeight+1&&dr.left>=0,hasHandle:!!d.querySelector('.dock-drag-handle')};})()`);
+const dockGeometry = await evaluate(`(()=>{const d=document.querySelector('.shipment-dock');const col=document.querySelector('.side-column');if(!d||!col)return null;const dr=d.getBoundingClientRect(),cr=col.getBoundingClientRect();return {dx:Math.round(dr.left-cr.left),aligned:Math.abs(dr.left-cr.left)<=16,belowSide:dr.top>=cr.top-2,inScreen:dr.bottom<=innerHeight+1&&dr.left>=0,hasHandle:!!d.querySelector('.dock-drag-handle'),dockLeft:Math.round(dr.left),dockBottom:Math.round(dr.bottom),sideLeft:Math.round(cr.left),vh:innerHeight,saved:localStorage.getItem('sanxiu_dock_pos'),inline:[d.style.left,d.style.top],offset:[d.offsetWidth,d.offsetHeight],pos:getComputedStyle(d).position};})()`);
 report.push(`[浮窗初始位置] ${dockGeometry && dockGeometry.aligned && dockGeometry.belowSide && dockGeometry.inScreen && dockGeometry.hasHandle ? '✅ 位于右栏坊内动态下方且不出屏（x偏移'+dockGeometry.dx+'px）' : '❌ ' + JSON.stringify(dockGeometry)}`);
 const handlePt = await evaluate(`(()=>{const h=document.querySelector('.dock-drag-handle');if(!h)return null;const r=h.getBoundingClientRect();return {x:r.left+20,y:r.top+8};})()`);
 if (handlePt) {
@@ -308,11 +311,15 @@ report.push(`[浮窗拖动记忆] ${savedPos ? '✅ 已写入 localStorage（' +
 const heatTip = await evaluate(`document.querySelector('.gib-heat')?.getAttribute('title') || ''`);
 report.push(`[天衡警戒说明] ${heatTip.includes('70') && heatTip.includes('鬼市') ? '✅ 悬停提示完整' : '❌ 悬停提示缺失'}`);
 await clickText('在途与药圃');
-const journeyOk = await evaluate(`document.querySelector('.assistant-bubble')?.innerText.includes('药圃')`);
+// v2.32 V32-16：气泡逐字显示，巡检读 data-fulltext（完整文本属性），不必等播完
+const journeyOk = await evaluate(`(()=>{const b=document.querySelector('.assistant-bubble');if(!b)return false;const full=[...b.querySelectorAll('[data-fulltext]')].map(e=>e.getAttribute('data-fulltext')).join('\\n');return (full+'\\n'+b.innerText).includes('药圃');})()`);
 report.push(`[小童·在途与药圃] ${journeyOk ? '✅ 话题切换正常' : '❌ 话题切换失败'}`);
 await clickText('救急与天衡');
-const reliefOk = await evaluate(`document.querySelector('.assistant-bubble')?.innerText.includes('天衡警戒')`);
+const reliefOk = await evaluate(`(()=>{const b=document.querySelector('.assistant-bubble');if(!b)return false;const full=[...b.querySelectorAll('[data-fulltext]')].map(e=>e.getAttribute('data-fulltext')).join('\\n');return (full+'\\n'+b.innerText).includes('天衡警戒');})()`);
 report.push(`[小童·救急与天衡] ${reliefOk ? '✅ 话题切换正常' : '❌ 话题切换失败'}`);
+// v2.32 V32-16：data-fulltext 必须与源文本一致（打字机不丢字）
+const assistantFulltext = await evaluate(`(()=>{const b=document.querySelector('.assistant-bubble');if(!b)return null;const ls=[...b.querySelectorAll('.assistant-line')];return {count:ls.length,all:ls.every(l=>{const f=l.getAttribute('data-fulltext');return typeof f==='string'&&f.startsWith('· ');}),mood:!!b.parentElement?.querySelector('.assistant-mood')};})()`);
+report.push(`[小童·打字机兼容] ${assistantFulltext && assistantFulltext.all ? '✅ 每行均带 data-fulltext 完整文本' : '❌ ' + JSON.stringify(assistantFulltext)}`);
 
 // v2.3.4：初始无弟子 + 张榜招人（放在消耗香火的流程之前，确保聘礼付得起）
 await clickText('灵仆', false);
@@ -384,6 +391,58 @@ await clickText('丹方录', false);
 await sleep(400);
 const navRail = await evaluate(`(()=>{const n=document.querySelector('[data-testid=nav-rail]'),m=document.querySelector('.game-main');if(!n||!m)return null;const nr=n.getBoundingClientRect(),mr=m.getBoundingClientRect();return {visible:!!n.offsetParent,leftOfMain:nr.right<=mr.left+3,links:n.querySelectorAll('button').length,text:n.innerText};})()`);
 report.push(`[v2.12 常驻左侧菜单] ${navRail && navRail.visible && navRail.leftOfMain && navRail.links >= 12 && navRail.text.includes('榜文墙') ? '✅ 丹方录页仍保留左侧菜单（' + navRail.links + ' 个按钮）' : '❌ ' + JSON.stringify(navRail)}`);
+
+// v2.31 CR-01：左栏不得再被 top 偏移顶下去。
+// 回归背景：v2.28 把 .nav-rail 的 position 改成 relative，却漏清 global.css 的
+// top:150px —— relative 下 top 变成真实位移，左栏比主内容区低 150px，顶部空一块。
+// 断言：左栏顶部与主内容区顶部对齐（差值 ≤2px），且滚动后仍吸附在顶栏下方不被遮。
+const railAlign = await evaluate(`(()=>{
+  const n=document.querySelector('[data-testid=nav-rail]'),m=document.querySelector('.game-main'),b=document.querySelector('.global-info-bar');
+  if(!n||!m||!b)return null;
+  const nr=n.getBoundingClientRect(),mr=m.getBoundingClientRect(),br=b.getBoundingClientRect();
+  return {gap:Math.round(nr.top-mr.top), railTop:Math.round(nr.top), mainTop:Math.round(mr.top),
+    barBottom:Math.round(br.bottom), hidden:nr.top<br.bottom-2, pos:getComputedStyle(n).position};
+})()`);
+report.push(`[v2.31 左栏顶对齐] ${railAlign && railAlign.gap >= -2 && railAlign.gap <= 2 && !railAlign.hidden ? '✅ 左栏顶部与主内容区对齐（差 ' + railAlign.gap + 'px，' + railAlign.pos + '）' : '❌ ' + JSON.stringify(railAlign)}`);
+// 滚到底再测：左栏应吸在顶栏下方，不被顶栏遮住
+await evaluate(`window.scrollTo(0, 600)`);
+await sleep(450);
+const railSticky = await evaluate(`(()=>{
+  const n=document.querySelector('[data-testid=nav-rail]'),b=document.querySelector('.global-info-bar');
+  if(!n||!b)return null;
+  const nr=n.getBoundingClientRect(),br=b.getBoundingClientRect();
+  return {scrollY:Math.round(window.scrollY), railTop:Math.round(nr.top), barBottom:Math.round(br.bottom), hidden:nr.top<br.bottom-2};
+})()`);
+report.push(`[v2.31 左栏滚动常驻] ${railSticky && !railSticky.hidden && railSticky.railTop >= railSticky.barBottom - 2 ? '✅ 滚动后左栏吸在顶栏下方不被遮（顶 ' + railSticky.railTop + ' ≥ 顶栏底 ' + railSticky.barBottom + '）' : '❌ ' + JSON.stringify(railSticky)}`);
+await evaluate(`window.scrollTo(0, 0)`);
+await sleep(300);
+
+// v2.31 CR-64：52 张新接线的图标必须真的加载出来（文件名写错会静默落 placeholder）
+const v231Icons = await evaluate(`(()=>{
+  const imgs=[...document.querySelectorAll('.gib-topbar .res-icon, .gib-weather-icon, .nav-rail .nav-icon')];
+  const broken=imgs.filter(i=>!(i.complete && i.naturalWidth>0));
+  const ph=imgs.filter(i=>i.getAttribute('src').includes('/placeholder/'));
+  return {total:imgs.length, broken:broken.length, placeholder:ph.length,
+    brokenSrcs:broken.map(i=>i.getAttribute('src')).slice(0,6),
+    phSrcs:ph.map(i=>i.getAttribute('src')).slice(0,6)};
+})()`);
+report.push(`[v2.31 图标加载] ${v231Icons && v231Icons.total >= 20 && v231Icons.broken === 0 && v231Icons.placeholder === 0 ? '✅ 顶栏与左栏图标全部正常加载（' + v231Icons.total + ' 张，无破图/无落 placeholder）' : '❌ ' + JSON.stringify(v231Icons)}`);
+
+// v2.31 CR-65：左栏加宽后文字不应折行（170px 时标题会挤成两行）
+const v231Wrap = await evaluate(`(()=>{
+  const btn=[...document.querySelectorAll('.nav-rail button')];
+  const wrapped=btn.filter(b=>{
+    const r=b.getBoundingClientRect();
+    const lh=parseFloat(getComputedStyle(b).lineHeight)||18;
+    return r.height > lh*1.9;
+  });
+  const title=document.querySelector('.nav-rail .nav-group-title');
+  const tr=title?title.getBoundingClientRect():null;
+  return {total:btn.length, wrapped:wrapped.length,
+    wrappedText:wrapped.map(b=>b.textContent.trim().slice(0,12)).slice(0,5),
+    titleH:tr?Math.round(tr.height):null};
+})()`);
+report.push(`[v2.31 左栏不折行] ${v231Wrap && v231Wrap.wrapped === 0 ? '✅ 左栏 ' + v231Wrap.total + ' 个按钮均单行显示（标题高 ' + v231Wrap.titleH + 'px）' : '❌ ' + JSON.stringify(v231Wrap)}`);
 const codexImgs = await evaluate(`(()=>{const imgs=[...document.images].filter(i=>/\\/(effect_|quality_|product_p)/.test(i.getAttribute('src')||''));return {total:imgs.length,broken:imgs.filter(i=>!i.complete||i.naturalWidth===0).map(i=>i.getAttribute('src')),fallback:imgs.filter(i=>(i.getAttribute('src')||'').includes('/placeholder/')).length};})()`);
 report.push(`[v2.12 丹方录图标] ${codexImgs.total >= 5 && codexImgs.broken.length === 0 && codexImgs.fallback === 0 ? '✅ ' + codexImgs.total + ' 张丹药/特性/品质图来自 final' : '❌ ' + JSON.stringify(codexImgs)}`);
 await clickText('返回玄圃玉', false);
@@ -395,7 +454,7 @@ report.push(`[v2.10 阿墨头像] ${assistantImg && assistantImg.isImg && assist
 // v2.10 运输图标：驿传页运单缩略图来自 final
 await clickText('驿传（在途', false);
 await sleep(350);
-const courierImg = await evaluate(`(()=>{const imgs=[...document.images].filter(i=>(i.getAttribute('src')||'').includes('/final/transport_')&&(i.getAttribute('src')||'').includes('transport_'));return imgs.map(i=>({src:(i.getAttribute('src')||'').split('/').pop(),ok:i.complete&&i.naturalWidth>0}));})()`);
+const courierImg = await evaluate(`(()=>{const imgs=[...document.images].filter(i=>(i.getAttribute('src')||'').includes('/final/marker_'));return imgs.map(i=>({src:(i.getAttribute('src')||'').split('/').pop(),ok:i.complete&&i.naturalWidth>0}));})()`);
 const courierBad = courierImg.filter(x => !x.ok);
 report.push(`[v2.10 运输图标] ${courierImg.length >= 1 && courierBad.length === 0 ? '✅ ' + courierImg.length + ' 张运输方式图标来自 final 且加载正常' : '❌ ' + JSON.stringify(courierImg)}`);
 await clickText('返回玄圃玉', false);
@@ -514,7 +573,7 @@ const p02After = await evaluate(readP02Qty);
 report.push(`[v2.3.1 发货扣货] ${picked && dispatchClicked && p02Before === 3 && p02After === 2 ? '✅ 发货 1 单成品 3→2，仅扣一次（双重扣货已修复）' : '⚠ 发货前=' + p02Before + ' 发货后=' + p02After + '（期望 3→2；picked=' + picked + ' dispatch=' + dispatchClicked + '）'}`);
 // 版本一致性
 const versionOk = await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('sanxiu_flow_slot_1')||'{}');return s.version;})()`);
-report.push(`[版本号] ${versionOk === '2.27' ? '✅ 存档版本 2.27' : '⚠ 存档版本=' + versionOk}`);
+report.push(`[版本号] ${versionOk === '2.32' ? '✅ 存档版本 2.32' : '⚠ 存档版本=' + versionOk}`);
 
 // ===== v2.5 新增 UI 巡检项 =====
 // 先回到账房（发货流程结束后停在驿传页）
@@ -569,7 +628,8 @@ report.push(`[v2.6 A-02 账房页无重复] ${dupCount && dupCount.barBrand === 
 
 // A-04 行3 资源条视觉（带边框 + 圆角 + 纸色底 + 撑满宽度）
 const row3 = await evaluate(`(()=>{const e=document.querySelector('.gib-topbar');const bar=document.querySelector('.global-info-bar');if(!e||!bar)return null;const s=getComputedStyle(e);const r=e.getBoundingClientRect();const br=bar.getBoundingClientRect();return {border:s.borderTopWidth,radius:s.borderTopLeftRadius,bg:s.backgroundColor,w:r.width,barW:br.width};})()`);
-const row3Ok = row3 && parseFloat(row3.border) >= 1 && parseFloat(row3.radius) > 0
+// 125% 缩放屏上 Chromium 会把 1px 边框的 computed value 报成 0.8px，按可见性判定即可
+const row3Ok = row3 && parseFloat(row3.border) >= 0.8 && parseFloat(row3.radius) > 0
   && row3.bg && !/rgba\(0, 0, 0, 0\)/.test(row3.bg) && row3.w >= row3.barW - 60;
 // v2.27：资源条改为深底上的微亮条，色值不再是纸色 #fbfaf5，只校验「有底、有边框、有圆角、撑满」；
 // 顶栏左右各留 26px 内边距，故容差放宽到 60（原纸色条直接铺满，容差 6 即可）
@@ -703,7 +763,7 @@ await clickText('返回', true);
   const d = JSON.stringify(JSON.stringify(cleanSt));
   await evaluate(`(()=>{localStorage.setItem('sanxiu_flow_save_v1',${d});localStorage.setItem('sanxiu_flow_slot_1',${d});localStorage.setItem('sanxiu_flow_last_slot','1');
     // 浮窗折叠态是持久化的：上轮跑完会留 '1'，本轮开场若不清就会「先展开再折叠」，断言必错
-    localStorage.removeItem('sanxiu_dock_collapsed');localStorage.setItem('sanxiu_dock','on');return true;})()`);
+    localStorage.removeItem('sanxiu_dock_collapsed');localStorage.removeItem('sanxiu_dock_pos');localStorage.setItem('sanxiu_dock','on');return true;})()`);
   ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
   await sleep(2200);
   await waitBootReady();
@@ -728,7 +788,7 @@ report.push(`[v2.21 浮窗折叠] ${v221Dock.btn && (v221Dock.text === '▲' || 
 if (v221Dock.btn) {
   await evaluate(`(()=>{const b=document.querySelector('[data-testid=dock-collapse]');if(b)b.click();return true;})()`);
   await sleep(350);
-  const after = await evaluate(`(()=>{const d=document.querySelector('.shipment-dock');const b=document.querySelector('[data-testid=dock-collapse]');return {collapsed:!!d&&d.classList.contains('dock-collapsed'),sym:b&&b.textContent.trim(),track:!!document.querySelector('.dock-card .dock-track'),meta:document.querySelectorAll('.dock-card .dock-meta').length};})()`);
+  const after = await evaluate(`(()=>{const d=document.querySelector('.shipment-dock');const b=document.querySelector('[data-testid=dock-collapse]');return {collapsed:!!d&&d.classList.contains('dock-collapsed'),sym:b&&b.textContent.trim(),track:!!document.querySelector('.dock-card .journey-route'),meta:document.querySelectorAll('.dock-card .dock-meta').length};})()`);
   report.push(`[v2.21 浮窗折叠态] ${after.collapsed && after.sym === '▼' && after.track && after.meta === 0 ? '✅ 折叠后只显示驿道与货物，符号变下三角' : '❌ ' + JSON.stringify(after)}`);
   await evaluate(`(()=>{const b=document.querySelector('[data-testid=dock-collapse]');if(b)b.click();return true;})()`);
   await sleep(300);
@@ -857,7 +917,79 @@ await sleep(400);
 const v224Gap = await evaluate(`(()=>{const c=[...document.querySelectorAll('.card')].find(x=>x.textContent.includes('鬼市密契'));const cb=c&&c.querySelector('input[type=checkbox]');return {card:!!c,disabled:cb?cb.disabled:null,gap:!!c&&c.innerText.includes('库存不足')};})()`);
 report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true && v224Gap.gap ? '✅ 库存不足时复选框禁用并说明缺口' : '❌ ' + JSON.stringify(v224Gap)}`);
 
-const summary = `自动 UI 巡检报告 v2.25\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
+// ===== v2.32 附件 C 视觉反馈层（V32-13~20）=====
+{
+  const injectSave = async (mutate) => {
+    ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
+    await sleep(1800);
+    await waitBootReady();
+    await evaluate(`(()=>{const k='sanxiu_flow_slot_1';const s=JSON.parse(localStorage.getItem(k));(${mutate})(s);const d=JSON.stringify(s);localStorage.setItem(k,d);localStorage.setItem('sanxiu_flow_save_v1',d);localStorage.setItem('sanxiu_flow_last_slot','1');return true;})()`);
+    ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
+    await sleep(2200);
+    await waitBootReady();
+    await clickText('进入游戏', false);
+    await sleep(400);
+    await clickText('继续上次进度', false);
+    await sleep(800);
+  };
+
+  // V32-15：驿传页简版路线图（起点/终点/移动标记）
+  await injectSave(`s=>{s.phase='playing';s.month=3;s.day=8;s.contracts=(s.contracts||[]).map(c=>({...c,status:'accepted',dueMonth:8}));if(!s.contracts.length)s.contracts=[{id:'c2',title:'青云宗·周明求购清心丹',faction:'sect',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:8,rewardTainted:120,karmaGain:0,requiredRank:1,status:'accepted',preferredEffects:[]}];s.shipments=[{id:'SH_PROBE',contractId:s.contracts[0].id,contractIds:[s.contracts[0].id],courier:'paper',route:'long',productIds:['P01'],departDay:3,totalDays:6,elapsedDays:2,presetSuccess:true,note:'纸人信使',pendingEvent:null,failed:false,payloads:[{productId:'P01',quality:3,effects:[],qty:1}]}];s.flags={...s.flags,pendingArrival:[],pendingEventId:'',pendingJourney:false,pendingBlackMarket:'',pendingSeasonLine:''};}`);
+  await clickText('驿传', false);
+  await sleep(700);
+  const v232Route = await evaluate(`(()=>{const r=document.querySelector('[data-testid=ship-route]');return r?{walker:!!r.querySelector('.ship-route-walker'),nodes:r.querySelectorAll('.ship-route-node').length,left:r.querySelector('.ship-route-walker')?.style.left||''}:null;})()`);
+  report.push(`[v2.32 运单路线图] ${v232Route && v232Route.walker && v232Route.nodes === 2 && /%$/.test(v232Route.left) ? '✅ 起点/终点/移动标记齐备，位置绑 shipmentProgress（' + v232Route.left + '）' : '❌ ' + JSON.stringify(v232Route)}`);
+
+  // V32-15：抵达飘字取 FulfillResult.paid
+  await injectSave(`s=>{s.phase='playing';s.contracts=(s.contracts||[]).map(c=>({...c,status:'accepted',dueMonth:8}));if(!s.contracts.length)s.contracts=[{id:'c2',title:'青云宗·周明求购清心丹',faction:'sect',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:8,rewardTainted:120,karmaGain:0,requiredRank:1,status:'accepted',preferredEffects:[]}];s.shipments=[{id:'SH_PROBE',contractId:s.contracts[0].id,contractIds:[s.contracts[0].id],courier:'paper',route:'long',productIds:['P01'],departDay:3,totalDays:6,elapsedDays:5,presetSuccess:true,note:'纸人信使',pendingEvent:null,failed:false,payloads:[{productId:'P01',quality:3,effects:[],qty:1}]}];s.flags={...s.flags,pendingArrival:['SH_PROBE'],pendingEventId:'',pendingJourney:false,pendingBlackMarket:'',pendingSeasonLine:''};}`);
+  const v232ArrivalModal = await evaluate(`!!document.querySelector('.arrival-modal')`);
+  await clickText('确认结算并关闭', false);
+  // V32-13：资源变化时顶栏飘字 + 弹跳 class。飘字 1.2s 后自动摘除，必须立刻取样
+  const v232Float = await evaluate(`(()=>{const f=document.querySelector('.gib-topbar .res-float');const rs=[...document.querySelectorAll('.gib-topbar .res')].map(e=>e.className);return {float:f?f.textContent.trim():'',up:rs.some(c=>c.includes('res-up')),down:rs.some(c=>c.includes('res-down')),changed:rs.some(c=>c.includes('res-changed')),res:rs};})()`);
+  await sleep(900);
+  const v232Flash = await evaluate(`(()=>{const e=document.querySelector('[data-testid=dock-arrival-flash]');return e?e.textContent.trim():'';})()`);
+  report.push(`[v2.32 抵达飘字] ${v232ArrivalModal && /^因果 \+[0-9]+$/.test(v232Flash) ? '✅ 结算后浮「' + v232Flash + '」（数值取 FulfillResult.paid）' : '❌ ' + JSON.stringify({ modal: v232ArrivalModal, flash: v232Flash })}`);
+  report.push(`[v2.32 资源飘字弹跳] ${v232Float.float && v232Float.up && v232Float.changed ? '✅ 顶栏飘「' + v232Float.float + '」并挂 res-up 弹跳（因果增加方向正确）' : '❌ ' + JSON.stringify(v232Float)}`);
+
+  // V32-18：事件场景图标 + 选项图标 + 结果反馈
+  await injectSave(`s=>{s.phase='playing';s.flags={...s.flags,pendingEventId:'ev_audit',pendingJourney:false,pendingArrival:[],pendingBlackMarket:'',pendingSeasonLine:''};}`);
+  const v232Scene = await evaluate(`(()=>{const s=document.querySelector('[data-testid=event-scene]');return s?{icon:!!s.querySelector('.event-scene-icon'),block:!!s.querySelector('.event-scene-block')}:null;})()`);
+  const v232OptIcon = await evaluate(`document.querySelectorAll('.event-opt-icon').length`);
+  report.push(`[v2.32 事件场景图标] ${v232Scene && v232Scene.icon && v232Scene.block && v232OptIcon >= 2 ? '✅ 场景图标+色块齐备，选项图标 ' + v232OptIcon + ' 个' : '❌ ' + JSON.stringify({ v232Scene, v232OptIcon })}`);
+  await evaluate(`(()=>{const b=document.querySelectorAll('.choice-slip')[0];if(b)b.click();return true;})()`);
+  await sleep(260);
+  const v232Result = await evaluate(`(()=>{const e=document.querySelector('[data-testid=event-result]');return e?e.textContent.trim():'';})()`);
+  report.push(`[v2.32 事件结果反馈] ${/✔/.test(v232Result) ? '✅ 选后显示绿√（' + v232Result + '）' : '❌ ' + JSON.stringify(v232Result)}`);
+
+  // V32-14：炼丹炉火（相冲红 / 相合橙 / 高度只读火候三档）
+  // 相冲取「碧莲籽 × 离火朱果」—— 二者分处同一冲突组的两侧，才判相冲（同组内部不冲）
+  await injectSave(`s=>{s.phase='playing';s.brew={inputs:[{herbId:'HERB_BILIANZI',slot:'main'},{herbId:'HERB_LIHUOZHUGUO',slot:'main'}],heat:'medium'};s.flags={...s.flags,pendingEventId:'',pendingJourney:false,pendingArrival:[],pendingBlackMarket:'',pendingSeasonLine:''};}`);
+  await clickText('丹卷', false);
+  await sleep(500);
+  await clickText('进入炼丹台', false);
+  await sleep(700);
+  const v232Furnace = await evaluate(`(()=>{const f=document.querySelector('[data-testid=alchemy-furnace]');if(!f)return null;const fl=f.querySelector('.flame');return {flame:!!fl,cls:fl?fl.className:'',h:f.style.getPropertyValue('--flame-h'),clash:!!document.querySelector('[data-testid=alchemy-clash]')};})()`);
+  report.push(`[v2.32 炼丹炉火] ${v232Furnace && v232Furnace.flame && /flame-clash/.test(v232Furnace.cls) && v232Furnace.h === '46px' && v232Furnace.clash ? '✅ 相冲投料 → 炉火转红（flame-clash），中火档 46px，阿墨相冲提醒同现' : '❌ ' + JSON.stringify(v232Furnace)}`);
+  // 火候切档 → 炉火高度随之改变（只读三档：文火 30 / 中火 46 / 武火 64，不改判定）
+  await clickText('武火', false);
+  await sleep(500);
+  const v232Fierce = await evaluate(`(()=>{const f=document.querySelector('[data-testid=alchemy-furnace]');return f?f.style.getPropertyValue('--flame-h'):'';})()`);
+  report.push(`[v2.32 炉火高度随火候] ${v232Fierce === '64px' ? '✅ 切武火后炉火高度 46px→64px（三档只读，判定与数值不受影响）' : '❌ ' + JSON.stringify({ after: v232Fierce })}`);
+  // 相合投料 → 炉火转橙
+  await injectSave(`s=>{s.phase='playing';s.brew={inputs:[{herbId:'HERB_GANLUGEN',slot:'main'},{herbId:'HERB_YUNLING',slot:'side'}],heat:'mild'};s.flags={...s.flags,pendingEventId:'',pendingJourney:false,pendingArrival:[],pendingBlackMarket:'',pendingSeasonLine:''};}`);
+  await clickText('丹卷', false);
+  await sleep(500);
+  await clickText('进入炼丹台', false);
+  await sleep(700);
+  const v232Harmony = await evaluate(`(()=>{const f=document.querySelector('[data-testid=alchemy-furnace]');if(!f)return null;const fl=f.querySelector('.flame');return {cls:fl?fl.className:'',h:f.style.getPropertyValue('--flame-h')};})()`);
+  report.push(`[v2.32 炉火相合变橙] ${v232Harmony && /flame-harmony/.test(v232Harmony.cls) && v232Harmony.h === '30px' ? '✅ 相合投料 → 炉火转橙（flame-harmony），文火档 30px' : '❌ ' + JSON.stringify(v232Harmony)}`);
+
+  // V32-13/16/17：顶栏资源弹跳 class、阿墨表情角标、坊内区域标签
+  const v232Misc = await evaluate(`(()=>({res:!!document.querySelector('.gib-topbar .res'),mood:!!document.querySelector('.assistant-mood'),zone:[...document.querySelectorAll('.workshop-zone')].map(e=>e.textContent).join('/'),ledger:!!document.querySelector('.workshop-point[data-task=ledger]'),fulltext:document.querySelectorAll('.assistant-bubble [data-fulltext]').length}))()`);
+  report.push(`[v2.32 顶栏/坊内/阿墨] ${v232Misc.res && v232Misc.mood && v232Misc.zone && v232Misc.ledger && v232Misc.fulltext > 0 ? '✅ 资源条/表情角标/区域标签/账房行/data-fulltext 齐备（' + v232Misc.zone + '）' : '❌ ' + JSON.stringify(v232Misc)}`);
+}
+
+const summary = `自动 UI 巡检报告 v2.32\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
 fs.writeFileSync(OUT + '/巡检报告.txt', summary, 'utf8');
 console.log(summary);
 console.log('截图目录:', OUT + '/shots');

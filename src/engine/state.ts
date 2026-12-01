@@ -1,16 +1,16 @@
-import type { GameState, Action, Shipment, ContractFaction, SaveSlotInfo, EndingSnapshotInfo, EndingSnapshot } from '../types/game';
+import type { GameState, Action, Shipment, ContractFaction, ContactKey, SaveSlotInfo, EndingSnapshotInfo, EndingSnapshot } from '../types/game';
 import {
   freshState, getMonthConfig, clamp, getEvent, getHerb, getProductDef, getStage,
   MERIT_ACTIONS, INITIAL_INVENTORY, HERBS, SLOT_LIMIT, qualityName, factionName,
   monthLabel, evidenceName, HEAT_CONFIG, RELIEF,   MONTHS, ODD_RECIPES, weatherOf,
-  BALANCE, getEnding
+  BALANCE, getEnding, OFFICES, ASSISTANT
 } from './data';
 import { seedFrom, getSeed } from '../utils/rng';
-import { resolveAlchemy, missingHerbs, findBrewDefByCodexId, buildBrewPlan } from './alchemy';
+import { resolveAlchemy, missingHerbs, findBrewDefByCodexId, buildBrewPlan, tastingLines } from './alchemy';
 import { buyHerb, sellDregs } from './herbs';
 import {
   generateContracts, refillContracts, dispatch as dispatchShipment, arrive,
-  canAccept, contractLabel, applyFaction, factionKeyOf, isContractInTransit,
+  canAccept, contractLabel, applyFaction, factionKeyOf, isContractInTransit, acceptedLimit, heldLimit,
   expireStaleContracts, replenishContracts, pruneExpiredContracts
 } from './contracts';
 import { decideEvent, applyEventEffects } from './events';
@@ -33,7 +33,7 @@ import { stageReady, advanceStage, nextStage, requestHearing, accrueStageEval } 
 import { seasonLine } from './season';
 import { tickNpcStatus } from './npcStatus';
 import { rollVisitors, claimVisitor, buildReputationBoard } from './visitors';
-import { setOffice, declareEnding, completeOfficeTask, canEnterOffice } from './office';
+import { setOffice, declareEnding, completeOfficeTask, canEnterOffice, checkImpeachment } from './office';
 import {
   setTrustee, setTrusteePref, settleTrusteeship, executeTrusteeship, totalMonthlyFee
 } from './trusteeship';
@@ -70,8 +70,12 @@ export function isSaveSuppressed(): boolean { return saveSuppressed; }
 /** v2.21 CR-04 / v2.22：写入时打上真实保存时刻与游戏内月/日，避免读取时现取 */
 function serialize(state: GameState): string {
   const { lastAlchemyResult: _ignored, ...persisted } = state;
+  // v2.32 V32-15：抵达飘字只是当次视觉反馈，不写进存档
+  const flags = { ...persisted.flags };
+  delete (flags as Record<string, unknown>).pendingArrivalFlash;
   return JSON.stringify({
     ...persisted,
+    flags,
     savedAt: saveTimeStamp(),
     savedAtSource: 'save',
     saveMonth: state.month,
@@ -280,7 +284,7 @@ function isValidJourneyEvent(ev: unknown): boolean {
 }
 
 /** 一次性迁移：v1.02 / v1.3 / v1.4 / v1.5-1.8 旧存档 → v1.06 */
-function migrate(raw: GameState): GameState {
+export function migrate(raw: GameState): GameState {
   const next: GameState = { ...raw };
 
   // 基础字段兜底
@@ -349,7 +353,13 @@ function migrate(raw: GameState): GameState {
   next.budgetUsed = { ...{ sect: 0, guild: 0, ghost: 0 }, ...(next.budgetUsed ?? {}) };
   next.fulfilledQuota = { ...{ sect: 0, guild: 0, ghost: 0 }, ...(next.fulfilledQuota ?? {}) };
   next.sampleUsedThisMonth = { ...{ sect: false, guild: false, ghost: false }, ...(next.sampleUsedThisMonth ?? {}) };
-  next.contacts = { ...{ sectElder: 20, official: 15, magicPatron: 10, allianceWitness: 30 }, ...(next.contacts ?? {}) };
+  const contactInitial = {
+    sectElder: 20, official: 15, magicPatron: 10, allianceWitness: 30,
+    zhouMing: 10, liuZhanglao: 10, suQinglan: 10, chenZhishi: 10, wuDantong: 10,
+    qianZhanggui: 10, sunYaren: 10, luZhanggui: 10, heZhangfang: 10, zhaoXingshang: 10, jinWanlou: 10,
+    wumingKe: 10, guiShouZhou: 10, heiPaoKe: 10, mengPopo: 10, youYuanKe: 10
+  } as GameState['contacts'];
+  next.contacts = { ...contactInitial, ...(next.contacts ?? {}) };
   if (!Array.isArray(next.garden) || next.garden.length !== 3) {
     next.garden = [0, 1, 2].map(() => ({ herbId: null, plantedDay: 0, readyDay: 0 }));
   }
@@ -387,12 +397,9 @@ function migrate(raw: GameState): GameState {
 
   // v2.0：奇方 / 黑市 / 访客 / 任职 / 排班
   if (typeof next.unlockBatch !== 'string') next.unlockBatch = 'A1';
-  const contactDefaults = {
-    sectElder: [] as GameState['npcStatus']['sectElder'],
-    official: [] as GameState['npcStatus']['official'],
-    magicPatron: [] as GameState['npcStatus']['magicPatron'],
-    allianceWitness: [] as GameState['npcStatus']['allianceWitness']
-  };
+  const contactDefaults = Object.fromEntries(
+    Object.keys(contactInitial).map(k => [k, [] as GameState['npcStatus'][ContactKey]])
+  ) as GameState['npcStatus'];
   next.npcStatus = { ...contactDefaults, ...(next.npcStatus ?? {}) };
   if (next.office === undefined) next.office = null;
   if (!Array.isArray(next.visitorOrders)) next.visitorOrders = [];
@@ -459,7 +466,23 @@ function migrate(raw: GameState): GameState {
   if (typeof next.saveSlot !== 'number' || next.saveSlot < 1 || next.saveSlot > SLOT_COUNT) next.saveSlot = 1;
   if (typeof next.freeRoam !== 'boolean') next.freeRoam = false;
   if (next.endingSnapshot === undefined) next.endingSnapshot = null;
-  next.version = '2.27';
+  // v2.32 V32-04：旧布尔存档 → 等级；此后只读 level，布尔仅作兼容镜像。
+  // 按字段检测迁移，不用 parseFloat(version) 比较（"2.31" > "2.9" 会误判）。
+  const rawWellLevel = Number((next.flags as Record<string, unknown>).wishingWellLevel);
+  const wellLevel = Number.isInteger(rawWellLevel) && rawWellLevel >= 0 && rawWellLevel <= 3
+    ? rawWellLevel
+    : (next.flags.wishingWellBuilt === true ? 1 : 0);
+  (next.flags as Record<string, unknown>).wishingWellLevel = wellLevel;
+  next.flags.wishingWellBuilt = wellLevel >= 1;
+  // v2.32 V32-11：弹劾冷却字段按字段检测补 0（不用版本号数值比较）
+  if (typeof (next.flags as Record<string, unknown>).impeachedUntilMonth !== 'number') {
+    (next.flags as Record<string, unknown>).impeachedUntilMonth = 0;
+  }
+  // v2.32 V32-24：客户登场播报记录（旧档补空数组，避免首次播报重复）
+  if (!Array.isArray((next.flags as Record<string, unknown>).knownClients)) {
+    (next.flags as Record<string, unknown>).knownClients = [];
+  }
+  next.version = '2.32';
   return next;
 }
 
@@ -560,15 +583,40 @@ function log(state: GameState, msg: string) {
   if (state.log.length > 200) state.log.shift();
 }
 
-/** v2.21 CR-06：统一限额函数（MeritHall 与 applyMerit 共用），修建许愿池后 +500 基础额 */
-export function convertQuota(state: GameState): number {
-  const base = HEAT_CONFIG.convertQuotaBase
-    + (state.flags.wishingWellBuilt ? HEAT_CONFIG.wishingWellQuotaBonus : 0);
-  return base + Math.floor(state.resources.merit / HEAT_CONFIG.convertQuotaPerMerit);
+/** v2.32 V32-04：许愿池等级读取（兼容旧布尔存档）；只读 level，布尔由 migrate/reducer 同步 */
+export function getWellLevel(state: GameState): 0 | 1 | 2 | 3 {
+  const raw = Number((state.flags as Record<string, unknown>).wishingWellLevel);
+  if (Number.isInteger(raw) && raw >= 0 && raw <= 3) return raw as 0 | 1 | 2 | 3;
+  return state.flags.wishingWellBuilt === true ? 1 : 0;
 }
 
-/** v2.21 CR-06：许愿池翻倍白名单（仅这三项的消耗/香火翻倍） */
-const WISHING_WELL_BOOST_IDS = new Set(['merit_bridge', 'merit_shrine', 'merit_demon']);
+/** v2.32 V32-01：额度 = 基础 + 许愿池等级 + 功德 + 坊市身份 + 声望（声望负按 0） */
+export function convertQuota(state: GameState): number {
+  const wellQuota = HEAT_CONFIG.wishingWellLevelQuota[getWellLevel(state)] ?? 0;
+  const rankPart = (state.marketRank - 1) * 200;
+  const repPart = Math.floor(Math.max(0, state.reputation) / 10) * 50;
+  const meritPart = Math.floor(state.resources.merit / HEAT_CONFIG.convertQuotaPerMerit);
+  return HEAT_CONFIG.convertQuotaBase + wellQuota + rankPart + repPart + meritPart;
+}
+
+/** v2.32 V32-05：四项白名单（施粥棚取消例外） */
+const WISHING_WELL_BOOST_IDS = new Set([
+  'merit_porridge', 'merit_bridge', 'merit_shrine', 'merit_demon'
+]);
+
+/**
+ * v2.32 V32-05：四项总倍率 = 许愿池倍率 × (1 + 身份加成 + 声望加成)
+ * Lv0 恒 1；非白名单恒 1；声望负按 0。
+ */
+export function totalMultiplier(state: GameState, id: string): number {
+  if (!WISHING_WELL_BOOST_IDS.has(id)) return 1;
+  const level = getWellLevel(state);
+  if (level < 1) return 1;
+  const well = HEAT_CONFIG.wishingWellLevelMultipliers[level] ?? 1;
+  const rankPart = (state.marketRank - 1) * HEAT_CONFIG.meritRankBonusPerRank;
+  const repPart = Math.floor(Math.max(0, state.reputation) / 50) * HEAT_CONFIG.meritReputationBonusPer50;
+  return well * (1 + rankPart + repPart);
+}
 
 function absolveQuota(state: GameState): number {
   return HEAT_CONFIG.absolveQuotaBase + Math.floor(state.resources.merit / HEAT_CONFIG.absolveQuotaPerMerit);
@@ -578,11 +626,10 @@ function applyMerit(state: GameState, actionId: string) {
   const def = MERIT_ACTIONS.find(a => a.id === actionId);
   if (!def) return;
   const isAbsolve = def.kind === 'absolve';
-  // v2.21 CR-06 A3b：许愿池修建后，仅三项的消耗因果与获得香火同时翻倍；
-  // 功德、交情、业障、热度全部沿用原 def 值（A3c 魔门快渠业障/热度不变）。
-  const boosted = !isAbsolve && !!state.flags.wishingWellBuilt && WISHING_WELL_BOOST_IDS.has(def.id);
-  const mul = boosted ? HEAT_CONFIG.wishingWellMultiplier : 1;
-  const taintedCost = def.taintedCost * mul;
+  // v2.32 V32-05：四项吃许愿池等级 + 身份/声望倍率；消业项/白名单外恒 1。
+  // 功德、交情、业障、热度全部沿用原 def 值（魔门快渠业障/热度不变）。
+  const mul = totalMultiplier(state, def.id);
+  const taintedCost = Math.round(def.taintedCost * mul);
   if (state.resources.tainted < taintedCost) return;
   const cost = isAbsolve ? (def.absolveQuotaCost ?? def.taintedCost) : taintedCost;
   const quota = isAbsolve ? absolveQuota(state) : convertQuota(state);
@@ -601,14 +648,16 @@ function applyMerit(state: GameState, actionId: string) {
   state.resources.tainted -= taintedCost;
   if (isAbsolve) state.resources.clean -= (def.cleanCost ?? 0);
 
-  let cleanGain = def.cleanGain * mul;
+  // 先算原始香火，魔门 ≥70 的 ×1.2 在最后一步一次性乘，再取整（禁止二次取整）
+  let rawClean = def.cleanGain * mul;
   if (def.id === 'merit_demon' && state.factions.magic >= 70) {
-    cleanGain = Math.round(cleanGain * 1.2);
+    rawClean *= 1.2;
     log(state, '魔门≥70：魔门快渠香火 +20%');
     addHeat(state, 'meritDemon', '魔门快渠转换');
   } else if (def.meritGain > 0) {
     addHeat(state, 'meritVirtue', `${def.name}行善`);
   }
+  const cleanGain = Math.round(rawClean);
   state.resources.clean += cleanGain;
   state.stats.cleanLifetime += cleanGain;
   state.resources.merit += def.meritGain;
@@ -622,7 +671,7 @@ function applyMerit(state: GameState, actionId: string) {
   }
   log(state, isAbsolve
     ? `${def.name}：因果 -${taintedCost}，香火 -${def.cleanCost ?? 0}，业障 ${def.karmaGain ?? 0}，功德 +${def.meritGain}`
-    : `${def.name}：因果 -${taintedCost}，香火 +${cleanGain}${def.meritGain ? `，功德 +${def.meritGain}` : ''}${boosted ? '（许愿池×2）' : ''}`);
+    : `${def.name}：因果 -${taintedCost}，香火 +${cleanGain}${def.meritGain ? `，功德 +${def.meritGain}` : ''}${mul > 1 ? `（许愿池Lv${getWellLevel(state)} ×${Number(mul.toFixed(2))}）` : ''}`);
 }
 
 /** 月度结算：债务 → 突袭 → 账期 → 阶段推进，设置弹窗队列 */
@@ -694,15 +743,15 @@ function doAudit(state: GameState, overflow: number): GameState {
     addMonthLog(state, '季节', weatherOf(state.month).weather, seasonText);
   }
 
-  // v2.21 CR-06：许愿池解锁计数（本月转化额 ≥ 限额 80% 连续 2 个月）
+  // v2.32 V32-04：许愿池解锁计数（累计 2 个月达标，可中断；未达标不清零）
+  // 判定在月初 convertUsed = 0 之前，每次按当月额度独立比较。
   const quotaForAudit = convertQuota(state);
   if (state.convertUsed >= Math.ceil(quotaForAudit * HEAT_CONFIG.highConvertRatio)) {
-    state.flags.highConvertStreak = (Number(state.flags.highConvertStreak ?? 0) || 0) + 1;
+    const prev = Number(state.flags.highConvertStreak ?? 0) || 0;
+    state.flags.highConvertStreak = Math.min(prev + 1, HEAT_CONFIG.highConvertMonths);
     if (Number(state.flags.highConvertStreak) >= HEAT_CONFIG.highConvertMonths) {
       state.flags.canBuildWishingWell = true;
     }
-  } else {
-    state.flags.highConvertStreak = 0;
   }
 
   // 月初重置
@@ -723,19 +772,30 @@ function doAudit(state: GameState, overflow: number): GameState {
     if (key.startsWith('officeTask_')) state.flags[key] = false;
   }
 
-  // 托管月费：现金不足不阻止，账期按破产救济处理（不滚雪球）
-  const fee = totalMonthlyFee(state);
+  // v2.32 V32-11：声望低于维持线先弹劾，弹劾后当月不再收任职保证金
+  checkImpeachment(state);
+
+  // v2.32 V32-07/11：托管 baseFee + 产出分成 + 任职保证金合并一次扣；不足走救济不滚雪球
+  const share = state.flags.pendingTrusteeShare as Record<'purchase' | 'brew' | 'deliver', number> | undefined;
+  const shareDue = share
+    ? Math.round((share.purchase ?? 0) + (share.brew ?? 0) + (share.deliver ?? 0)) : 0;
+  const officeFee = state.office?.role
+    ? (OFFICES.find(o => o.id === state.office!.role)?.maintenanceFee ?? 0) : 0;
+  const fee = totalMonthlyFee(state) + shareDue + officeFee;
   if (fee > 0) {
     if (state.resources.clean >= fee) {
       state.resources.clean -= fee;
-      addMonthLog(state, '托管月费', '灵仆月费', `香火 -${fee}`);
+      addMonthLog(state, '月初账期', '月费与保证金',
+        `香火 -${fee}（托管 ${totalMonthlyFee(state)} / 分成 ${shareDue} / 任职 ${officeFee}）`);
     } else {
       const short = fee - state.resources.clean;
       state.resources.clean = 0;
-      state.flags.pendingReliefAtAudit = `灵仆月费不足 ${short}，已按救济处理`;
-      addMonthLog(state, '托管月费', '现金不足', `缺口 ${short}，按救济处理`);
+      const prev = String(state.flags.pendingReliefAtAudit ?? '');
+      state.flags.pendingReliefAtAudit = [prev, `月费与保证金不足 ${short}，已按救济处理`].filter(Boolean).join('；');
+      addMonthLog(state, '月初账期', '现金不足', `缺口 ${short}，按救济处理`);
     }
   }
+  if (share) state.flags.pendingTrusteeShare = { purchase: 0, brew: 0, deliver: 0 };
 
   // 托管执行器：按 Stage 动作次数真实产出业务动作
   const executed = executeTrusteeship(state);
@@ -1000,8 +1060,11 @@ export function reducer(state: GameState, action: Action): GameState {
 
   switch (action.type) {
     case 'ACCEPT_CONTRACT': {
-      const acceptedCount = next.contracts.filter(c => c.status === 'accepted').length;
-      if (acceptedCount >= 3) return state;
+      // v2.32 V32-26：在途不占待发名额；在册另有硬顶，防止无限囤单
+      const pending = next.contracts.filter(
+        c => c.status === 'accepted' && !isContractInTransit(next, c.id)).length;
+      const held = next.contracts.filter(c => c.status === 'accepted').length;
+      if (pending >= acceptedLimit(next) || held >= heldLimit(next)) return state;
       const ct = next.contracts.find(c => c.id === action.id && c.status === 'available');
       if (!ct || !canAccept(next, ct)) return state;
       ct.status = 'accepted';
@@ -1048,6 +1111,11 @@ export function reducer(state: GameState, action: Action): GameState {
       if (inSlot >= SLOT_LIMIT[action.slot] || totalHerb >= 3) return state;
       if (totalHerb >= (next.inventory[action.herbId] ?? 0)) return state;
       next.brew.inputs.push({ herbId: action.herbId, slot: action.slot });
+      // v2.32 V32-06：投料相冲时阿墨调侃（纯展示，不改任何数值判定）
+      if (tastingLines(next.brew.inputs).some(l => l.includes('相冲'))) {
+        next.flags.pendingAssistantQuip = ASSISTANT.clashQuip
+          ?? '公子，这几味药性相冲，炉里怕是要闹脾气。';
+      }
       break;
     }
     case 'REMOVE_HERB': {
@@ -1151,6 +1219,14 @@ export function reducer(state: GameState, action: Action): GameState {
       if (!s) return state;
       const result = arrive(next, s);
       result.messages.forEach(m => log(next, m));
+      // v2.32 V32-15：抵达飘字载荷（数值只取 FulfillResult.paid；序列化时剥离，不入存档）
+      const firstCtId = (s.contractIds ?? [s.contractId])[0];
+      const firstCt = next.contracts.find(c => c.id === firstCtId);
+      next.flags.pendingArrivalFlash = {
+        paid: result.paid,
+        title: firstCt ? firstCt.title : '在途运单',
+        status: result.status,
+      };
       next.flags.pendingArrival = ((next.flags.pendingArrival as unknown as string[] | undefined) ?? []).filter(id => id !== s.id);
       break;
     }
@@ -1179,12 +1255,19 @@ export function reducer(state: GameState, action: Action): GameState {
       applyMerit(next, action.actionId);
       break;
     case 'BUILD_WISHING_WELL': {
-      if (!next.flags.canBuildWishingWell || next.flags.wishingWellBuilt) return state;
-      if (next.resources.clean < HEAT_CONFIG.wishingWellCost) return state;
-      next.resources.clean -= HEAT_CONFIG.wishingWellCost;
-      next.flags.wishingWellBuilt = true;
-      log(next, `功德堂修建许愿池：香火 -${HEAT_CONFIG.wishingWellCost}，因果转换限额 +${HEAT_CONFIG.wishingWellQuotaBonus}`);
-      addMonthLog(next, '功德堂', '修建许愿池', `香火 -${HEAT_CONFIG.wishingWellCost}`);
+      const level = getWellLevel(next);
+      if (!next.flags.canBuildWishingWell || level >= 3) return state;
+      const nextLevel = (level + 1) as 1 | 2 | 3;
+      const cost = HEAT_CONFIG.wishingWellLevelCosts[nextLevel];
+      if (next.resources.clean < cost) return state;
+      next.resources.clean -= cost;
+      next.flags.wishingWellLevel = nextLevel;
+      next.flags.wishingWellBuilt = true;          // 兼容字段同步；此后只读 level
+      // 关键：两个标志同时清零，防止绕过「累计 2 个月」连升
+      next.flags.highConvertStreak = 0;
+      next.flags.canBuildWishingWell = false;
+      log(next, `许愿池升至 Lv${nextLevel}：香火 -${cost}，因果转化限额 +${HEAT_CONFIG.wishingWellLevelQuota[nextLevel]}，四项倍率 ×${HEAT_CONFIG.wishingWellLevelMultipliers[nextLevel]}`);
+      addMonthLog(next, '功德堂', level === 0 ? '修建许愿池' : `许愿池升至 Lv${nextLevel}`, `香火 -${cost}`);
       break;
     }
     case 'PROMOTE_DISCIPLE': {

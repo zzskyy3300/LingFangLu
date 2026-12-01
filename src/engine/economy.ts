@@ -1,5 +1,5 @@
 import type { GameState, MonthLogEntry } from '../types/game';
-import { clamp, getMonthConfig } from './data';
+import { clamp, getMonthConfig, ASSISTANT } from './data';
 import { rng } from '../utils/rng';
 
 export interface AuditResult {
@@ -31,15 +31,12 @@ export function runAudit(state: GameState, eventId: string | null): AuditResult 
   details.push(`业障 ${state.resources.karma} × 0.1 = -${karmaPart.toFixed(1)}`);
   details.push(`总分 ${score}`);
 
-  // 月费
-  const discipleSalary = state.disciples
-    .filter(d => d.hired)
-    .reduce((s, d) => s + d.salary, 0);
+  // v2.32 V32-07：灵仆 baseFee 已在月初统一扣，账期只收信使/商队独立费用，salary 不再双扣
   const courierFee = state.courierHired ? 20 : 0;
   const caravanFee = state.beastCaravan ? 30 : 0;
-  const totalFee = discipleSalary + courierFee + caravanFee;
+  const totalFee = courierFee + caravanFee;
   state.resources.clean = Math.max(0, state.resources.clean - totalFee);
-  details.push(`月费扣除 ${totalFee} 香火灵石（灵仆 ${discipleSalary} / 信使 ${courierFee} / 商队 ${caravanFee}）`);
+  details.push(`月费扣除 ${totalFee} 香火灵石（信使 ${courierFee} / 商队 ${caravanFee}；灵仆托管月费于月初另计）`);
 
   // 月蚀天晦业障：天时取模配置（第6月/第14月…均为月蚀天晦）
   const monthDef = getMonthConfig(state.month);
@@ -50,6 +47,7 @@ export function runAudit(state: GameState, eventId: string | null): AuditResult 
 
   // 评级
   let rating: AuditResult['rating'];
+  const rankBefore = state.marketRank;
   if (score >= 48) {
     rating = '优';
     state.marketRank += 1;
@@ -67,6 +65,12 @@ export function runAudit(state: GameState, eventId: string | null): AuditResult 
     state.resources.clean = Math.floor(state.resources.clean * 0.7);
     state.reputation -= 10;
     details.push('评级「劣」：罚没 30% 香火灵石，声望 -10');
+  }
+
+  // v2.32 V32-24：身份提升 → 买家预算跃升，阿墨播报（纯展示）
+  if (state.marketRank > rankBefore) {
+    state.flags.pendingAssistantQuip = ASSISTANT.budgetRiseLine
+      ?? '身份高了，买家的钱袋也松些，可买的单数跟着往上涨。';
   }
 
   // 天衡稽查罚没（沿用 v1.4：基于 factions.tianTiao，不重复警戒机制）

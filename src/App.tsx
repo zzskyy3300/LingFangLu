@@ -1,5 +1,5 @@
 import { useReducer, useEffect, useRef, useState } from 'react';
-import type { AlchemyResult, GameState, Heat, HerbSlot, Courier, Route, ContractFaction, TrusteeKind, SaveSlotInfo, EndingSnapshotInfo, StageId } from './types/game';
+import type { AlchemyResult, GameState, Heat, HerbSlot, Courier, Route, ContractFaction, TrusteeKind, SaveSlotInfo, EndingSnapshotInfo, StageId, ArrivalFlashPayload } from './types/game';
 import type { AuditResult } from './engine/economy';
 import {
   reducer, initialGameState, saveGame, SAVE_KEY, migrateLegacySave, migrateSlotTimestamps,
@@ -46,6 +46,8 @@ import { GlobalInfoBar } from './components/GlobalInfoBar';
 import { LoreModal } from './components/LoreModal';
 import { NavRail } from './components/NavRail';
 import { AssetImage } from './components/AssetImage';
+import { NoticeBar } from './components/NoticeBar';
+import { assetUrl, ORNAMENT_CORNER } from './engine/newAssets';
 // v2.27 视觉体系
 import { SceneBackdrop } from './components/SceneBackdrop';
 import { PaperPanel } from './components/PaperPanel';
@@ -59,7 +61,8 @@ type Page = 'hub' | 'contract' | 'alchemy' | 'herbShop' | 'inventory' | 'merit'
 
 /** v2.27：页面键 → 场景键。页名与图名并非同名（contract → contract_wall、merit → merit_hall） */
 const PAGE_SCENE: Record<Page, string> = {
-  hub: 'account_room',
+  // v2.29 CR-49：玄圃玉主页换成灵坊全景（山坳主殿 + 层叠药圃 + 木桥溪流）
+  hub: 'lingfang',
   contract: 'contract_wall',
   alchemy: 'alchemy',
   herbShop: 'herb_shop',
@@ -244,6 +247,17 @@ export default function App() {
     dispatch({ type: 'DEBUG_SET', patch: { flags: { ...f, [key]: '' } } });
   }, [state.flags]);
 
+  // v2.32 V32-15：抵达飘字载荷（数值只来自 FulfillResult.paid；2.6 秒后清掉，不入存档）
+  const arrivalFlash = (state.flags.pendingArrivalFlash ?? null) as ArrivalFlashPayload | null;
+  useEffect(() => {
+    if (!arrivalFlash) return;
+    const timer = window.setTimeout(() => {
+      dispatch({ type: 'DEBUG_SET', patch: { flags: { ...state.flags, pendingArrivalFlash: null } } });
+    }, 2600);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrivalFlash]);
+
   const handleDebugPatch = (patch: Partial<GameState>) => { dispatch({ type: 'DEBUG_SET', patch }); };
 
   const navigate = (p: string) => {
@@ -297,6 +311,33 @@ export default function App() {
   // v2.27：标题页与结局页不铺纸面，内容直接压景
   const bareShell = showTitle || state.phase === 'ending';
   const currentWeather = weatherOf(state.month).weather;
+  // v2.28：香草社式密度切换——经营页紧、剧情页松
+  const calmPages = new Set(['visitor', 'reputation', 'codex', 'contacts', 'relief', 'settings']);
+  const dataDensity = !playing || calmPages.has(page)
+    || state.phase === 'hearing' || state.phase === 'office' || state.phase === 'ending'
+    ? 'calm' : 'dense';
+  // 回纹角花：四角各一份，由 grammar 层的 background-position 分配
+  const cornerArt = Array.from({ length: 4 }, () => `url(${assetUrl(ORNAMENT_CORNER)})`).join(', ');
+
+  // v2.30 CR-01：顶栏实测高度 → --gib-h。
+  // 左栏/右栏都是 sticky，用 top 吸附在顶栏下方；顶栏高度会随通知条出现/消失而变
+  // （实测 169px ↔ 223px），写死数值必然对不上，所以这里用 ResizeObserver 实时量。
+  const shellRef = useRef<HTMLDivElement>(null);
+  const [gibHeight, setGibHeight] = useState(170);
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    const bar = shell.querySelector('.global-info-bar');
+    if (!bar) return;
+    const read = () => {
+      const h = Math.round(bar.getBoundingClientRect().height);
+      if (h > 0) setGibHeight(h);
+    };
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [showInfoBar, showTitle, playing]);
 
   // v2.27 CR-30：幕间过场 —— 只在「升幕那一刻」播一次。
   // 不能用「进入游戏时 stage>1」判定：读档进第二幕会莫名其妙再播一遍第二幕。
@@ -346,7 +387,11 @@ export default function App() {
     <>
       <SceneBackdrop page={currentScene} />
       {playing && <WeatherLayer weather={currentWeather} />}
-      <div className={`app-shell ${showInfoBar ? 'in-game' : ''} ${playing ? 'with-assistant has-nav' : ''} ${bareShell ? 'shell-bare' : ''}`}>
+      <div className={`app-shell ${showInfoBar ? 'in-game' : ''} ${playing ? 'with-assistant has-nav' : ''} ${bareShell ? 'shell-bare' : ''}`}
+        data-density={dataDensity}
+        data-scene={currentScene}
+        ref={shellRef}
+        style={{ '--corner-art': cornerArt, '--gib-h': `${gibHeight}px` } as React.CSSProperties}>
         {!bareShell && <PaperPanel />}
       {showSplash && (
         <div className="splash-screen" data-testid="splash-screen" data-boot-ready={bootReady ? 'true' : 'false'}>
@@ -378,7 +423,8 @@ export default function App() {
         <PrologueScreen onStart={() => dispatch({ type: 'START_PLAY' })} />
       )}
 
-      {showInfoBar && <GlobalInfoBar state={state} onHearing={() => setHearingConfirm(true)} />}
+      {showInfoBar && <GlobalInfoBar state={state} onHearing={() => setHearingConfirm(true)}
+        notice={assistantNotice} />}
 
       {playing && (
         <NavRail page={page} hubTab={hubTab} shipmentCount={state.shipments.length}
@@ -456,6 +502,7 @@ export default function App() {
           </div>
           {dockEnabled() && (
             <ShipmentDock state={state} onNavigate={navigate} alertShipmentId={journeyShipment?.id}
+              arrivalFlash={arrivalFlash}
               onRemoveFailed={shipmentId => dispatch({ type: 'REMOVE_FAILED_SHIPMENT', shipmentId })} />
           )}
         </>
