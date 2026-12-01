@@ -1,9 +1,10 @@
 # 《散修灵坊录》开发文档 · 视觉体系改造
 
 **版本**：v2.27（叠加在 v2.26 之上）
-**状态**：紧随需求文档定稿；**程序未动**
+**状态**：需求与素材均已就绪（`final`/`placeholder` 各 234 张）；**程序未动**
 **对应需求**：`docs/WorkBuddy交付_需求文档_流程验证版_v2.27.md`（CR-29 ~ CR-32）
 **效果示意**：`docs/改造效果示意_v2.27.png`
+**素材总览**：`docs/v2.27_新素材总览_16张.jpg`
 
 ---
 
@@ -37,6 +38,9 @@
 | 10 个业务页组件 | 删除页首 `<PageBanner>`，改由 `App.tsx` 按当前页注入底图 |
 | `scripts/selfcheck.mjs` | 追加视觉层断言（见 §12） |
 | `scripts/gen_placeholder_assets.py` | 补新前缀的占位图 |
+| `scripts/upscale_assets.py` | **已新增**：bg 1280×720→1920×1080、contact 96×120→192×240（`--group bg\|contact\|all`，`--dry` 只报告） |
+| `scripts/gen_v227_placeholder.py` | **已新增**：16 张新素材的占位图（同心圆 + 标题，透明底素材的占位也透明） |
+| `scripts/asset-audit.mjs` | **已改**：EXPECT 尺寸表更新到 v2.27 规格；PENDING 追加 16 张新图；`dock_*` 等整幅底图豁免 alpha 检查 |
 
 ---
 
@@ -373,7 +377,7 @@ useEffect(() => {
 import { AssetImage } from './AssetImage';
 import { npcPortraitName, contactImageName } from '../engine/assetNames';
 
-type Props = { npc?: 'steward' | 'envoy' | 'demon' | null; contactId?: string | null };
+type Props = { npc?: 'steward' | 'demon' | 'assistant' | null; contactId?: string | null };
 
 /** 右侧立绘位。有专属立绘用立绘，否则降级为头像放大；都没有则不渲染。 */
 export function PortraitSlot({ npc, contactId }: Props) {
@@ -396,9 +400,11 @@ export function PortraitSlot({ npc, contactId }: Props) {
   animation: portraitIn .24s cubic-bezier(.22,.61,.36,1) 1;
 }
 .portrait-img { width: 100%; height: 100%; object-fit: contain; object-position: bottom center; }
+/* 立绘图已自带 150px alpha 渐隐（出图时做进 PNG 里），这里只留 56px 兜底，
+   避免与图内渐隐叠加成「双重淡化」导致人物下半身整段消失 */
 .portrait-fade {
-  position: absolute; inset: auto 0 0 0; height: 120px;
-  background: linear-gradient(to top, rgba(243,241,232,.95), transparent);
+  position: absolute; inset: auto 0 0 0; height: 56px;
+  background: linear-gradient(to top, rgba(243,241,232,.92), transparent);
 }
 /* 缺图降级：头像放大 + 轻微模糊，明确传达「这里会站一个人」 */
 .portrait-slot--fallback .portrait-img { filter: blur(1.2px); opacity: .8; object-fit: cover; }
@@ -541,7 +547,7 @@ const [paper, setPaper] = useState(() => {
 
 ```ts
 export const actImageName = (n: number) => `act_${String(n).padStart(2, '0')}.webp`;
-export const npcPortraitName = (id: 'steward' | 'envoy' | 'demon') => `portrait_npc_${id}.png`;
+export const npcPortraitName = (id: 'steward' | 'demon' | 'assistant') => `portrait_npc_${id}.png`;
 export const endingImageName = (id: 'wash' | 'market' | 'demon' | 'ascend') => `ending_${id}.webp`;
 export const sealName = (id: 'lingfang' | 'xianmeng' | 'momen') => `seal_${id}.png`;
 export const paperTileName = () => 'tile_paper.png';
@@ -549,16 +555,24 @@ export const paperTileName = () => 'tile_paper.png';
 
 > ⚠️ **`scripts/asset-audit.mjs` 的零引用检测依赖真名出现在源码里**。新增前缀必须通过上述函数被引用，否则审计会把它们判成「零引用」直接 `exit 1`。改完资源先跑 `npm run audit:assets`。
 
-### 12.2 覆盖类资源（零代码改动）
+### 12.2 覆盖类资源（零代码改动 · **已完成**）
 
-| 资源 | 做法 |
-|---|---|
-| 20 张 `bg_*.webp` | 1920×1080 同名覆盖 `final/`；`placeholder/` 同步重生成 |
-| 20 张 `contact_*.png` | 192×240 同名覆盖；CSS 显示尺寸不变，靠 `srcset` 无需改代码 |
+| 资源 | 做法 | 现状 |
+|---|---|---|
+| 20 张 `bg_*.webp` | 1920×1080 同名覆盖 `final/` 与 `placeholder/` | ✅ 已覆盖。`bg_alchemy` 源为 1100×640，先居中裁到 16:9 再放大，否则炉子横向拉宽 3% |
+| 20 张 `contact_*.png` | 192×240 同名覆盖；CSS 已是 `width:58px;height:72px;object-fit:contain`，无需改样式 | ✅ 已覆盖。颜色与 alpha 分开缩放，避免透明边缘出白边 |
 
-### 12.3 占位图
+两个都是 `scripts/upscale_assets.py` 一次跑完，可随时重跑（幂等，已是目标尺寸会跳过）。
 
-`scripts/gen_placeholder_assets.py` 的 `BANNERS` 只处理 `bg_*`。新增前缀要各自补一组占位：`act_*`（5）、`portrait_npc_*`（3）、`ending_*`（4）、`seal_*`（3）、`tile_paper`（1）。占位图规格必须与正式图同尺寸，否则审计的尺寸断言会失败。
+> **CSS 显示尺寸与文档口径不一致**：需求文档 §30.5 写「CSS 显示 96×120」，实际 `global.css:889` 是 `.contact-avatar { width:58px; height:72px; }`。因为用了 `object-fit: contain`，图片变大只影响清晰度、不影响布局，所以不冲突；但**断言不要拿 96/120 去比对 CSS**，会误判。
+
+### 12.3 占位图（**已完成**）
+
+`scripts/gen_placeholder_assets.py` 的 `BANNERS` 只处理 `bg_*`，因此新增前缀的占位图另写了 `scripts/gen_v227_placeholder.py`，覆盖 `act_*`（5）、`ending_*`（4）、`portrait_npc_*`（3）、`seal_*`（3）、`tile_paper`（1）共 16 张。
+
+- 场景类占位沿用既有「同心圆 + 标题 + 占位说明」；
+- **透明底素材（立绘、朱印）的占位也保持透明**，否则缺图时会在宣纸上压出一块实色方块；
+- 占位图规格必须与正式图同尺寸，否则审计的尺寸断言会失败。
 
 ---
 

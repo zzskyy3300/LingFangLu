@@ -38,6 +38,13 @@ const PENDING = [
   // A13：7 张阵材图，待接 FormationGrid
   ...['component_dry_rack', 'component_furnace', 'component_moon', 'component_red',
       'component_spring', 'component_thunder', 'component_wood'].map(n => `${n}.png`),
+  // CR-30（v2.27）：16 张 L2/L3 大图，待接 SceneBackdrop / ActCurtain / PortraitSlot / EndingScene
+  ...[
+    'act_01', 'act_02', 'act_03', 'act_04', 'act_05',
+    'ending_wash', 'ending_market', 'ending_demon', 'ending_ascend',
+    'portrait_npc_steward', 'portrait_npc_demon', 'portrait_npc_assistant',
+    'seal_lingfang', 'seal_xianmeng', 'seal_momen', 'tile_paper',
+  ].map(n => (/^(act_|ending_)/.test(n) ? `${n}.webp` : `${n}.png`)),
 ];
 
 // ---------- 1. 收集源码 ----------
@@ -170,9 +177,17 @@ function imageInfo(path) {
 const specErrors = [];
 const EXPECT = [
   { re: /^ui_/, w: 128, h: 128, alpha: true, label: 'ui_* 图标' },
-  { re: /^contact_/, w: 96, h: 120, alpha: true, label: 'contact_* 头像' },
+  { re: /^contact_/, w: 192, h: 240, alpha: true, label: 'contact_* 头像（v2.27 起 2 倍图）' },
   { re: /^component_/, w: 256, h: 256, alpha: true, label: 'component_* 阵材' },
+  { re: /^bg_/, w: 1920, h: 1080, alpha: false, label: 'bg_* 场景底图（v2.27 起 1920x1080）' },
+  { re: /^(act_|ending_)/, w: 1920, h: 1080, alpha: false, label: 'act_/ending_ 大图' },
+  { re: /^portrait_npc_/, w: 900, h: 1350, alpha: true, label: 'portrait_npc_* 立绘' },
+  { re: /^seal_/, w: 512, h: 512, alpha: true, label: 'seal_* 朱印' },
+  { re: /^tile_paper/, w: 512, h: 512, alpha: false, label: 'tile_paper 纸纹' },
 ];
+
+// 铺满背景与平铺纹理本就不需要 alpha，dock_* 是用作卡片 background-image 的整幅底图
+const NO_ALPHA_OK = /^(tile_paper|bg_|act_|ending_|dock_)/;
 
 for (const n of finalNames) {
   const info = imageInfo(join(FINAL, n));
@@ -185,6 +200,10 @@ for (const n of finalNames) {
     if (rule.alpha && info.fmt === 'png' && info.colorType !== 6) {
       specErrors.push(`${n}: PNG colorType=${info.colorType}，应为 6（RGBA 透明底）`);
     }
+  }
+  // 全库禁止无 alpha 的 PNG（历史坑：portrait_disciple 是 colorType=2，570KB 且不可叠纸面）
+  if (info.fmt === 'png' && info.colorType === 2 && !NO_ALPHA_OK.test(n)) {
+    specErrors.push(`${n}: colorType=2 无 alpha 通道，全库要求 RGBA`);
   }
   // 背景类（bg_ / dock_）本就是满幅不透明图，不要求 alpha 通道
 }
