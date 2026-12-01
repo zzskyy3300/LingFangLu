@@ -141,9 +141,33 @@ Electron 启动须清环境变量：`env -u ELECTRON_RUN_AS_NODE ./release/LingF
 
 ## 当前版本状态
 
+- **v2.32**（2026-12-02）：v2.26 复核发现「文档齐备、代码 0/27 条落地」，
+  按用户方案 C（26 条一版全补）分五阶段补齐 V32-01~26。
+  交付 `release/LingFang_v2.32/`；文档 `docs/WorkBuddy交付_{需求,开发}文档_流程验证版_v2.32.md`。
+  验证：tsc+build 通过 / selfcheck **667 PASS** / e2e **138 PASS** / ui-audit **122 项 0 个 ❌**（dev 版与打包版各跑一遍）。
+  git commit `2af79a6` 把 v2.28~v2.32 一并入库，HEAD 不再停在 v2.27。
+- **v2.31**（2026-12-01）：左栏顶对齐修复 + 右栏遮挡修复 + 52 张新图标接线 + 头像扩到 20 键。
+  交付 `release/LingFang_v2.31/`；实拍 `docs/v2.31_资源接线/`。
 - **v2.30**（2026-12-01）：左栏顶对齐修复 + 右栏遮挡修复。
   交付 `release/LingFang_v2.30/`；文档 `docs/WorkBuddy交付_{需求,开发}文档_流程验证版_v2.30.md` + `docs/WorkBuddy交付_变更说明_v2.30.md`；
   实拍 `docs/v2.30_左栏对齐/`。
   验证：selfcheck 548 PASS / e2e 138 PASS / ui-audit 0 个 ❌ / 打包产物冒烟通过。
-- 下一轮候选（待决策）：`contact_05~20`(16 张) 要设计 16 位可玩客户；`portrait_npc_*`(3 张) 要定 NPC 登场位。
+- 下一轮候选（待决策）：`portrait_npc_*`(3 张) 要定 NPC 登场位。
 - ⚠ `FormationGrid` + `engine/formation.ts`（347 行）是**零 import 死代码**，阵材玩法从未上线，接线它等于新增玩法模块。
+
+## v2.32 沉淀的坑位
+
+- **材料相冲的分组语义**：`CONFLICT_PAIRS` 每组是「两个数组」，
+  冲突条件 = `a.includes(cur) && b.includes(prev) || b.includes(cur) && a.includes(prev)`
+  —— 即**分处同组两侧**才冲，同组内部不冲。
+  例：`碧莲籽`与`寒汀草`同组不冲，`碧莲籽`与`离火朱果`才冲。写相冲用例时别随手取同组两味。
+- **巡检断言写在模板串 `${}` 里时，反斜杠不二次转义**：
+  `` `... ${x && /a\\b/.test(y) ? '✅' : '❌'}` `` 里的 `\\b` 是**正则里的字面反斜杠**，
+  永远匹配不上。要么写单反斜杠，要么干脆别用反斜杠（`/^因果 \+[0-9]+$/` 这种）。
+  症状：断言恒红，但把值单独打出来看着完全正常 —— 先怀疑断言本身，不是产品。
+- **飘字类元素有 1.2s 自动摘除**（`GlobalInfoBar` 的 `res-float`）：取样必须紧跟操作，
+  过了窗口就只剩空字符串。
+- **炉火高度只读火候三档**：文火 30px / 中火 46px / 武火 64px（`--flame-h`），
+  相冲红 `flame-clash`、相合橙 `flame-harmony`、单味中性 `flame-normal`；
+  改火候不改变任何判定或数值。
+
