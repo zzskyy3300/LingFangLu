@@ -21,3 +21,4 @@
 *.mjs text
 *.cjs text
 *.py text
+*.sh text eol=lf
