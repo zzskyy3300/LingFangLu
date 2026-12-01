@@ -141,10 +141,21 @@ Electron 启动须清环境变量：`env -u ELECTRON_RUN_AS_NODE ./release/LingF
 
 ## 当前版本状态
 
+- **v2.33**（2026-12-02）：依据《灵坊录-修改意见14.docx》11 条意见 + 8 张配图，
+  产出**需求文档**（747 行，V33-01~V33-11）：`docs/WorkBuddy交付_需求文档_流程验证版_v2.33.md`。
+  **只出需求文档，未动产品代码，待用户确认后再出开发文档。**
+  git commit `abc9ba9`。
+  核心判断：这批意见是**上线后实机复盘整改**，性质是**回撤 v2.32 做过头的地方**——
+  V32-15 运单简版路线图盖住了 v2.28 的精细驿道图、V32-16 emoji 角标顶替阿墨精细表情。
+  两条新发现已写进需求文档：
+  ① `monthLabel(10)` 返回「第10月」（`CN_DIGITS[10]` 为 undefined 走了 `?? n`），
+     正是用户看到的交期混写；另有 6 处硬编码阿拉伯数字月绕过 `monthLabel`。
+  ② hover 深底深字病灶：全局 `button:hover` **只换底不换字**，
+     浅底深字族按钮 hover 后变深底深字。
 - **v2.32**（2026-12-02）：v2.26 复核发现「文档齐备、代码 0/27 条落地」，
   按用户方案 C（26 条一版全补）分五阶段补齐 V32-01~26。
   交付 `release/LingFang_v2.32/`；文档 `docs/WorkBuddy交付_{需求,开发}文档_流程验证版_v2.32.md`。
-  验证：tsc+build 通过 / selfcheck **667 PASS** / e2e **138 PASS** / ui-audit **122 项 0 个 ❌**（dev 版与打包版各跑一遍）。
+  验证：tsc+build 通过 / selfcheck **667 PASS** / e2e **143 PASS** / ui-audit **123 项 0 个 ❌**（dev 版与打包版各跑一遍）。
   git commit `2af79a6` 把 v2.28~v2.32 一并入库，HEAD 不再停在 v2.27。
 - **v2.31**（2026-12-01）：左栏顶对齐修复 + 右栏遮挡修复 + 52 张新图标接线 + 头像扩到 20 键。
   交付 `release/LingFang_v2.31/`；实拍 `docs/v2.31_资源接线/`。
@@ -170,4 +181,29 @@ Electron 启动须清环境变量：`env -u ELECTRON_RUN_AS_NODE ./release/LingF
 - **炉火高度只读火候三档**：文火 30px / 中火 46px / 武火 64px（`--flame-h`），
   相冲红 `flame-clash`、相合橙 `flame-harmony`、单味中性 `flame-normal`；
   改火候不改变任何判定或数值。
+
+## v2.33 沉淀的坑位
+
+- **【v2.33 血泪】巡检必须对着「可见窗口」跑**：
+  Electron 窗口被遮挡/最小化时 `document.visibilityState === 'hidden'`，
+  浏览器**会停掉 `requestAnimationFrame`** → 依赖 rAF 的逻辑全部失真：
+  运单浮窗定位（`useLayoutEffect` + `requestAnimationFrame(place)`）不执行、
+  左栏 sticky 判定失准、关动效后的重载复位错乱。
+  实测：同一份代码，hidden 时 **3 项假红**，visible 时 **123 项 0 失败**。
+  已在 `scripts/ui-audit.mjs` 开头加可见性自检：非 visible 直接 exit 2 并提示，
+  **不要让断言在假红里把排查方向带偏**。
+  另外用 CDP 派发 `Input.dispatchMouseEvent` 只能触发 `:hover`，
+  **不能用 `dispatchEvent(new MouseEvent('mouseover'))`** —— 那样 `:hover` 根本不生效。
+- **hover 对比度实测要点**：
+  ① 底色必须**从 `background-image` 渐变首色取**，不能只读 `backgroundColor`
+     （渐变按钮的 `backgroundColor` 是 `transparent`，只读它会把底色算成页面底，全部误判）。
+  ② 半透明层要**逐层 alpha 合成**到页面底，否则深底半透明按钮的对比度算高。
+  ③ 用 CDP `Input.dispatchMouseEvent` 移真实鼠标到元素中心触发 `:hover`，
+     再用 `document.querySelectorAll(':hover')` 找元素并 `.closest('button')` 取色。
+- **`monthLabel` 的边界 bug（已在 v2.33 需求里修）**：
+  `CN_DIGITS` 只有 0–9，`CN_DIGITS[10]` 是 undefined 走了 `?? n` → `monthLabel(10)` 返回「第10月」。
+  中文月份标准写法：1–10 冠"第"（第十月），11 起不冠"第"（十一月、二十月）。
+- **「加一个信息」类需求，先查同源页面是否已有**：
+  本次意见要求"待履约契约加截止月份"，而客卷页 `AccountRoom.tsx` 早就有交期 ——
+  两页不一致才是真问题，落点是让发货页对齐客卷页，不是新造一套。
 
