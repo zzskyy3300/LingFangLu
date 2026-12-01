@@ -1,0 +1,149 @@
+{
+  "version": "2.25",
+  "month": 1,
+  "day": 1,
+  "phase": "prologue",
+  "act": 1,
+  "stage": 1,
+  "stageHold": false,
+  "stageHoldMonths": 0,
+  "tianShi": "灵雨如酥",
+  "resources": {
+    "tainted": 0,
+    "clean": 100,
+    "merit": 0,
+    "karma": 0
+  },
+  "factions": {
+    "tianTiao": 50,
+    "magic": 20,
+    "alliance": 50,
+    "officials": 50,
+    "sect": 40
+  },
+  "heat": 0,
+  "convertUsed": 0,
+  "absolveUsed": 0,
+  "budgetUsed": {
+    "sect": 0,
+    "guild": 0,
+    "ghost": 0
+  },
+  "fulfilledQuota": {
+    "sect": 0,
+    "guild": 0,
+    "ghost": 0
+  },
+  "sampleUsedThisMonth": {
+    "sect": false,
+    "guild": false,
+    "ghost": false
+  },
+  "marketRank": 1,
+  "sectRank": 1,
+  "meritPoints": 0,
+  "monthlyMeritGain": 0,
+  "monthlyVirtueGain": 0,
+  "reputation": 0,
+  "courierHired": false,
+  "beastCaravan": false,
+  "contacts": {
+    "sectElder": 20,
+    "official": 15,
+    "magicPatron": 10,
+    "allianceWitness": 30
+  },
+  "garden": [
+    {
+      "herbId": null,
+      "plantedDay": 0,
+      "readyDay": 0
+    },
+    {
+      "herbId": null,
+      "plantedDay": 0,
+      "readyDay": 0
+    },
+    {
+      "herbId": null,
+      "plantedDay": 0,
+      "readyDay": 0
+    }
+  ],
+  "codex": [],
+  "alchemyLog": [],
+  "recipeNames": {},
+  "escrow": 0,
+  "debt": null,
+  "reliefUsed": {
+    "scavengeDay": 0,
+    "laborCount": 0,
+    "pawnCount": 0,
+    "loanCount": 0
+  },
+  "stats": {
+    "fulfilledTotal": 0,
+    "cleanLifetime": 0
+  },
+  "trusteeship": [],
+  "unlockBatch": "A1",
+  "npcStatus": {
+    "sectElder": [],
+    "official": [],
+    "magicPatron": [],
+    "allianceWitness": []
+  },
+  "office": null,
+  "visitorOrders": [],
+  "visitorOddEnabled": true,
+  "visitorSeedDay": 0,
+  "visitorOddMonth": 0,
+  "reputationBoard": [],
+  "stageEvalBonus": 0,
+  "herbConsumption": {},
+  "blackMarketNoticeDay": 0,
+  "disciples": [],
+  "candidates": [],
+  "contracts": [],
+  "products": [],
+  "shipments": [],
+  "monthLog": [],
+  "inventory": {
+    "HERB_ZIXIAOZHI": 2,
+    "HERB_GUYUANSHEN": 2,
+    "HERB_GANLUGEN": 3,
+    "HERB_YUNLING": 2,
+    "HERB_NINGLU": 2,
+    "HERB_BILIANZI": 2,
+    "HERB_HANTINGCAO": 1,
+    "HERB_XUMAIGEN": 0,
+    "HERB_QINGSHUANGGUO": 0,
+    "HERB_YUEHUA": 0,
+    "HERB_LIHUOZHUGUO": 0,
+    "HERB_ZAOYANGSUI": 0
+  },
+  "brew": {
+    "inputs": [],
+    "heat": "medium"
+  },
+  "evidence": [],
+  "flags": {
+    "seed": 20261124,
+    "failStreak": 0,
+    "potionDregs": 0,
+    "allianceWitnessUsedThisMonth": false,
+    "ambushedThisMonth": false,
+    "forceLoyalNext": {
+      "sect": false,
+      "guild": false,
+      "ghost": false
+    }
+  },
+  "ending": null,
+  "log": [
+    "师叔被天衡司带走。你在残账最后一页看到：先别还债，先把账做平。"
+  ],
+  "saveSlot": 1,
+  "freeRoam": false,
+  "endingSnapshot": null
+}

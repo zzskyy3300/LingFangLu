@@ -1,0 +1,11 @@
+[
+  { "index": 0, "element": "wood" },
+  { "index": 1, "element": "fire" },
+  { "index": 2, "element": "earth" },
+  { "index": 3, "element": "metal" },
+  { "index": 4, "element": "earth" },
+  { "index": 5, "element": "water" },
+  { "index": 6, "element": "water" },
+  { "index": 7, "element": "wood" },
+  { "index": 8, "element": "fire" }
+]

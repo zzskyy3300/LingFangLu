@@ -1,0 +1,7 @@
+[
+  { "id": "P01", "name": "清心丹", "quality": 2, "effects": ["qingxin", "chengyi"] },
+  { "id": "P02", "name": "解毒丹", "quality": 2, "effects": ["huadu", "huhun"] },
+  { "id": "P03", "name": "回气丹", "quality": 2, "effects": ["huiqi", "guyuan"] },
+  { "id": "P04", "name": "护脉丹", "quality": 2, "effects": ["humai", "ninggang"] },
+  { "id": "P05", "name": "暴烈丹", "quality": 2, "effects": ["baolie"] }
+]

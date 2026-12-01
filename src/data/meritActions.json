@@ -1,0 +1,8 @@
+[
+  { "id": "merit_bridge", "name": "修灵桥", "taintedCost": 80, "cleanGain": 64, "meritGain": 15, "factionDelta": { "tianTiao": 5 }, "desc": "功德 +15 · 天衡司交情 +5" },
+  { "id": "merit_porridge", "name": "施粥棚", "taintedCost": 50, "cleanGain": 40, "meritGain": 10, "factionDelta": { "alliance": 8 }, "desc": "功德 +10 · 散修盟 +8" },
+  { "id": "merit_shrine", "name": "守护神庙捐献", "taintedCost": 100, "cleanGain": 70, "meritGain": 20, "factionDelta": { "tianTiao": 10 }, "desc": "功德 +20 · 天衡司交情 +10" },
+  { "id": "merit_demon", "name": "魔门快渠", "taintedCost": 100, "cleanGain": 90, "meritGain": 0, "factionDelta": { "magic": 20, "sect": -10 }, "karmaGain": 25, "desc": "业障 +25 · 魔门 +20 · 宗门 -10" },
+  { "id": "merit_confess", "name": "诵经悔过", "kind": "absolve", "taintedCost": 60, "cleanCost": 25, "cleanGain": 0, "meritGain": 4, "karmaGain": -10, "absolveQuotaCost": 10, "factionDelta": { "tianTiao": 2 }, "desc": "业障 -10 · 功德 +4 · 天衡司交情 +2 · 香火 -25" },
+  { "id": "merit_ritual", "name": "礼忏大典", "kind": "absolve", "taintedCost": 150, "cleanCost": 80, "cleanGain": 0, "meritGain": 10, "karmaGain": -25, "absolveQuotaCost": 25, "factionDelta": { "tianTiao": 6 }, "desc": "业障 -25 · 功德 +10 · 天衡司交情 +6 · 香火 -80" }
+]

@@ -1,0 +1,23 @@
+# 统一换行：源码入库走 LF，检出时 Windows 自动转 CRLF
+* text=auto
+
+# 明确二进制，避免 diff/merge 试图处理
+*.png binary
+*.jpg binary
+*.webp binary
+*.mp3 binary
+*.wav binary
+*.rar binary
+*.zip binary
+*.exe binary
+*.dll binary
+
+# 文档与源码按文本处理
+*.md text
+*.json text
+*.ts text
+*.tsx text
+*.css text
+*.mjs text
+*.cjs text
+*.py text

@@ -1,0 +1,83 @@
+import type { AlchemyResult } from '../types/game';
+import { effectName, effectTooltip, getHerb, qualityName } from '../engine/data';
+import { ProductIcon } from './ProductIcon';
+
+interface Props {
+  result: AlchemyResult;
+  onClose: () => void;
+  onGoGoods?: () => void;
+}
+
+export function AlchemyResultModal({ result, onClose, onGoGoods }: Props) {
+  const p = result.product;
+  return (
+    <div className="modal-backdrop">
+      <div className="modal wide">
+        <h2 className={result.success ? 'result-title-success' : 'result-title-fail'}>
+          {result.success && p
+            ? `✔ 炼成 ${p.name}（${qualityName(p.quality)}）×1，已入货卷`
+            : '❌ 炼化失败，未得丹药'}
+        </h2>
+        {result.revealNarration && (
+          <p className={`reveal-narration ${p && p.quality >= 5 ? 'reveal-flash' : ''}`}>
+            {result.revealNarration}
+          </p>
+        )}
+        {result.success && p ? (
+          <div className="card card-with-avatar" style={{ marginBottom: 12 }}>
+            <ProductIcon productId={p.id} quality={p.quality} size={64} />
+            <div>
+            <div className="title">
+              {p.name}
+              <span className={`tag q${p.quality} ${p.quality === 6 ? 'peerless' : ''}`} style={{ marginLeft: 8 }}>
+                {qualityName(p.quality)}{p.quality === 6 ? ' · 绝世罕有' : ''}
+              </span>
+              {p.isResidue && <span className="tag" style={{ marginLeft: 6 }}>残丹</span>}
+            </div>
+            <div className="meta">
+              特性：{p.effects.length
+                ? p.effects.map((e, i) => (
+                  <span key={e} className={e === 'zaore' ? 'effect-bad' : ''} title={effectTooltip(e)}>
+                    {i > 0 ? ' / ' : ''}{effectName(e)}
+                  </span>
+                ))
+                : '无'}
+            </div>
+            </div>
+          </div>
+        ) : (
+          <p className="warn-text">
+            {result.failReason ?? '成丹率未掷中'}<br />
+            本次未成丹：每种药材返还一半（向上取整），并获得药渣 ×{result.dregsGained}。
+          </p>
+        )}
+
+        <h3>判定明细 · 成丹率 {result.rate}%</h3>
+        <div className="result-lines">
+          {result.lines.map((line, i) => <div key={i}>· {line}</div>)}
+        </div>
+
+        {Object.keys(result.returned).length > 0 && (
+          <>
+            <h3 style={{ marginTop: 14 }}>返还药材</h3>
+            <div className="meta">
+              {Object.entries(result.returned).map(([id, n]) => `${getHerb(id).name} ×${n}`).join('、')}
+            </div>
+          </>
+        )}
+        {result.dregsGained > 0 && (
+          <p className="muted" style={{ marginTop: 10 }}>
+            药渣可在药材园以 3 香火/份出售。
+          </p>
+        )}
+
+        <div className="actions">
+          <button onClick={onClose}>收起</button>
+          {result.success && onGoGoods && (
+            <button className="ghost" onClick={onGoGoods}>去货卷查看 →</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,14 @@
+[
+  { "month": 1, "name": "水旺", "boost": "water", "weather": "灵雨如酥", "tempMod": -10, "labelCn": "第一月" },
+  { "month": 2, "name": "木盛", "boost": "wood", "weather": "灵风拂柳", "tempMod": 0, "labelCn": "第二月" },
+  { "month": 3, "name": "火旺", "boost": "fire", "weather": "骄阳灼灵", "tempMod": 10, "labelCn": "第三月" },
+  { "month": 4, "name": "土厚", "boost": "earth", "weather": "地气蒸腾", "tempMod": 10, "labelCn": "第四月" },
+  { "month": 5, "name": "金肃", "boost": "metal", "weather": "金风肃灵", "tempMod": 0, "labelCn": "第五月" },
+  { "month": 6, "name": "月蚀", "boost": "all", "weather": "月蚀天晦", "tempMod": 0, "formationBonusMultiplier": 2, "karmaPerMonth": 10, "labelCn": "第六月" },
+  { "month": 7, "name": "水旺", "boost": "water", "weather": "雷雨洗尘", "tempMod": -10, "labelCn": "第七月" },
+  { "month": 8, "name": "火旺", "boost": "fire", "weather": "流火铄金", "tempMod": 10, "labelCn": "第八月" },
+  { "month": 9, "name": "金秋", "boost": "metal", "weather": "天高云阔", "tempMod": 0, "labelCn": "第九月" },
+  { "month": 10, "name": "寒露", "boost": "water", "weather": "寒露凝霜", "tempMod": -10, "labelCn": "第十月" },
+  { "month": 11, "name": "冬藏", "boost": "wood", "weather": "玄雪封灵", "tempMod": -10, "labelCn": "第十一月" },
+  { "month": 12, "name": "岁末", "boost": "earth", "weather": "岁暮天寒", "tempMod": 0, "labelCn": "第十二月" }
+]

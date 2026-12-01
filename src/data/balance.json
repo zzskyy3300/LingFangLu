@@ -1,0 +1,57 @@
+{
+  "trusteeship": {
+    "actionsByStage": { "2": 1, "3": 2, "4": 4, "5": 4 },
+    "feeMulByStage": { "2": 1.0, "3": 1.5, "4": 2.0, "5": 2.5 },
+    "baseFee": { "purchase": 80, "brew": 120, "deliver": 100 },
+    "failRate": 0.12,
+    "failRateRange": [0.10, 0.15]
+  },
+  "safetyStock": {
+    "monthsWindow": 3,
+    "multiplier": 1.5,
+    "defaultBase": 20,
+    "noHistoryMul": 2
+  },
+  "overflowDiscount": [
+    { "maxRatio": 0.10, "rate": 0.8 },
+    { "maxRatio": 0.20, "rate": 0.6 },
+    { "maxRatio": 0.30, "rate": 0.5 },
+    { "maxRatio": null, "rate": 0.5, "hint": "该开拓新客源了" }
+  ],
+  "escort": { "chanceMul": 0.6, "fightBonus": 0.10 },
+  "blackMarket": {
+    "startDay": 26,
+    "endDay": 30,
+    "cleanBonus": 0.08,
+    "cleanBonusRange": [0.05, 0.08],
+    "reputationBonus": 0.10,
+    "chanceMul": 2,
+    "chanceCap": 0.60,
+    "order": ["escortMul", "blackMarketMul", "cap60"]
+  },
+  "npcStatus": {
+    "durationMonths": 2,
+    "effects": ["float", "diarrhea", "glow", "sneeze"]
+  },
+  "oddRecipe": { "total": 8, "baseCount": 6, "linkedCount": 2 },
+  "visitor": {
+    "normalPerDay": 3,
+    "priceMulMin": 1.10,
+    "priceMulMax": 1.30,
+    "expiryDays": 3,
+    "oddPerMonth": 1,
+    "oddPriceMulCap": 1.5,
+    "oddExpiryDays": 3
+  },
+  "stageHold": { "evalPerMonth": 0.5, "evalCap": 1.5, "hintAfterMonths": 3 },
+  "office": { "switchCooldownMonths": 1, "tasksPerMonth": 3 },
+  "animation": { "durationMsMin": 3000, "durationMsMax": 5000, "enabledDefault": true },
+  "recruit": {
+    "unlockStage": 2,
+    "candidateCount": 3,
+    "signingFee": 100,
+    "refreshFee": 25,
+    "maxDisciplesByStage": { "1": 0, "2": 1, "3": 2, "4": 3, "5": 4 },
+    "salaryOptions": [8, 10, 12, 14, 16]
+  }
+}

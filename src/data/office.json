@@ -1,0 +1,32 @@
+[
+  {
+    "id": "regulator",
+    "name": "坊市监管",
+    "desc": "掌坊市秤尺，月内查访三桩交易。",
+    "tasks": [
+      { "id": "R1", "title": "秤尺复核", "productId": "P01", "minQuality": 2, "quantity": 1, "rewardTainted": 90, "faction": "guild" },
+      { "id": "R2", "title": "假丹查缉", "productId": "P02", "minQuality": 2, "quantity": 1, "rewardTainted": 100, "faction": "guild" },
+      { "id": "R3", "title": "账册归档", "productId": "P03", "minQuality": 3, "quantity": 1, "rewardTainted": 110, "faction": "guild" }
+    ]
+  },
+  {
+    "id": "appraiser",
+    "name": "丹药品鉴官",
+    "desc": "掌丹药品第，月内鉴三炉丹。",
+    "tasks": [
+      { "id": "A1", "title": "上品鉴藏", "productId": "P03", "minQuality": 4, "quantity": 1, "rewardTainted": 120, "faction": "sect" },
+      { "id": "A2", "title": "护脉验方", "productId": "P04", "minQuality": 3, "quantity": 1, "rewardTainted": 105, "faction": "sect" },
+      { "id": "A3", "title": "暴烈封样", "productId": "P05", "minQuality": 3, "quantity": 1, "rewardTainted": 110, "faction": "sect" }
+    ]
+  },
+  {
+    "id": "courierEnvoy",
+    "name": "跨域驿传使",
+    "desc": "掌跨域驿路，月内押三趟货。",
+    "tasks": [
+      { "id": "C1", "title": "近路急递", "productId": "P01", "minQuality": 2, "quantity": 2, "rewardTainted": 95, "faction": "guild" },
+      { "id": "C2", "title": "远程密运", "productId": "P02", "minQuality": 3, "quantity": 1, "rewardTainted": 115, "faction": "ghost" },
+      { "id": "C3", "title": "高价值押送", "productId": "P04", "minQuality": 4, "quantity": 1, "rewardTainted": 130, "faction": "ghost" }
+    ]
+  }
+]

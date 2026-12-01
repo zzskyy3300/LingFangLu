@@ -1,0 +1,14 @@
+[
+  { "id": "HERB_ZIXIAOZHI",     "name": "紫霄芝",   "slots": ["main"],         "cost": 12, "hint": "九窍生霞", "growthDays": 4, "seedCost": 6 },
+  { "id": "HERB_GUYUANSHEN",    "name": "固元参",   "slots": ["main"],         "cost": 8,  "hint": "锁真元", "growthDays": 3, "seedCost": 4 },
+  { "id": "HERB_GANLUGEN",      "name": "甘露根",   "slots": ["main", "side"], "cost": 5,  "hint": "调和诸药", "growthDays": 2, "seedCost": 3 },
+  { "id": "HERB_YUNLING",       "name": "云苓",     "slots": ["side"],         "cost": 6,  "hint": "凝云气", "growthDays": 2, "seedCost": 3 },
+  { "id": "HERB_NINGLU",        "name": "太阴凝露", "slots": ["lead"],         "cost": 8,  "hint": "晨聚太阴", "growthDays": 3, "seedCost": 4 },
+  { "id": "HERB_BILIANZI",      "name": "碧莲籽",   "slots": ["main"],         "cost": 10, "hint": "生于寒潭", "growthDays": 4, "seedCost": 5 },
+  { "id": "HERB_HANTINGCAO",    "name": "寒汀草",   "slots": ["main", "side"], "cost": 7,  "hint": "性凉如霜", "growthDays": 3, "seedCost": 4 },
+  { "id": "HERB_XUMAIGEN",      "name": "续脉根",   "slots": ["main"],         "cost": 12, "hint": "接续血络", "growthDays": 4, "seedCost": 6 },
+  { "id": "HERB_QINGSHUANGGUO", "name": "青霜果",   "slots": ["main"],         "cost": 6,  "hint": "化百浊", "growthDays": 2, "seedCost": 3 },
+  { "id": "HERB_YUEHUA",        "name": "望月华",   "slots": ["lead"],         "cost": 14, "hint": "取自望月之夜", "growthDays": 4, "seedCost": 7 },
+  { "id": "HERB_LIHUOZHUGUO",   "name": "离火朱果", "slots": ["main"],         "cost": 18, "hint": "得自火山丹崖", "growthDays": 4, "seedCost": 9 },
+  { "id": "HERB_ZAOYANGSUI",    "name": "燥阳穗",   "slots": ["side"],         "cost": 5,  "hint": "性烈如焚", "growthDays": 2, "seedCost": 3 }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "productId": "P01", "main": { "HERB_BILIANZI": 2, "HERB_HANTINGCAO": 1 },
+    "side": { "HERB_GANLUGEN": 1, "HERB_YUNLING": 1 },
+    "lead": { "HERB_NINGLU": 1 }, "heat": "mild",
+    "mainEffect": "qingxin", "sideEffect": "chengyi"
+  },
+  {
+    "productId": "P02", "main": { "HERB_GANLUGEN": 2, "HERB_QINGSHUANGGUO": 1 },
+    "side": { "HERB_HANTINGCAO": 1, "HERB_YUNLING": 1 },
+    "lead": { "HERB_NINGLU": 1 }, "heat": "mild",
+    "mainEffect": "huadu", "sideEffect": "huhun"
+  },
+  {
+    "productId": "P03", "main": { "HERB_ZIXIAOZHI": 2, "HERB_GUYUANSHEN": 1 },
+    "side": { "HERB_GANLUGEN": 1, "HERB_YUNLING": 1 },
+    "lead": { "HERB_NINGLU": 1 }, "heat": "medium",
+    "mainEffect": "huiqi", "sideEffect": "guyuan"
+  },
+  {
+    "productId": "P04", "main": { "HERB_XUMAIGEN": 2, "HERB_GUYUANSHEN": 1 },
+    "side": { "HERB_YUNLING": 1, "HERB_GANLUGEN": 1 },
+    "lead": { "HERB_YUEHUA": 1 }, "heat": "medium",
+    "mainEffect": "humai", "sideEffect": "ninggang"
+  },
+  {
+    "productId": "P05", "main": { "HERB_LIHUOZHUGUO": 3 },
+    "side": { "HERB_ZAOYANGSUI": 1, "HERB_GANLUGEN": 1 },
+    "lead": {}, "heat": "fierce",
+    "mainEffect": "baolie", "sideEffect": null
+  }
+]

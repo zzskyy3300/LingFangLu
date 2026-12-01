@@ -1,0 +1,49 @@
+{
+  "name": "sanxiu-flow-prototype",
+  "version": "2.25",
+  "private": true,
+  "description": "散修灵坊录 · 流程验证版",
+  "main": "electron/main.cjs",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "electron": "electron .",
+    "bump": "node scripts/bump-version.mjs",
+    "package": "node scripts/package-portable.mjs",
+    "build:win": "npm run build && npm run package",
+    "release": "npm run bump && npm run build:win",
+    "build:win:zip": "npm run build && electron-builder --win --x64 --zip",
+    "build:win:nsis": "npm run build && electron-builder --win --x64 --nsis",
+    "audit:assets": "node scripts/asset-audit.mjs"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.sanxiu.flowprototype",
+    "productName": "散修灵坊录",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "dir"
+    }
+  }
+}

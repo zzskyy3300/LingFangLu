@@ -1,0 +1,37 @@
+{
+  "triggerClean": 30,
+  "scavenge": {
+    "oncePerDay": true,
+    "lowTierHerbs": ["HERB_GANLUGEN", "HERB_YUNLING", "HERB_QINGSHUANGGUO"],
+    "inventoryCap": 3,
+    "amount": [1, 2],
+    "days": 1
+  },
+  "labor": {
+    "perMonth": 3,
+    "baseClean": 10,
+    "rankBonus": 2,
+    "rankCap": 16,
+    "days": [1, 2]
+  },
+  "pawn": {
+    "perMonth": 2,
+    "cleanTrigger": 20,
+    "rate": 0.6,
+    "cap": 50,
+    "herbCount": 3,
+    "productValuePerQuality": 12
+  },
+  "loan": {
+    "perRun": 2,
+    "perMonth": 2,
+    "cleanTrigger": 10,
+    "minRelation": 10,
+    "gain": 50,
+    "repay": 60,
+    "heat": 15,
+    "merit": -5,
+    "karmaPerTwentyShort": 1,
+    "karmaCap": 5
+  }
+}

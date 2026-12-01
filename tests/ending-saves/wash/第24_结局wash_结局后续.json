@@ -1,0 +1,629 @@
+{
+  "_meta": {
+    "scenario": "wash",
+    "scenarioName": "洗冤昭雪",
+    "targetEnding": "wash",
+    "targetEndingName": "洗冤",
+    "phaseLabel": "结局后续",
+    "month": 24,
+    "day": 1,
+    "gamePhase": "playing",
+    "actualEnding": "wash",
+    "stage": 1,
+    "merit": 65,
+    "karma": 30,
+    "evidence": 3,
+    "note": "证据三份 + 功德65 + 宗门65 → 满足洗冤昭雪",
+    "savedAt": "2026-11-29T04:38:27.538Z"
+  },
+  "state": {
+    "version": "2.14",
+    "month": 24,
+    "day": 1,
+    "phase": "playing",
+    "act": 1,
+    "stage": 1,
+    "stageHold": false,
+    "stageHoldMonths": 0,
+    "tianShi": "岁暮天寒",
+    "resources": {
+      "tainted": 0,
+      "clean": 0,
+      "merit": 65,
+      "karma": 30
+    },
+    "factions": {
+      "tianTiao": 50,
+      "magic": 20,
+      "alliance": 50,
+      "officials": 50,
+      "sect": 65
+    },
+    "heat": 0,
+    "convertUsed": 0,
+    "absolveUsed": 0,
+    "budgetUsed": {
+      "sect": 0,
+      "guild": 0,
+      "ghost": 0
+    },
+    "fulfilledQuota": {
+      "sect": 0,
+      "guild": 0,
+      "ghost": 0
+    },
+    "sampleUsedThisMonth": {
+      "sect": false,
+      "guild": false,
+      "ghost": false
+    },
+    "marketRank": 1,
+    "sectRank": 1,
+    "meritPoints": 0,
+    "monthlyMeritGain": 0,
+    "monthlyVirtueGain": 0,
+    "reputation": -230,
+    "courierHired": false,
+    "beastCaravan": false,
+    "contacts": {
+      "sectElder": 20,
+      "official": 15,
+      "magicPatron": 10,
+      "allianceWitness": 30
+    },
+    "garden": [
+      {
+        "herbId": null,
+        "plantedDay": 0,
+        "readyDay": 0
+      },
+      {
+        "herbId": null,
+        "plantedDay": 0,
+        "readyDay": 0
+      },
+      {
+        "herbId": null,
+        "plantedDay": 0,
+        "readyDay": 0
+      }
+    ],
+    "codex": [],
+    "alchemyLog": [],
+    "recipeNames": {},
+    "escrow": 0,
+    "debt": null,
+    "reliefUsed": {
+      "scavengeDay": 0,
+      "laborCount": 0,
+      "pawnCount": 0,
+      "loanCount": 0
+    },
+    "stats": {
+      "fulfilledTotal": 0,
+      "cleanLifetime": 0
+    },
+    "trusteeship": [],
+    "unlockBatch": "A1",
+    "npcStatus": {
+      "sectElder": [],
+      "official": [],
+      "magicPatron": [],
+      "allianceWitness": []
+    },
+    "office": null,
+    "visitorOrders": [
+      {
+        "id": "VO_2_9031",
+        "type": "odd",
+        "visitorName": "鬼市牙人",
+        "productId": "O04",
+        "quality": 3,
+        "quantity": 1,
+        "price": 180,
+        "expireDay": 3,
+        "createdMonth": 2
+      },
+      {
+        "id": "V_24_1_0",
+        "type": "normal",
+        "visitorName": "外乡货郎",
+        "productId": "P05",
+        "quality": 2,
+        "quantity": 1,
+        "price": 112,
+        "expireDay": 3,
+        "createdMonth": 24
+      },
+      {
+        "id": "V_24_1_1",
+        "type": "normal",
+        "visitorName": "山门杂役",
+        "productId": "P03",
+        "quality": 3,
+        "quantity": 1,
+        "price": 148,
+        "expireDay": 3,
+        "createdMonth": 24
+      },
+      {
+        "id": "V_24_1_2",
+        "type": "normal",
+        "visitorName": "云游散修",
+        "productId": "P05",
+        "quality": 3,
+        "quantity": 1,
+        "price": 135,
+        "expireDay": 3,
+        "createdMonth": 24
+      }
+    ],
+    "visitorOddEnabled": true,
+    "visitorSeedDay": 1,
+    "visitorOddMonth": 24,
+    "reputationBoard": [
+      {
+        "name": "百草堂",
+        "value": 40
+      },
+      {
+        "name": "回春阁",
+        "value": 38
+      },
+      {
+        "name": "万灵散铺",
+        "value": 36
+      },
+      {
+        "name": "青石药行",
+        "value": 34
+      },
+      {
+        "name": "南街丹铺",
+        "value": 25
+      },
+      {
+        "name": "云篆坊",
+        "value": 23
+      },
+      {
+        "name": "拾遗斋",
+        "value": 21
+      },
+      {
+        "name": "三味堂",
+        "value": 19
+      },
+      {
+        "name": "灵溪药肆",
+        "value": 17
+      },
+      {
+        "name": "你的灵坊",
+        "value": -230,
+        "isPlayer": true
+      }
+    ],
+    "stageEvalBonus": 0,
+    "herbConsumption": {},
+    "blackMarketNoticeDay": 0,
+    "disciples": [],
+    "candidates": [],
+    "contracts": [
+      {
+        "id": "CT_1_sect_0",
+        "title": "宗门采购令",
+        "faction": "sect",
+        "requiredProduct": "P02",
+        "minQuality": 2,
+        "quantity": 1,
+        "dueMonth": 3,
+        "rewardTainted": 99,
+        "karmaGain": 0,
+        "requiredRank": 1,
+        "status": "expired",
+        "preferredEffects": [
+          "huhun",
+          "huadu"
+        ],
+        "loyal": false,
+        "highValue": true
+      },
+      {
+        "id": "CT_1_sect_1",
+        "title": "宗门采购令",
+        "faction": "sect",
+        "requiredProduct": "P01",
+        "minQuality": 2,
+        "quantity": 1,
+        "dueMonth": 4,
+        "rewardTainted": 84,
+        "karmaGain": 0,
+        "requiredRank": 1,
+        "status": "expired",
+        "preferredEffects": [
+          "huadu"
+        ],
+        "loyal": false,
+        "highValue": false
+      },
+      {
+        "id": "CT_1_sect_2",
+        "title": "宗门采购令",
+        "faction": "sect",
+        "requiredProduct": "P01",
+        "minQuality": 2,
+        "quantity": 1,
+        "dueMonth": 5,
+        "rewardTainted": 81,
+        "karmaGain": 0,
+        "requiredRank": 1,
+        "status": "expired",
+        "preferredEffects": [
+          "qingxin"
+        ],
+        "loyal": false,
+        "highValue": false
+      },
+      {
+        "id": "CT_1_sect_3",
+        "title": "宗门采购令",
+        "faction": "sect",
+        "requiredProduct": "P02",
+        "minQuality": 2,
+        "quantity": 1,
+        "dueMonth": 4,
+        "rewardTainted": 87,
+        "karmaGain": 0,
+        "requiredRank": 1,
+        "status": "expired",
+        "preferredEffects": [
+          "huhun",
+          "chengyi"
+        ],
+        "loyal": false,
+        "highValue": true
+      },
+      {
+        "id": "CT_1_sect_4",
+        "title": "宗门采购令",
+        "faction": "sect",
+        "requiredProduct": "P02",
+        "minQuality": 2,
+        "quantity": 1,
+        "dueMonth": 5,
+        "rewardTainted": 83,
+        "karmaGain": 0,
+        "requiredRank": 1,
+        "status": "expired",
+        "preferredEffects": [
+          "chengyi"
+        ],
+        "loyal": false,
+        "highValue": true
+      },
+      {
+        "id": "CT_1_guild_5",
+        "title": "商会大宗",
+        "faction": "guild",
+        "requiredProduct": "P03",
+        "minQuality": 3,
+        "quantity": 1,
+        "dueMonth": 6,
+        "rewardTainted": 213,
+        "karmaGain": 0,
+        "requiredRank": 2,
+        "status": "expired",
+        "preferredEffects": [
+          "huiqi",
+          "humai"
+        ],
+        "loyal": false,
+        "highValue": false
+      },
+      {
+        "id": "CT_1_guild_6",
+        "title": "商会大宗",
+        "faction": "guild",
+        "requiredProduct": "P03",
+        "minQuality": 3,
+        "quantity": 1,
+        "dueMonth": 6,
+        "rewardTainted": 153,
+        "karmaGain": 0,
+        "requiredRank": 2,
+        "status": "expired",
+        "preferredEffects": [
+          "guyuan"
+        ],
+        "loyal": false,
+        "highValue": false
+      },
+      {
+        "id": "CT_1_guild_7",
+        "title": "商会大宗",
+        "faction": "guild",
+        "requiredProduct": "P03",
+        "minQuality": 3,
+        "quantity": 1,
+        "dueMonth": 5,
+        "rewardTainted": 209,
+        "karmaGain": 0,
+        "requiredRank": 2,
+        "status": "expired",
+        "preferredEffects": [
+          "humai"
+        ],
+        "loyal": false,
+        "highValue": false
+      },
+      {
+        "id": "CT_1_guild_8",
+        "title": "商会大宗",
+        "faction": "guild",
+        "requiredProduct": "P03",
+        "minQuality": 3,
+        "quantity": 1,
+        "dueMonth": 6,
+        "rewardTainted": 174,
+        "karmaGain": 0,
+        "requiredRank": 2,
+        "status": "expired",
+        "preferredEffects": [
+          "huiqi",
+          "guyuan"
+        ],
+        "loyal": false,
+        "highValue": false
+      },
+      {
+        "id": "CT_1_guild_9",
+        "title": "商会大宗",
+        "faction": "guild",
+        "requiredProduct": "P04",
+        "minQuality": 3,
+        "quantity": 1,
+        "dueMonth": 3,
+        "rewardTainted": 190,
+        "karmaGain": 0,
+        "requiredRank": 2,
+        "status": "expired",
+        "preferredEffects": [
+          "humai"
+        ],
+        "loyal": false,
+        "highValue": true
+      },
+      {
+        "id": "CT_1_ghost_10",
+        "title": "鬼市密契",
+        "faction": "ghost",
+        "requiredProduct": "P05",
+        "minQuality": 4,
+        "quantity": 1,
+        "dueMonth": 4,
+        "rewardTainted": 374,
+        "karmaGain": 15,
+        "requiredRank": 3,
+        "status": "expired",
+        "preferredEffects": [
+          "baolie"
+        ],
+        "loyal": false,
+        "highValue": true
+      },
+      {
+        "id": "CT_1_ghost_11",
+        "title": "鬼市密契",
+        "faction": "ghost",
+        "requiredProduct": "P05",
+        "minQuality": 4,
+        "quantity": 1,
+        "dueMonth": 7,
+        "rewardTainted": 448,
+        "karmaGain": 15,
+        "requiredRank": 3,
+        "status": "expired",
+        "preferredEffects": [
+          "baolie"
+        ],
+        "loyal": false,
+        "highValue": true
+      },
+      {
+        "id": "CT_1_ghost_12",
+        "title": "鬼市密契",
+        "faction": "ghost",
+        "requiredProduct": "P05",
+        "minQuality": 4,
+        "quantity": 1,
+        "dueMonth": 2,
+        "rewardTainted": 315,
+        "karmaGain": 15,
+        "requiredRank": 3,
+        "status": "expired",
+        "preferredEffects": [
+          "baolie"
+        ],
+        "loyal": false,
+        "highValue": true
+      },
+      {
+        "id": "CT_1_ghost_13",
+        "title": "鬼市密契",
+        "faction": "ghost",
+        "requiredProduct": "P05",
+        "minQuality": 4,
+        "quantity": 1,
+        "dueMonth": 4,
+        "rewardTainted": 325,
+        "karmaGain": 15,
+        "requiredRank": 3,
+        "status": "expired",
+        "preferredEffects": [
+          "baolie"
+        ],
+        "loyal": false,
+        "highValue": true
+      },
+      {
+        "id": "CT_1_ghost_14",
+        "title": "鬼市密契",
+        "faction": "ghost",
+        "requiredProduct": "P05",
+        "minQuality": 4,
+        "quantity": 1,
+        "dueMonth": 7,
+        "rewardTainted": 417,
+        "karmaGain": 15,
+        "requiredRank": 3,
+        "status": "expired",
+        "preferredEffects": [
+          "baolie"
+        ],
+        "loyal": false,
+        "highValue": true
+      }
+    ],
+    "products": [],
+    "shipments": [],
+    "monthLog": [
+      {
+        "day": 1,
+        "title": "季节",
+        "choice": "岁暮天寒",
+        "result": "岁暮天寒·功德结算：岁暮天寒，功德堂转化略宽。"
+      }
+    ],
+    "inventory": {
+      "HERB_ZIXIAOZHI": 2,
+      "HERB_GUYUANSHEN": 2,
+      "HERB_GANLUGEN": 3,
+      "HERB_YUNLING": 2,
+      "HERB_NINGLU": 2,
+      "HERB_BILIANZI": 2,
+      "HERB_HANTINGCAO": 1,
+      "HERB_XUMAIGEN": 0,
+      "HERB_QINGSHUANGGUO": 0,
+      "HERB_YUEHUA": 0,
+      "HERB_LIHUOZHUGUO": 0,
+      "HERB_ZAOYANGSUI": 0
+    },
+    "brew": {
+      "heat": "medium",
+      "inputs": []
+    },
+    "evidence": [
+      "E01",
+      "E02",
+      "E03"
+    ],
+    "flags": {
+      "seed": 538336007,
+      "failStreak": 0,
+      "potionDregs": 0,
+      "allianceWitnessUsedThisMonth": false,
+      "ambushedThisMonth": false,
+      "forceLoyalNext": {
+        "sect": false,
+        "guild": false,
+        "ghost": false
+      },
+      "contractsGeneratedForMonth": 1,
+      "pendingSeasonLine": "岁暮天寒·功德结算：岁暮天寒，功德堂转化略宽。",
+      "karmaReminderMonth": 0,
+      "pendingAuditResult": {
+        "score": 9,
+        "rating": "劣",
+        "details": [
+          "本月功绩 0.0 × 0.4 = 0.0",
+          "本月功德 0 × 0.3 = 0.0",
+          "(散修盟 50 + 宗门 65) / 2 × 0.2 = 11.5",
+          "业障 30 × 0.1 = -3.0",
+          "总分 9",
+          "月费扣除 0 香火灵石（灵仆 0 / 信使 0 / 商队 0）",
+          "评级「劣」：罚没 30% 香火灵石，声望 -10"
+        ],
+        "ledger": [
+          "师叔被天条司带走。你在残账最后一页看到：先别还债，先把账做平。",
+          "第一月 账期结算：劣（9 分）",
+          "第二月 账期结算：劣（9 分）",
+          "第三月 账期结算：劣（9 分）",
+          "终局：洗冤",
+          "结局之后重开玄圃玉：自由经营模式",
+          "第四月 账期结算：劣（11 分）",
+          "第五月 账期结算：劣（11 分）",
+          "第六月 账期结算：劣（11 分）",
+          "第七月 账期结算：劣（10 分）",
+          "第八月 账期结算：劣（10 分）",
+          "第九月 账期结算：劣（10 分）",
+          "第10月 账期结算：劣（10 分）",
+          "第十一月 账期结算：劣（10 分）",
+          "第十二月 账期结算：劣（10 分）",
+          "第十三月 账期结算：劣（10 分）",
+          "第十四月 账期结算：劣（10 分）",
+          "第十五月 账期结算：劣（10 分）",
+          "第十六月 账期结算：劣（10 分）",
+          "第十七月 账期结算：劣（10 分）",
+          "第十八月 账期结算：劣（10 分）",
+          "第十九月 账期结算：劣（9 分）",
+          "第二十月 账期结算：劣（9 分）",
+          "第二十一月 账期结算：劣（9 分）",
+          "第二十二月 账期结算：劣（9 分）"
+        ],
+        "chronicle": [
+          {
+            "day": 1,
+            "title": "季节",
+            "choice": "玄雪封灵",
+            "result": "玄雪封灵·解毒备荒：玄雪封灵，解毒丹需求上扬。"
+          }
+        ],
+        "eventId": null
+      },
+      "pendingEventId": ""
+    },
+    "ending": "wash",
+    "log": [
+      "师叔被天条司带走。你在残账最后一页看到：先别还债，先把账做平。",
+      "第一月 账期结算：劣（9 分）",
+      "第二月 账期结算：劣（9 分）",
+      "第三月 账期结算：劣（9 分）",
+      "终局：洗冤",
+      "结局之后重开玄圃玉：自由经营模式",
+      "第四月 账期结算：劣（11 分）",
+      "第五月 账期结算：劣（11 分）",
+      "第六月 账期结算：劣（11 分）",
+      "第七月 账期结算：劣（10 分）",
+      "第八月 账期结算：劣（10 分）",
+      "第九月 账期结算：劣（10 分）",
+      "第10月 账期结算：劣（10 分）",
+      "第十一月 账期结算：劣（10 分）",
+      "第十二月 账期结算：劣（10 分）",
+      "第十三月 账期结算：劣（10 分）",
+      "第十四月 账期结算：劣（10 分）",
+      "第十五月 账期结算：劣（10 分）",
+      "第十六月 账期结算：劣（10 分）",
+      "第十七月 账期结算：劣（10 分）",
+      "第十八月 账期结算：劣（10 分）",
+      "第十九月 账期结算：劣（9 分）",
+      "第二十月 账期结算：劣（9 分）",
+      "第二十一月 账期结算：劣（9 分）",
+      "第二十二月 账期结算：劣（9 分）",
+      "第二十三月 账期结算：劣（9 分）"
+    ],
+    "saveSlot": 1,
+    "freeRoam": true,
+    "endingSnapshot": {
+      "ending": "wash",
+      "month": 4,
+      "stage": 1,
+      "merit": 65,
+      "karma": 10,
+      "marketRank": 1,
+      "sectRank": 1,
+      "evidence": 3,
+      "savedAt": "2026-11-29T04:38:27.518Z"
+    }
+  }
+}

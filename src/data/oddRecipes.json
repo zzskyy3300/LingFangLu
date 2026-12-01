@@ -1,0 +1,174 @@
+[
+  {
+    "id": "O01",
+    "name": "倒悬丹",
+    "kind": "base",
+    "main": {
+      "HERB_HANTINGCAO": 1
+    },
+    "side": {
+      "HERB_YUNLING": 1
+    },
+    "lead": {
+      "HERB_NINGLU": 1
+    },
+    "heat": "mild",
+    "effect": "float",
+    "sideText": "服下后双脚离地三寸，走路须避门楣。",
+    "reward": {
+      "merit": 2,
+      "reputation": 3
+    },
+    "unlockHint": "寒汀草入主药，云苓为辅，凝露引之，火候宜文"
+  },
+  {
+    "id": "O02",
+    "name": "漏底丹",
+    "kind": "base",
+    "main": {
+      "HERB_QINGSHUANGGUO": 2
+    },
+    "side": {
+      "HERB_GANLUGEN": 1
+    },
+    "lead": {
+      "HERB_YUEHUA": 1
+    },
+    "heat": "medium",
+    "effect": "diarrhea",
+    "sideText": "丹药入腹，腹中雷鸣，一炷香内不得离茅舍。",
+    "reward": {
+      "merit": 2,
+      "reputation": 3
+    },
+    "unlockHint": "青霜果双倍，佐以月华。"
+  },
+  {
+    "id": "O03",
+    "name": "夜明丹",
+    "kind": "base",
+    "main": {
+      "HERB_ZIXIAOZHI": 1
+    },
+    "side": {},
+    "lead": {
+      "HERB_YUEHUA": 1
+    },
+    "heat": "mild",
+    "effect": "glow",
+    "sideText": "周身泛起微光，夜行不必执灯，但也藏不住行踪。",
+    "reward": {
+      "merit": 2,
+      "reputation": 4
+    },
+    "unlockHint": "望月华引光，紫霄芝为鼎，文火炼之"
+  },
+  {
+    "id": "O04",
+    "name": "连珠丹",
+    "kind": "base",
+    "main": {
+      "HERB_BILIANZI": 1,
+      "HERB_LIHUOZHUGUO": 1
+    },
+    "side": {
+      "HERB_ZAOYANGSUI": 1
+    },
+    "lead": {},
+    "heat": "fierce",
+    "effect": "sneeze",
+    "sideText": "喷嚏连连，一发不可收，坊市传闻一夜之间传遍。",
+    "reward": {
+      "merit": 2,
+      "reputation": 3
+    },
+    "unlockHint": "碧莲籽与烈火果同炉，武火催之。"
+  },
+  {
+    "id": "O05",
+    "name": "无言丹",
+    "kind": "base",
+    "main": {
+      "HERB_GANLUGEN": 2
+    },
+    "side": {
+      "HERB_YUNLING": 1,
+      "HERB_HANTINGCAO": 1
+    },
+    "lead": {
+      "HERB_NINGLU": 1
+    },
+    "heat": "medium",
+    "effect": null,
+    "sideText": "服后半日缄默不言，坊市倒是清净。",
+    "reward": {
+      "merit": 2,
+      "reputation": 2
+    },
+    "unlockHint": "甘露根双分为主，云苓、寒汀草为辅，凝露收声"
+  },
+  {
+    "id": "O06",
+    "name": "倒骑丹",
+    "kind": "base",
+    "main": {
+      "HERB_XUMAIGEN": 1,
+      "HERB_GUYUANSHEN": 1,
+      "HERB_QINGSHUANGGUO": 1
+    },
+    "side": {},
+    "lead": {},
+    "heat": "medium",
+    "effect": "float",
+    "sideText": "行走时身子前倾却倒着挪，旁人看了皆掩袖而笑。",
+    "reward": {
+      "merit": 2,
+      "reputation": 3
+    },
+    "unlockHint": "续脉根、固元参与青霜果同炉"
+  },
+  {
+    "id": "O07",
+    "name": "双影丹",
+    "kind": "linked",
+    "main": {
+      "HERB_ZIXIAOZHI": 1
+    },
+    "side": {
+      "HERB_GANLUGEN": 1,
+      "HERB_YUNLING": 1
+    },
+    "lead": {
+      "HERB_NINGLU": 1
+    },
+    "heat": "mild",
+    "effect": "glow",
+    "sideText": "影分作两道，一道随人走，一道留在原地发呆。",
+    "reward": {
+      "merit": 3,
+      "reputation": 5
+    },
+    "unlockHint": "先成夜明丹，再以凝露合紫霄芝、云苓"
+  },
+  {
+    "id": "O08",
+    "name": "翻江丹",
+    "kind": "linked",
+    "main": {
+      "HERB_LIHUOZHUGUO": 2,
+      "HERB_XUMAIGEN": 1
+    },
+    "side": {
+      "HERB_ZAOYANGSUI": 2
+    },
+    "lead": {},
+    "heat": "fierce",
+    "effect": "diarrhea",
+    "sideText": "腹内如翻江倒海，坊市茅舍排队蜿蜒半条街。",
+    "reward": {
+      "merit": 3,
+      "reputation": 5
+    },
+    "unlockHint": "先成漏底丹，再以烈火果、燥阳穗武火重炼"
+  }
+]

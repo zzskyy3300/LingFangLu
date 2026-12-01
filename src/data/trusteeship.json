@@ -1,0 +1,6 @@
+{
+  "rank1": { "kinds": ["purchase"], "feeMul": 1, "failRate": 0.05 },
+  "rank2": { "kinds": ["purchase", "brew"], "feeMul": 1, "failRate": 0.08 },
+  "rank3": { "kinds": ["purchase", "brew", "deliver"], "feeMul": 1.5, "failRate": 0.10 },
+  "maxActivePerMonth": 1
+}

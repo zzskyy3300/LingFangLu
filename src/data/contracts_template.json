@@ -1,0 +1,64 @@
+{
+  "rules": {
+    "perFaction": 5,
+    "minAvailable": 3,
+    "refillMin": 1,
+    "refillMax": 2,
+    "budgetBase": { "sect": 180, "guild": 220, "ghost": 260 },
+    "quotaBase": 5,
+    "loyalRank": 60,
+    "loyalMultiplier": 1.5,
+    "overflowRate": 0.5
+  },
+  "sect": {
+    "title": "宗门采购令",
+    "products": ["P01", "P02", "P03", "P04", "P05"],
+    "basePrice": 100,
+    "productWeights": {
+      "main": ["P01"],
+      "common": { "P02": 20, "P03": 8, "P04": 8, "P05": 4 },
+      "odd": 10
+    },
+    "minQuality": 2,
+    "rewardMin": 80,
+    "rewardMax": 120,
+    "karmaGain": 0,
+    "requiredRank": 1,
+    "preferredEffects": ["qingxin", "chengyi", "huadu", "huhun"],
+    "highValueProducts": ["P02"]
+  },
+  "guild": {
+    "title": "商会大宗",
+    "products": ["P01", "P02", "P03", "P04", "P05"],
+    "basePrice": 185,
+    "productWeights": {
+      "main": ["P04"],
+      "common": { "P03": 20, "P01": 8, "P02": 8, "P05": 4 },
+      "odd": 10
+    },
+    "minQuality": 3,
+    "rewardMin": 150,
+    "rewardMax": 220,
+    "karmaGain": 0,
+    "requiredRank": 2,
+    "preferredEffects": ["huiqi", "guyuan", "humai", "ninggang"],
+    "highValueProducts": ["P04"]
+  },
+  "ghost": {
+    "title": "鬼市密契",
+    "products": ["P01", "P02", "P03", "P04", "P05"],
+    "basePrice": 300,
+    "productWeights": {
+      "main": ["P05"],
+      "common": { "P04": 16, "P03": 12, "P02": 8, "P01": 4 },
+      "odd": 10
+    },
+    "minQuality": 4,
+    "rewardMin": 300,
+    "rewardMax": 450,
+    "karmaGain": 15,
+    "requiredRank": 3,
+    "preferredEffects": ["baolie"],
+    "highValueProducts": ["P05"]
+  }
+}

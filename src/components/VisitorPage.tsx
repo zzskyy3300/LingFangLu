@@ -1,0 +1,64 @@
+import type { GameState } from '../types/game';
+import { getProductDef, qualityName } from '../engine/data';
+import { visitorClaimBlocker } from '../engine/visitors';
+import { PageBanner } from './PageBanner';
+import { AssetImage } from './AssetImage';
+import { visitorImageName } from '../engine/assetNames';
+
+interface Props {
+  state: GameState;
+  onClaim: (id: string) => void;
+  onToggleOdd: () => void;
+  onBack: () => void;
+}
+
+export function VisitorPage({ state, onClaim, onToggleOdd, onBack }: Props) {
+  const orders = state.visitorOrders;
+  return (
+    <section className="page">
+      <h2>访客订单</h2>
+      <PageBanner name="bg_visitor.webp" alt="访客" height={92} />
+      <p className="muted">访客单不占榜文名额、不占熟客额度、不计人物关系；奇方求购可一键关闭。</p>
+      <div className="section-head">
+        <h3>今日到访</h3>
+        <label className="muted">
+          <input type="checkbox" checked={state.visitorOddEnabled} onChange={onToggleOdd} />
+          接收奇方求购
+        </label>
+      </div>
+      <div className="card-list">
+        {orders.length === 0 && <p className="muted">今日暂无访客。</p>}
+        {orders.map(o => {
+          const left = Math.max(0, o.expireDay - state.day + 1);
+          const blocker = visitorClaimBlocker(state, o);
+          return (
+            <div className="visitor-card card-with-avatar" key={o.id}>
+              <AssetImage name={visitorImageName(o.visitorName)} className="visitor-avatar" alt={o.visitorName} />
+              <div>
+              <div className="row">
+                <b>{o.visitorName}</b>
+                <span className={o.type === 'odd' ? 'tag-odd' : 'muted'}>
+                  {o.type === 'odd' ? '奇方求购' : '普通访客'}
+                </span>
+              </div>
+              <p>
+                求购 {getProductDef(o.productId).name}（{qualityName(o.quality)}以上）×{o.quantity}
+                ，出价 <b>{o.price}</b> 因果灵石。
+              </p>
+              <div className="row">
+                <span className="muted">还剩 {left} 天</span>
+                <button data-testid={`visitor-claim-${o.id}`} disabled={!!blocker}
+                  title={blocker ?? '库存满足要求，可交货'} onClick={() => onClaim(o.id)}>
+                  交货
+                </button>
+              </div>
+              {blocker && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{blocker}</div>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <button onClick={onBack}>返回玄圃玉</button>
+    </section>
+  );
+}

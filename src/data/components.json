@@ -1,0 +1,9 @@
+[
+  { "id": "C_WOOD_PLOT", "name": "灵植格", "element": "wood", "baseQuality": 2, "effects": ["qingxin"] },
+  { "id": "C_DRY_RACK", "name": "阴干架", "element": "water", "baseQuality": 1, "effects": ["huichun"] },
+  { "id": "C_FURNACE", "name": "丹炉", "element": "fire", "baseQuality": 2, "effects": ["ningshen"] },
+  { "id": "C_SPRING", "name": "灵泉眼", "element": "water", "baseQuality": 1, "effects": ["qingxin"] },
+  { "id": "C_THUNDER", "name": "雷纹桩", "element": "metal", "baseQuality": 2, "effects": ["fengrui"] },
+  { "id": "C_MOON", "name": "月露盂", "element": "water", "baseQuality": 2, "effects": ["huichun"] },
+  { "id": "C_RED", "name": "赤砂匣", "element": "fire", "baseQuality": 2, "effects": ["baoyan"] }
+]

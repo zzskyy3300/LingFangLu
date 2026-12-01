@@ -1,0 +1,28 @@
+{
+  "threshold": 70,
+  "bribeCost": 30,
+  "delta": {
+    "dispatchShort": 8,
+    "fulfillSuccess": 3,
+    "fulfillGhost": 8,
+    "meritDemon": 10,
+    "meritVirtue": -6,
+    "fulfailShort": -3,
+    "fulfillLong": -2,
+    "loanMagic": 15,
+    "journey": 0
+  },
+  "convertQuotaBase": 500,
+  "convertQuotaPerMerit": 5,
+  "highConvertRatio": 0.8,
+  "highConvertMonths": 2,
+  "wishingWellCost": 300,
+  "wishingWellQuotaBonus": 500,
+  "wishingWellMultiplier": 2,
+  "absolveQuotaBase": 30,
+  "absolveQuotaPerMerit": 10,
+  "karmaPerHundredTainted": 1,
+  "karmaCap": 5,
+  "journeyHeatThreshold": 70,
+  "journeyHeatBonus": 10
+}

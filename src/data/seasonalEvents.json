@@ -1,0 +1,14 @@
+[
+  { "month": 1, "name": "灵雨如酥·开市", "text": "坊市开市，药材供应略增。", "kind": "herbSupply", "magnitude": 0.20, "demandProduct": null },
+  { "month": 2, "name": "灵风拂柳·草木抽芽", "text": "草木抽芽，药圃采收提速。", "kind": "gardenSpeed", "magnitude": 0.20, "demandProduct": null },
+  { "month": 3, "name": "骄阳灼灵·丹炉燥热", "text": "骄阳灼灵，武火成丹品质略升。", "kind": "qualityBoost", "magnitude": 0.20, "demandProduct": null },
+  { "month": 4, "name": "地气蒸腾·坊市平稳", "text": "地气蒸腾，运货途中稍安。", "kind": "journeyCalm", "magnitude": 0.20, "demandProduct": null },
+  { "month": 5, "name": "金风肃灵·天衡巡街", "text": "金气肃杀，天衡警戒增长加快。", "kind": "heatGain", "magnitude": 0.20, "demandProduct": null },
+  { "month": 6, "name": "月蚀天晦·业障加重", "text": "月蚀天晦之夜，业障照常加重。", "kind": "none", "magnitude": 0, "demandProduct": null },
+  { "month": 7, "name": "雷雨洗尘·暑月凉药", "text": "暑气未消，清心丹需求上扬。", "kind": "demandWeight", "magnitude": 0.30, "demandProduct": "P01" },
+  { "month": 8, "name": "流火铄金·燥火入丹", "text": "流火铄金助燃，暴烈丹需求上扬。", "kind": "demandWeight", "magnitude": 0.30, "demandProduct": "P05" },
+  { "month": 9, "name": "天高云阔·护脉正时", "text": "天高云阔，秋气肃杀，护脉丹需求上扬。", "kind": "demandWeight", "magnitude": 0.30, "demandProduct": "P04" },
+  { "month": 10, "name": "寒露凝霜·回气进补", "text": "寒露凝霜，回气丹需求上扬。", "kind": "demandWeight", "magnitude": 0.25, "demandProduct": "P03" },
+  { "month": 11, "name": "玄雪封灵·解毒备荒", "text": "玄雪封灵，解毒丹需求上扬。", "kind": "demandWeight", "magnitude": 0.25, "demandProduct": "P02" },
+  { "month": 12, "name": "岁暮天寒·功德结算", "text": "岁暮天寒，功德堂转化略宽。", "kind": "convertBonus", "magnitude": 0.20, "demandProduct": null }
+]

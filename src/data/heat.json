@@ -1,0 +1,5 @@
+[
+  { "id": "mild",   "name": "文火", "order": 0, "hint": "温和、清心、解毒" },
+  { "id": "medium", "name": "中火", "order": 1, "hint": "回气、护脉、通用" },
+  { "id": "fierce", "name": "武火", "order": 2, "hint": "暴烈、增伤、猛药" }
+]

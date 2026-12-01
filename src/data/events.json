@@ -1,0 +1,462 @@
+[
+  {
+    "id": "ev_audit",
+    "title": "天衡查账",
+    "text": "青衣小吏敲开玄圃玉门：『拾云观的账，我们要看一眼。』",
+    "options": [
+      {
+        "id": "honest",
+        "label": "如实提交",
+        "effects": {
+          "factions": {
+            "tianTiao": 8
+          },
+          "reputation": 5,
+          "log": "账目清白，天衡司点头离去。"
+        }
+      },
+      {
+        "id": "fake",
+        "label": "做假账",
+        "effects": {
+          "tainted": -50,
+          "karma": 15,
+          "factions": {
+            "tianTiao": -10
+          },
+          "log": "账页改得漂亮，因果簿上却多了一笔。"
+        }
+      },
+      {
+        "id": "bribe",
+        "label": "行贿坊官",
+        "effects": {
+          "clean": -40,
+          "factions": {
+            "officials": 12,
+            "tianTiao": -5
+          },
+          "log": "坊官收了香火，皱眉看向别处。"
+        }
+      },
+      {
+        "id": "shrine",
+        "label": "请神庙作保",
+        "effects": {
+          "merit": 8,
+          "factions": {
+            "tianTiao": 5
+          },
+          "log": "守护神庙的匾额挂上玄圃玉，查账作罢。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_ambush",
+    "title": "信使被劫",
+    "text": "纸人信使在巷口被撕成两半，货箱散落一地。",
+    "options": [
+      {
+        "id": "report",
+        "label": "报警",
+        "effects": {
+          "tainted": -20,
+          "reputation": 3,
+          "factions": {
+            "officials": 8,
+            "tianTiao": 5
+          },
+          "log": "坊官派人追回大半货物。"
+        }
+      },
+      {
+        "id": "settle",
+        "label": "私了",
+        "effects": {
+          "clean": -30,
+          "reputation": -5,
+          "log": "塞了些香火灵石，这事没闹大。"
+        }
+      },
+      {
+        "id": "magic",
+        "label": "找魔门追回",
+        "effects": {
+          "tainted": 60,
+          "karma": 15,
+          "factions": {
+            "magic": 12
+          },
+          "log": "血骨教的人把货送回来了，顺手留下个记号。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_bribe_disciple",
+    "title": "灵仆被收买",
+    "text": "门下有个徒弟最近总在夜里出门，袖口沾着陌生的朱砂。",
+    "options": [
+      {
+        "id": "reward",
+        "label": "赏赐",
+        "effects": {
+          "clean": -30,
+          "reputation": 5,
+          "log": "你多给了他一月月钱，他红着眼眶收回了东西。"
+        }
+      },
+      {
+        "id": "replace",
+        "label": "替换",
+        "effects": {
+          "clean": -10,
+          "reputation": -5,
+          "factions": {
+            "sect": -5
+          },
+          "log": "换了个新灵仆，玄圃玉里少了些熟络。"
+        }
+      },
+      {
+        "id": "ignore",
+        "label": "假装不知",
+        "effects": {
+          "karma": 10,
+          "reputation": -8,
+          "log": "你闭上眼，因果簿自己翻了一页。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_magic_offer",
+    "title": "魔门拉拢",
+    "text": "黑袍人递来一枚骨牌：『血骨教缺个会算账的朋友。』",
+    "options": [
+      {
+        "id": "accept",
+        "label": "接受密契",
+        "effects": {
+          "tainted": 150,
+          "karma": 20,
+          "factions": {
+            "magic": 15
+          },
+          "log": "骨牌在袖中发烫。"
+        }
+      },
+      {
+        "id": "report",
+        "label": "拒绝并举报",
+        "effects": {
+          "merit": 10,
+          "reputation": 5,
+          "factions": {
+            "tianTiao": 10,
+            "magic": -15
+          },
+          "log": "天衡司记下了你的名字。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_alliance_help",
+    "title": "散修盟求助",
+    "text": "几个散修堵在门口：『坊市关了，我们三天没吃东西。』",
+    "options": [
+      {
+        "id": "porridge",
+        "label": "施粥",
+        "effects": {
+          "tainted": -50,
+          "merit": 10,
+          "factions": {
+            "alliance": 12
+          },
+          "log": "粥棚的炊烟升起来，散修盟记下了这份情。"
+        }
+      },
+      {
+        "id": "charge",
+        "label": "收钱",
+        "effects": {
+          "clean": 60,
+          "reputation": -5,
+          "factions": {
+            "alliance": -8
+          },
+          "log": "钱是收了，门口的骂声也留下了。"
+        }
+      },
+      {
+        "id": "ignore",
+        "label": "无视",
+        "effects": {
+          "reputation": -3,
+          "factions": {
+            "alliance": -10
+          },
+          "log": "门关上了，脚步声慢慢散去。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_caravan",
+    "title": "商队到访",
+    "text": "一支商队停在玄圃玉外，货箱上还沾着北坊的霜。",
+    "options": [
+      {
+        "id": "buy",
+        "label": "买稀有材料",
+        "effects": {
+          "clean": -50,
+          "tainted": 90,
+          "log": "转手一卖，赚了个差价。"
+        }
+      },
+      {
+        "id": "sell",
+        "label": "卖库存",
+        "effects": {
+          "clean": 60,
+          "tainted": -40,
+          "log": "清了积压，柜面空出一块。"
+        }
+      },
+      {
+        "id": "decline",
+        "label": "拒绝",
+        "effects": {
+          "log": "商队摇摇头，往下一家去了。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_inner_demon",
+    "title": "心魔发作",
+    "text": "深夜，因果簿上的字迹开始蠕动，像在数你欠下的债。",
+    "options": [
+      {
+        "id": "merit",
+        "label": "做功德",
+        "effects": {
+          "tainted": -60,
+          "merit": 15,
+          "karma": -15,
+          "log": "抄完一百遍清心咒，字迹安静了。"
+        }
+      },
+      {
+        "id": "talisman",
+        "label": "用魔门符压住",
+        "effects": {
+          "karma": 10,
+          "factions": {
+            "magic": 10
+          },
+          "log": "符纸烧成灰，心里却更沉了。"
+        }
+      },
+      {
+        "id": "endure",
+        "label": "硬扛",
+        "effects": {
+          "karma": 20,
+          "reputation": -5,
+          "log": "天亮时你发现自己咬破了嘴唇。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_tax",
+    "title": "坊官收税",
+    "text": "坊官拿着税册站在门口，笑容里全是算盘声。",
+    "options": [
+      {
+        "id": "pay",
+        "label": "缴税",
+        "effects": {
+          "clean": -40,
+          "factions": {
+            "officials": 10
+          },
+          "log": "税缴了，坊官笑得更大声了。"
+        }
+      },
+      {
+        "id": "evade",
+        "label": "逃税",
+        "effects": {
+          "karma": 10,
+          "reputation": -5,
+          "factions": {
+            "officials": -10
+          },
+          "log": "玄圃玉灭了灯，坊官在门口站了很久。"
+        }
+      },
+      {
+        "id": "bribe",
+        "label": "贿赂",
+        "effects": {
+          "clean": -20,
+          "factions": {
+            "officials": 15,
+            "tianTiao": -5
+          },
+          "log": "税册上你的名字轻飘飘地划过去了。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_old_letter",
+    "title": "师叔旧信",
+    "text": "账册夹层里掉出一封未寄出的信，落款是师叔。『天衡司那笔受贿录，藏在——』",
+    "options": [
+      {
+        "id": "investigate",
+        "label": "追查线索",
+        "effects": {
+          "evidence": [
+            "E02"
+          ],
+          "merit": 5,
+          "factions": {
+            "tianTiao": -5
+          },
+          "log": "你按信中所指，找到了天衡司受贿录。"
+        }
+      },
+      {
+        "id": "burn",
+        "label": "烧掉信",
+        "effects": {
+          "karma": 15,
+          "factions": {
+            "sect": -5
+          },
+          "log": "纸灰飘出窗外，你再没敢看第二眼。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_eclipse",
+    "title": "月蚀天晦余波",
+    "text": "月蚀天晦过后，灵脉图上的符文还在发烫，玄圃玉里弥漫着焦糊味。",
+    "options": [
+      {
+        "id": "ritual",
+        "label": "设坛消灾",
+        "effects": {
+          "tainted": -50,
+          "merit": 10,
+          "karma": -5,
+          "log": "坛撤了，灵脉图恢复了原样。"
+        }
+      },
+      {
+        "id": "talisman",
+        "label": "用魔门符压住",
+        "effects": {
+          "karma": 10,
+          "factions": {
+            "magic": 10
+          },
+          "log": "符灰落进砚台，墨色深了几分。"
+        }
+      },
+      {
+        "id": "endure",
+        "label": "硬扛",
+        "effects": {
+          "karma": 15,
+          "log": "你在阵盘旁坐了一夜。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_ghost_client",
+    "title": "鬼市来客",
+    "text": "一个戴斗笠的人推门进来，放下一卷发黄的债据：『三万灵石，你认不认？』",
+    "options": [
+      {
+        "id": "verify",
+        "label": "验抄伪契",
+        "effects": {
+          "evidence": [
+            "E03"
+          ],
+          "karma": 10,
+          "factions": {
+            "magic": 5
+          },
+          "log": "纸缝里的血骨教印记，终于对上了。"
+        }
+      },
+      {
+        "id": "refuse",
+        "label": "拒之门外",
+        "effects": {
+          "merit": 5,
+          "factions": {
+            "sect": 8
+          },
+          "log": "来人冷笑一声走了。债据的副本，或许还能从别处找到。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev_road_audit",
+    "title": "天衡拦路",
+    "text": "巡逻的青衣修士拦住商路：『货物来历，验一验。』",
+    "options": [
+      { "id": "pass", "label": "接受查验（延误 1 天）", "effects": { "delay": 1, "log": "查验无误，队伍耽搁一日。" } },
+      { "id": "bribe", "label": "塞 20 香火放行", "effects": { "clean": -20, "factions": { "officials": 5 }, "log": "坊官收钱，挥手放行。" } }
+    ]
+  },
+  {
+    "id": "ev_caravan_ambush",
+    "title": "商队遇劫",
+    "text": "山道风口窜出一伙散修，盯上了你的货箱。",
+    "options": [
+      { "id": "fight", "label": "护货硬闯", "effects": { "reputation": 3, "clean": -10, "log": "货保住了，人挂了彩。" } },
+      { "id": "yield", "label": "弃货保人", "effects": { "reputation": -5, "log": "货箱被搬空，所幸人无大碍。" } }
+    ]
+  },
+  {
+    "id": "ev_raid",
+    "title": "天衡司上门",
+    "text": "青衣修士叩响坊门：『有人递了状纸，说你这里账目不清。』",
+    "options": [
+      { "id": "bribe", "label": "塞 30 香火打点（坊官 +5）", "effects": { "clean": -30, "contacts": { "official": 5 }, "log": "银钱过手，状纸压了下来。" } },
+      { "id": "resist", "label": "硬扛（没收最高品质成品 1 份，业障 +5）", "effects": { "karma": 5, "log": "货箱被抬走，天衡记了一笔。" } }
+    ]
+  },
+  {
+    "id": "ev_ghost_contact",
+    "title": "鬼市熟人",
+    "text": "夜娘递来一卷旧抄本：『你要找的东西，我给你个说法。』",
+    "options": [
+      { "id": "accept", "label": "收下人情", "effects": { "log": "鬼市渠道打通，天衡司受贿录有了着落。" } }
+    ]
+  },
+  {
+    "id": "ev_betrayal",
+    "title": "灵仆叛门",
+    "text": "一名灵仆卷了柜上的香火，连夜出了坊市。门房只拾到半截褪色的腰牌。",
+    "options": [
+      { "id": "letgo", "label": "算了，不再追究", "effects": { "log": "你合上账册，权当没这个人。" } },
+      { "id": "chase", "label": "托散修盟追回", "effects": { "clean": -20, "factions": { "alliance": 5 }, "log": "散修盟把人寻了回来，香火追回大半。" } }
+    ]
+  }
+]

@@ -1,0 +1,116 @@
+import { useState } from 'react';
+import { AssetImage } from './AssetImage';
+import { getBgmEnabled, getSfxEnabled, setBgmEnabled, setSfxEnabled } from '../engine/audio';
+
+type Verbosity = 'more' | 'normal' | 'less';
+const LABEL: Record<Verbosity, string> = { more: '阿墨话多', normal: '正常', less: '阿墨话少' };
+
+export function SettingsPage({ onBack, onLore, onHome, onQuit }: {
+  onBack: () => void; onLore: () => void; onHome: () => void; onQuit: () => void;
+}) {
+  const [verbosity, setVerbosity] = useState<Verbosity>(() => {
+    try {
+      const v = localStorage.getItem('sanxiu_verbosity') as Verbosity | null;
+      return v && LABEL[v] ? v : 'normal';
+    } catch { return 'normal'; }
+  });
+  const [anim, setAnim] = useState(() => {
+    try { return localStorage.getItem('sanxiu_anim') !== 'off'; } catch { return true; }
+  });
+  const [dock, setDock] = useState(() => {
+    try { return localStorage.getItem('sanxiu_dock') !== 'off'; } catch { return true; }
+  });
+  const [bgmOn, setBgmOn] = useState(getBgmEnabled);
+  const [sfxOn, setSfxOn] = useState(getSfxEnabled);
+
+  const icon = (name: string, alt: string) =>
+    <AssetImage name={name} className="setting-icon" alt={alt} />;
+
+  return (
+    <section className="page">
+      <h2>设置</h2>
+      <p className="muted">设置只存浏览器本地，不写入核心存档。</p>
+      <div className="section-head">
+        <h3>{icon('setting_voice.png', '话量')} 阿墨话量</h3>
+        <select
+          value={verbosity}
+          onChange={e => {
+            const v = e.target.value as Verbosity;
+            setVerbosity(v);
+            try { localStorage.setItem('sanxiu_verbosity', v); } catch { /* 忽略 */ }
+          }}
+        >
+          {(['more', 'normal', 'less'] as Verbosity[]).map(v => (
+            <option key={v} value={v}>{LABEL[v]}</option>
+          ))}
+        </select>
+      </div>
+      <div className="section-head">
+        <h3>{icon('setting_anim.png', '动画')} 坊内动画</h3>
+        <label className="muted">
+          <input
+            type="checkbox"
+            checked={anim}
+            onChange={e => {
+              const v = e.target.checked;
+              setAnim(v);
+              try { localStorage.setItem('sanxiu_anim', v ? 'on' : 'off'); } catch { /* 忽略 */ }
+            }}
+          />
+          进入玄圃玉时播放一次状态快照动画
+        </label>
+      </div>
+      <div className="section-head">
+        <h3>{icon('setting_dock.png', '浮窗')} 运单浮窗</h3>
+        <label className="muted">
+          <input
+            type="checkbox"
+            checked={dock}
+            onChange={e => {
+              const v = e.target.checked;
+              setDock(v);
+              try { localStorage.setItem('sanxiu_dock', v ? 'on' : 'off'); } catch { /* 忽略 */ }
+            }}
+          />
+          运货时在窗口左侧显示运单浮窗（动画进度/急报/送达提示）
+        </label>
+      </div>
+      {/* v2.14 CR-10：背景音乐 / 效果音开关 */}
+      <div className="section-head">
+        <h3>{icon('setting_voice.png', '背景音乐')} 背景音乐</h3>
+        <label className="muted">
+          <input
+            type="checkbox"
+            data-testid="settings-bgm"
+            checked={bgmOn}
+            onChange={e => { const v = e.target.checked; setBgmOn(v); setBgmEnabled(v); }}
+          />
+          播放分段背景音乐（首页 / 玄圃玉小世界 / 其他页面）
+        </label>
+      </div>
+      <div className="section-head">
+        <h3>{icon('setting_anim.png', '效果音')} 效果音</h3>
+        <label className="muted">
+          <input
+            type="checkbox"
+            data-testid="settings-sfx"
+            checked={sfxOn}
+            onChange={e => { const v = e.target.checked; setSfxOn(v); setSfxEnabled(v); }}
+          />
+          播放按钮点击、开炉、采收、结算、运单抵达音效
+        </label>
+      </div>
+      {/* v2.20 CR-08：回到主界面 / 退出游戏（退出前自动存档） */}
+      <div className="section-head">
+        <h3>{icon('setting_dock.png', '主界面')} 主界面与退出</h3>
+        <button className="small" data-testid="settings-home" onClick={onHome}>回到主界面</button>
+        <button className="small ghost" data-testid="settings-quit" onClick={onQuit}>退出游戏</button>
+      </div>
+      <div className="section-head">
+        <h3>{icon('setting_lore.png', '世界观')} 世界观</h3>
+        <button className="small ghost" data-testid="settings-lore" onClick={onLore}>阅读《玄圃玉》设定</button>
+      </div>
+      <button onClick={onBack}>返回玄圃玉</button>
+    </section>
+  );
+}

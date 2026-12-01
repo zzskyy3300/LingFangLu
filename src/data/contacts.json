@@ -1,0 +1,6 @@
+[
+  { "id": "sectElder", "name": "宗门执事 · 玄真", "faction": "sect", "initial": 20, "desc": "掌宗门采购令的批文" },
+  { "id": "official", "name": "坊官 · 赵平", "faction": "guild", "initial": 15, "desc": "管坊市席位与查验" },
+  { "id": "magicPatron", "name": "魔门掌柜 · 夜娘", "faction": "ghost", "initial": 10, "desc": "鬼市密契的中间人" },
+  { "id": "allianceWitness", "name": "散修盟证人 · 柳瓢", "faction": null, "initial": 30, "desc": "听证时的关键证人" }
+]

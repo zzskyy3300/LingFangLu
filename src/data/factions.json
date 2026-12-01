@@ -1,0 +1,14 @@
+[
+  {
+    "id": "factions",
+    "initial": { "tianTiao": 50, "magic": 20, "alliance": 50, "officials": 50, "sect": 40 },
+    "thresholds": [
+      { "faction": "tianTiao", "op": ">=", "value": 70, "effect": "近路履约 -0.1；账期 30% 罚没 10% 香火" },
+      { "faction": "magic", "op": ">=", "value": 70, "effect": "魔门快渠香火 +20%；鬼市酬劳 +10%" },
+      { "faction": "alliance", "op": ">=", "value": 70, "effect": "每月首次履约失败转成功；听证显示证人" },
+      { "faction": "sect", "op": "<=", "value": 20, "effect": "不再生成宗门采购令" },
+      { "faction": "karma", "op": ">=", "value": 70, "effect": "布阵品质 -1" },
+      { "faction": "merit", "op": ">=", "value": 70, "effect": "近路稽查减半；天衡罚没概率减半" }
+    ]
+  }
+]

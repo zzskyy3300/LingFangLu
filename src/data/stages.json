@@ -1,0 +1,26 @@
+[
+  {
+    "id": 1, "name": "初入坊市", "unlockBatch": "A1", "unlock": null, "evidence": null,
+    "hint": "破玄圃玉起步，先接一单糊口。"
+  },
+  {
+    "id": 2, "name": "小有名气", "unlockBatch": "A2",
+    "unlock": { "fulfilled": 4, "cleanTotal": 400, "minMonths": 2 }, "evidence": "E01",
+    "hint": "坊市有人打听你的丹药了，灵仆也能帮着跑腿了。"
+  },
+  {
+    "id": 3, "name": "声名渐起", "unlockBatch": "A3",
+    "unlock": { "marketRank": 3, "merit": 80, "anyFaction": 40, "minMonths": 4 }, "evidence": "E02",
+    "hint": "宗门执事递来了帖子，药圃也可以开了。"
+  },
+  {
+    "id": 4, "name": "风起云涌", "unlockBatch": "A4",
+    "unlock": { "evidenceMin": 2, "anyFaction": 70, "marketRank": 4, "minMonths": 6 }, "evidence": "E03",
+    "hint": "听证的风声传到了坊市，驿路上也熟了。"
+  },
+  {
+    "id": 5, "name": "仙盟在望", "unlockBatch": "A4",
+    "unlock": { "evidenceMin": 3, "manual": true }, "evidence": null,
+    "hint": "三份证据齐了，是时候去仙盟说清楚了。"
+  }
+]

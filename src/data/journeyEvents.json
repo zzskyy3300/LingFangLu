@@ -1,0 +1,26 @@
+{
+  "baseChance": { "short": 0.033, "long": 0.073 },
+  "heatBonus": 0.10,
+  "heatThreshold": 70,
+  "events": [
+    { "id": "ev_check", "title": "路引稽查", "text": "巡卒拦下车队，要查路引。",
+      "options": [
+        { "id": "show", "label": "出示路引（耗 1 天）", "effects": { "days": 1 } },
+        { "id": "bribe", "label": "塞 20 香火", "effects": { "clean": -20, "heat": 5 } },
+        { "id": "rush", "label": "硬闯", "effects": { "cargo": -1, "heat": 15 } }
+      ] },
+    { "id": "ev_bandit", "title": "山匪劫掠", "text": "山道上跳出一伙匪人。",
+      "options": [
+        { "id": "detour", "label": "绕路（多耗 2 天）", "effects": { "days": 2 } },
+        { "id": "drop", "label": "弃货（损失 1 份）", "effects": { "cargo": -1 } },
+        { "id": "fight", "label": "御敌", "effects": { "fightRoll": true } }
+      ] },
+    { "id": "ev_patrol", "title": "天衡巡骑", "text": "青衣修士勒马盘问。",
+      "minHeat": 60,
+      "options": [
+        { "id": "inspect", "label": "接受盘查", "effects": { "heat": -10 } },
+        { "id": "bribe30", "label": "行贿 30 香火", "effects": { "clean": -30 } },
+        { "id": "refuse", "label": "拒检", "effects": { "heat": 20, "karma": 5 } }
+      ] }
+  ]
+}
