@@ -46,7 +46,8 @@ export function rollVisitors(s: GameState): VisitorOrder[] {
     s.visitorOrders.push({
       id: `VO_${s.month}_${randInt(1, 9999)}`,
       type: 'odd',
-      visitorName: '鬼市牙人',
+      // v2.36 V36-01：奇方访客名必须登记在 visitorNames.json，否则会兜底成 visitor_01 与游方郎中撞图
+      visitorName: VISITOR_NAMES.visitors[VISITOR_NAMES.visitors.length - 1],
       productId: odd.id, quality: 3, quantity: 1, price,
       expireDay: s.day + cfg.oddExpiryDays - 1,
       createdMonth: s.month

@@ -128,6 +128,16 @@ export interface TrusteeResult {
 }
 
 /**
+ * v2.36 V36-03：某灵仆某托管环节每月的实际动作次数。
+ * Stage 基数 + 阶位修正 + 木灵根采购加成，下限 1。
+ * UI 与执行器共用这个函数，避免界面显示的次数与实际执行次数漂移。
+ */
+export function trusteeActionsFor(stage: number, rank: number, kind: TrusteeKind, affinity: string): number {
+  return Math.max(1,
+    actionsForStage(stage) + (Number(rank ?? 1) - 2) + (kind === 'purchase' && affinity === 'wood' ? 1 : 0));
+}
+
+/**
  * 执行器：每月每类按 Stage 动作次数真实产出业务动作。
  * 托管交付按基础价，不触发议价/熟客赠品/黑市加成。
  */
@@ -142,9 +152,8 @@ export function executeTrusteeship(s: GameState): TrusteeResult[] {
     const d = s.disciples.find(x => x.id === t.discipleId && x.hired);
     if (!d) continue;
     const rank = Number(d.rank ?? 1);
-    // v2.32 V32-07：产能参数化——Stage 基数 + 阶位修正 + 木灵根采购加成
-    const actions = Math.max(1, actionsForStage(s.stage) + (rank - 2)
-      + (t.kind === 'purchase' && d.affinity === 'wood' ? 1 : 0));
+    // v2.36 V36-03：产能公式收敛到 trusteeActionsFor，UI 与执行器同源
+    const actions = trusteeActionsFor(s.stage, rank, t.kind, d.affinity);
     const failRate = clamp(BALANCE.trusteeship.failRateByRank[String(rank)] ?? 0.08, 0, 1);
     for (let i = 0; i < actions; i++) {
       // v2.5 CR-10：保留失误率，移除扣忠诚/低忠诚加成（灵仆无忠诚之心）

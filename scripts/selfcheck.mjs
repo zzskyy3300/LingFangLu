@@ -295,7 +295,7 @@ console.log('\n13) 成丹率封顶与连败补偿');
 }
 
 console.log('\n14) 初始状态');
-ok(initial.version === '2.35', '初始存档版本为 2.35');
+ok(initial.version === '2.36', '初始存档版本为 2.36');
 ok(initial.resources.clean === 100 && Object.keys(initial.inventory).length === 12, '初始香火 100，12 味药材库存');
 ok(JSON.stringify(initial.brew) === '{"inputs":[],"heat":"medium"}', 'brew 初始状态正确');
 ok(Array.isArray(initial.garden) && initial.garden.length === 3, '药圃 3 块地');
@@ -1016,7 +1016,7 @@ console.log('\n24) v2.7 功德堂消业');
       'v2.7：migrate 补 absolveUsed 时未清空业障');
     const init = read('src/data/initialState.json');
     ok(init.absolveUsed === 0, 'v2.7：新档自带 absolveUsed = 0');
-    ok(migrateSeg.includes("next.version = '2.35'"), 'v2.25：migrate 将旧档版本号升级为 2.35');
+    ok(migrateSeg.includes("next.version = '2.36'"), 'v2.25：migrate 将旧档版本号升级为 2.36');
   }
 
   // 10) 消业降警戒：走 meritVirtue 规则
@@ -1476,10 +1476,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     // CR-07：版本号四处同步
     const srcState = readFileSync('src/engine/state.ts', 'utf8');
     const migrateSeg2 = srcState.slice(srcState.indexOf('function migrate('), srcState.indexOf('export function loadGame()'));
-    ok(read('version.json').version === '2.35', 'v2.25：version.json 为 2.35');
-    ok(read('package.json').version === '2.35', 'v2.25：package.json 为 2.35');
-    ok(initial.version === '2.35', 'v2.25：initialState.json 为 2.35');
-    ok(migrateSeg2.includes("next.version = '2.35'"), 'v2.25：migrate 升级版本号为 2.35');
+    ok(read('version.json').version === '2.36', 'v2.25：version.json 为 2.36');
+    ok(read('package.json').version === '2.36', 'v2.25：package.json 为 2.36');
+    ok(initial.version === '2.36', 'v2.25：initialState.json 为 2.36');
+    ok(migrateSeg2.includes("next.version = '2.36'"), 'v2.25：migrate 升级版本号为 2.36');
   }
 
   // ========== v2.20：死事件激活 / 条件修正 / 频率 / 设置页按钮 ==========
@@ -1577,7 +1577,7 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(stateSrc.includes('savedAt: saveTimeStamp()') && stateSrc.includes('saveMonth: state.month'),
       'v2.21 CR-04：写盘时记录真实时间与游戏内月/日');
     const slotSrc = readFileSync('src/data/initialState.json', 'utf8');
-    ok(JSON.parse(slotSrc).version === '2.35', 'v2.25：初始存档版本 2.35');
+    ok(JSON.parse(slotSrc).version === '2.36', 'v2.25：初始存档版本 2.36');
 
     // CR-05：静修逐日推进与遇挂起即停
     const s = E.freshState(); s.phase = 'playing'; s.day = 5; s.resources.tainted = 0;
@@ -2198,10 +2198,10 @@ console.log('\n12) v2.28 视觉语法');
     !existsSync(join('public/assets/final', n)) || !existsSync(join('public/assets/placeholder', n)));
   ok(missingImgs.length === 0, `v2.28：14 张新图 final/placeholder 双目录齐全（缺 ${missingImgs.join(',') || '无'}）`);
 
-  ok(readFileSync('version.json', 'utf8').includes('2.35')
-    && readFileSync('package.json', 'utf8').includes('2.35')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.35')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.35'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.36')
+    && readFileSync('package.json', 'utf8').includes('2.36')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.36')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.36'"),
     'v2.28：版本号四处同步');
 }
 
@@ -2258,10 +2258,10 @@ console.log('\n13) v2.29 资源接线');
   ok(/hub:\s*'lingfang'/.test(readFileSync('src/App.tsx', 'utf8')), 'v2.29：玄圃玉主页改用全景场景');
   ok(sceneSrc2.includes("data-pano"), 'v2.29：SceneBackdrop 已标记全景图（用于构图与压暗）');
 
-  ok(readFileSync('version.json', 'utf8').includes('2.35')
-    && readFileSync('package.json', 'utf8').includes('2.35')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.35')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.35'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.36')
+    && readFileSync('package.json', 'utf8').includes('2.36')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.36')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.36'"),
     'v2.29：版本号四处同步');
 }
 

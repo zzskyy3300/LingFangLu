@@ -59,8 +59,9 @@ export function SettingsPage({ onBack, onLore, onHome, onQuit }: {
             checked={anim}
             onChange={e => setPref('sanxiu_anim', e.target.checked)}
           />
-          资源弹跳 / 开炉光效 / 运单移动 / 阿墨表情 / 坊内视图 / 事件图标 / 月末场景
-          （关闭后只剩文字与数字，动效全部停下）
+          资源弹跳 / 炉火与投料 / 开炉光效 / 运单移动 / 阿墨表情 / 坊内视图 / 事件图标 / 月末场景<br />
+          <span className="muted">炼丹台：点亮炉火、投料飞入（需点药材，一键配料不走飞入）、按品质分级的开炉光效、绝品微震、丹药旋转入场。<br />
+            小屏（≤900px）或系统开启「减少动态效果」也会停动画；关闭后炉火改为静态图示，文字与数字一律保留。</span>
         </label>
       </div>
       <div className="section-head">

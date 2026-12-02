@@ -35,7 +35,7 @@ const ok = (cond, msg) => {
   s = reducer(s, { type: 'NEW_GAME' });
   s = reducer(s, { type: 'START_PLAY' });
   ok(s.phase === 'playing' && s.contracts.length === 15, `进入账房并生成 ${s.contracts.length} 份契约`);
-  ok(s.day >= 1 && s.version === '2.35', '30 天制 day 字段与版本 2.35 正常');
+  ok(s.day >= 1 && s.version === '2.36', '30 天制 day 字段与版本 2.36 正常');
 
   // 三步炼丹：回气丹 = 紫霄芝×2 + 固元参×1 / 甘露根×1 + 云苓×1 / 太阴凝露×1，中火
   const before = { ...s.inventory };
@@ -232,7 +232,7 @@ const ok = (cond, msg) => {
   mockStorage[SAVE_KEY] = JSON.stringify(oldSave);
   migrateLegacySave();
   s = reducer(s, { type: 'LOAD_GAME' });
-  ok(s.version === '2.35' && !s.formation, 'v2.8 旧存档迁移：版本升级为 2.35 且删除 formation');
+  ok(s.version === '2.36' && !s.formation, 'v2.8 旧存档迁移：版本升级为 2.36 且删除 formation');
   ok(Array.isArray(s.alchemyLog) && s.alchemyLog.length === 0, 'v2.3 旧档迁移：补齐炼丹日志');
   ok(s.tianShi === '骄阳灼灵', 'v2.3 旧档迁移：五行天时换算为天气词');
   ok(Object.keys(s.inventory).length === 12 && !!s.brew, '旧存档迁移：补齐 12 味药材与 brew');
@@ -248,7 +248,7 @@ const ok = (cond, msg) => {
   console.log('\nv2.0 端到端流程');
   s = reducer(s, { type: 'NEW_GAME' });
   s = reducer(s, { type: 'START_PLAY' });
-  ok(s.version === '2.35' && s.visitorOrders.length > 0, '新档生成访客订单并初始化 v2.35 状态');
+  ok(s.version === '2.36' && s.visitorOrders.length > 0, '新档生成访客订单并初始化 v2.36 状态');
   ok(s.reputationBoard.length === 10, '本地声望榜初始化 10 条');
   // v2.3.4：新开局无弟子；第 2 幕解锁后可招人
   ok(s.disciples.length === 0, 'v2.3.4 新开局：门下无弟子');

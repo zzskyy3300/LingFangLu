@@ -228,7 +228,10 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
               alt="炼丹台丹炉"
               style={{ width: '100%', height: 150, objectFit: 'cover' }}
             />
-            {animOn && <i className={`flame flame-${taste}`} aria-hidden="true" />}
+            {animOn
+              ? <i className={`flame flame-${taste}`} aria-hidden="true" />
+              // v2.36 V36-08：关闭动效时给静态炉火图示，不再是一片空白
+              : <i className="flame-static" data-testid="flame-static" aria-hidden="true" />}
           </div>
           {/* v2.32 V32-14：投料位移（药材图标飞向炉口） */}
           {animOn && flying && (
@@ -262,14 +265,30 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
           </div>
           <h3 style={{ marginTop: 12 }}>奇方传闻（8）</h3>
           <div className="recipe-list">
-            {ODD_RECIPES.map(o => (
-              <div className="recipe-line" key={o.id}>
-                <b>{o.name}</b><span className="muted"> · {o.unlockHint}</span>
-              </div>
-            ))}
+            {ODD_RECIPES.map(o => {
+              // v2.36 V36-07：已解锁才显示精确丹方与火候，未解锁只给线索
+              const found = state.codex.includes(`O_${o.id}`);
+              const fmt = (g: Record<string, number>) =>
+                Object.entries(g).map(([id, n]) => `${getHerb(id).name}×${n}`).join('、') || '不放';
+              return (
+                <div className="recipe-line" key={o.id}>
+                  <b>{o.name}</b><span className="muted"> · {found
+                    ? `主：${fmt(o.main)} · 辅：${fmt(o.side)} · 引：${fmt(o.lead)} · 火候：${getHeat(o.heat).name}`
+                    : o.unlockHint}</span>
+                </div>
+              );
+            })}
           </div>
           <p className="muted" style={{ marginTop: 8 }}>
+            奇方须主药、辅药、引药与火候三项完全一致才算奇方；不成方也可能炼出普通丹或残丹，但不会记成奇方。<br />
+            系统不会记住上次用的差方；「配方速查」列的是所有已炼成入册的丹方，不是上一次的配方。<br />
+            成丹即入册（首次炼成解锁图鉴），之后重复炼制不会改变已入册的丹方。
+          </p>
+          <p className="muted" style={{ marginTop: 8 }}>
             在岗灵仆最高阶位提供成丹率加成：外门 +0 / 内门 +3% / 执事 +6%。当前 +{state.disciples.filter(d => d.hired).reduce((m, d) => Math.max(m, d.rank), 0) >= 3 ? 6 : state.disciples.filter(d => d.hired).reduce((m, d) => Math.max(m, d.rank), 0) === 2 ? 3 : 0}%。
+          </p>
+          <p className="muted">
+            炼丹演出：炉火常亮、点药材投料飞入（一键配料不走飞入）、按品质分级的开炉光效、绝品微震、丹药旋转入场；小屏或系统减少动态效果时停动画，炉火改为静态图示，数字文字照常。
           </p>
           <p className="muted">
             品质档位：{qualityName(1)} / {qualityName(2)} / {qualityName(3)} / {qualityName(4)} / {qualityName(5)} / {qualityName(6)}。

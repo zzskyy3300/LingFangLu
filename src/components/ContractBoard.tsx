@@ -99,6 +99,8 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
                       <div className="title">
                         {c.title}
                         {c.loyal && <span className="tag q4" style={{ marginLeft: 6 }}>熟客</span>}
+                        {/* v2.36 V36-06：高价值判定与押送标签，接令前就能看见 */}
+                        {c.highValue && <span className="tag q3" style={{ marginLeft: 6 }}>高价值·可押送</span>}
                       </div>
                       <div className="meta">
                         需求：<b>{product.name}</b> · 品质 ≥{qualityName(c.minQuality)} · 数量 {c.quantity}<br />
@@ -115,7 +117,8 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
                       <div className="meta" style={{ marginTop: 6 }}>
                         基础酬劳：<b>{base}</b><br />
                         托管交付：<b>{base}</b>（无溢价、不涨交情）<br />
-                        亲手交付：{base} + 词条溢价 {wordPart} + 品质溢价 {qualityPart} = <b>{hand}</b>（涨交情）
+                        亲手交付：{base} + 词条溢价 {wordPart} + 品质溢价 {qualityPart} = <b>{hand}</b>（涨交情）<br />
+                        <span className="muted">高价值 = 非奇方且为解毒丹 / 护脉丹 / 暴烈丹的单份契约，与出价高低无关。</span>
                       </div>
                       <div className="actions">
                         <button

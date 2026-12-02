@@ -1,25 +1,189 @@
 [
-  { "id": "P_P01", "name": "清心丹", "text": "丹方录记下清心丹", "merit": 5, "clean": 10 },
-  { "id": "P_P02", "name": "解毒丹", "text": "丹方录记下解毒丹", "merit": 5, "clean": 10 },
-  { "id": "P_P03", "name": "回气丹", "text": "丹方录记下回气丹", "merit": 5, "clean": 10 },
-  { "id": "P_P04", "name": "护脉丹", "text": "丹方录记下护脉丹", "merit": 5, "clean": 10 },
-  { "id": "P_P05", "name": "暴烈丹", "text": "丹方录记下暴烈丹", "merit": 5, "clean": 10 },
-  { "id": "E_qingxin", "name": "清心", "text": "记述特性：清心", "merit": 3 },
-  { "id": "E_chengyi", "name": "澄意", "text": "记述特性：澄意", "merit": 3 },
-  { "id": "E_huadu", "name": "化毒", "text": "记述特性：化毒", "merit": 3 },
-  { "id": "E_huhun", "name": "护魂", "text": "记述特性：护魂", "merit": 3 },
-  { "id": "E_huiqi", "name": "回气", "text": "记述特性：回气", "merit": 3 },
-  { "id": "E_guyuan", "name": "固元", "text": "记述特性：固元", "merit": 3 },
-  { "id": "E_humai", "name": "护脉", "text": "记述特性：护脉", "merit": 3 },
-  { "id": "E_ninggang", "name": "凝罡", "text": "记述特性：凝罡", "merit": 3 },
-  { "id": "E_baolie", "name": "暴烈增伤", "text": "记述特性：暴烈增伤", "merit": 3 },
-  { "id": "Q_6", "name": "绝品", "text": "首炼绝品，丹方录添上璀璨一笔", "reputation": 10, "clean": 30 },
-  { "id": "O_O01", "name": "倒悬丹", "text": "丹方录添上一笔：倒悬丹", "merit": 2, "reputation": 3 },
-  { "id": "O_O02", "name": "漏底丹", "text": "丹方录添上一笔：漏底丹", "merit": 2, "reputation": 3 },
-  { "id": "O_O03", "name": "夜明丹", "text": "丹方录添上一笔：夜明丹", "merit": 2, "reputation": 4 },
-  { "id": "O_O04", "name": "连珠丹", "text": "丹方录添上一笔：连珠丹", "merit": 2, "reputation": 3 },
-  { "id": "O_O05", "name": "无言丹", "text": "丹方录添上一笔：无言丹", "merit": 2, "reputation": 2 },
-  { "id": "O_O06", "name": "倒骑丹", "text": "丹方录添上一笔：倒骑丹", "merit": 2, "reputation": 3 },
-  { "id": "O_O07", "name": "双影丹", "text": "丹方录添上一笔：双影丹", "merit": 3, "reputation": 5 },
-  { "id": "O_O08", "name": "翻江丹", "text": "丹方录添上一笔：翻江丹", "merit": 3, "reputation": 5 }
+  {
+    "id": "P_P01",
+    "name": "清心丹",
+    "text": "丹方录记下清心丹",
+    "merit": 5,
+    "clean": 10
+  },
+  {
+    "id": "P_P02",
+    "name": "解毒丹",
+    "text": "丹方录记下解毒丹",
+    "merit": 5,
+    "clean": 10
+  },
+  {
+    "id": "P_P03",
+    "name": "回气丹",
+    "text": "丹方录记下回气丹",
+    "merit": 5,
+    "clean": 10
+  },
+  {
+    "id": "P_P04",
+    "name": "护脉丹",
+    "text": "丹方录记下护脉丹",
+    "merit": 5,
+    "clean": 10
+  },
+  {
+    "id": "P_P05",
+    "name": "暴烈丹",
+    "text": "丹方录记下暴烈丹",
+    "merit": 5,
+    "clean": 10
+  },
+  {
+    "id": "E_qingxin",
+    "name": "清心",
+    "text": "记述特性：清心",
+    "merit": 3
+  },
+  {
+    "id": "E_chengyi",
+    "name": "澄意",
+    "text": "记述特性：澄意",
+    "merit": 3
+  },
+  {
+    "id": "E_huadu",
+    "name": "化毒",
+    "text": "记述特性：化毒",
+    "merit": 3
+  },
+  {
+    "id": "E_huhun",
+    "name": "护魂",
+    "text": "记述特性：护魂",
+    "merit": 3
+  },
+  {
+    "id": "E_huiqi",
+    "name": "回气",
+    "text": "记述特性：回气",
+    "merit": 3
+  },
+  {
+    "id": "E_guyuan",
+    "name": "固元",
+    "text": "记述特性：固元",
+    "merit": 3
+  },
+  {
+    "id": "E_humai",
+    "name": "护脉",
+    "text": "记述特性：护脉",
+    "merit": 3
+  },
+  {
+    "id": "E_ninggang",
+    "name": "凝罡",
+    "text": "记述特性：凝罡",
+    "merit": 3
+  },
+  {
+    "id": "E_baolie",
+    "name": "暴烈增伤",
+    "text": "记述特性：暴烈增伤",
+    "merit": 3
+  },
+  {
+    "id": "Q_1",
+    "name": "劣品",
+    "text": "首炼劣品，丹方录记下这一品第",
+    "merit": 1,
+    "clean": 2
+  },
+  {
+    "id": "Q_2",
+    "name": "下品",
+    "text": "首炼下品，丹方录记下这一品第",
+    "merit": 2,
+    "clean": 4
+  },
+  {
+    "id": "Q_3",
+    "name": "中品",
+    "text": "首炼中品，丹方录记下这一品第",
+    "merit": 3,
+    "clean": 6
+  },
+  {
+    "id": "Q_4",
+    "name": "上品",
+    "text": "首炼上品，丹方录记下这一品第",
+    "merit": 4,
+    "clean": 8
+  },
+  {
+    "id": "Q_5",
+    "name": "极品",
+    "text": "首炼极品，丹方录记下这一品第",
+    "merit": 5,
+    "clean": 10
+  },
+  {
+    "id": "Q_6",
+    "name": "绝品",
+    "text": "首炼绝品，丹方录添上璀璨一笔",
+    "reputation": 10,
+    "clean": 30
+  },
+  {
+    "id": "O_O01",
+    "name": "倒悬丹",
+    "text": "丹方录添上一笔：倒悬丹",
+    "merit": 2,
+    "reputation": 3
+  },
+  {
+    "id": "O_O02",
+    "name": "漏底丹",
+    "text": "丹方录添上一笔：漏底丹",
+    "merit": 2,
+    "reputation": 3
+  },
+  {
+    "id": "O_O03",
+    "name": "夜明丹",
+    "text": "丹方录添上一笔：夜明丹",
+    "merit": 2,
+    "reputation": 4
+  },
+  {
+    "id": "O_O04",
+    "name": "连珠丹",
+    "text": "丹方录添上一笔：连珠丹",
+    "merit": 2,
+    "reputation": 3
+  },
+  {
+    "id": "O_O05",
+    "name": "无言丹",
+    "text": "丹方录添上一笔：无言丹",
+    "merit": 2,
+    "reputation": 2
+  },
+  {
+    "id": "O_O06",
+    "name": "倒骑丹",
+    "text": "丹方录添上一笔：倒骑丹",
+    "merit": 2,
+    "reputation": 3
+  },
+  {
+    "id": "O_O07",
+    "name": "双影丹",
+    "text": "丹方录添上一笔：双影丹",
+    "merit": 3,
+    "reputation": 5
+  },
+  {
+    "id": "O_O08",
+    "name": "翻江丹",
+    "text": "丹方录添上一笔：翻江丹",
+    "merit": 3,
+    "reputation": 5
+  }
 ]

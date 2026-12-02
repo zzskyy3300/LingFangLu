@@ -329,3 +329,35 @@
   }
   .audit-scene { opacity: 1; transform: none; }
 }
+
+/* ---------------------------------------------------------------
+   9. v2.36 V36-08：炼丹演出的静态回退与丹药旋转入场
+   --------------------------------------------------------------- */
+/* 关闭动效时炉火不再消失，用同一形状的静态图示占位；只读高度仍随火候档位变化。 */
+.alchemy-furnace .flame-static {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  width: 34px;
+  margin-left: -17px;
+  height: var(--flame-h, 44px);
+  border-radius: 50% 50% 42% 42%;
+  background: radial-gradient(ellipse at 50% 78%, #f6e2b4 0%, #e0a758 46%, rgba(176, 139, 62, 0) 78%);
+  opacity: .78;
+  pointer-events: none;
+}
+/* v2.26 承诺过的「丹药旋转出现」，只对结果弹窗的丹药图标生效。 */
+.reveal-spin {
+  display: inline-block;
+  animation: revealSpin .8s ease-out both;
+}
+@keyframes revealSpin {
+  from { opacity: 0; transform: rotate(-24deg) scale(.72); }
+  to   { opacity: 1; transform: rotate(0deg) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal-spin { animation: none !important; }
+}
+@media (max-width: 900px) {
+  .reveal-spin { animation: none !important; }
+}

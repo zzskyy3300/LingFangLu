@@ -484,7 +484,7 @@ export function migrate(raw: GameState): GameState {
   if (!Array.isArray((next.flags as Record<string, unknown>).knownClients)) {
     (next.flags as Record<string, unknown>).knownClients = [];
   }
-  next.version = '2.35';
+  next.version = '2.36';
   return next;
 }
 

@@ -35,7 +35,10 @@ export function AlchemyResultModal({ result, onClose, onGoGoods }: Props) {
         )}
         {result.success && p ? (
           <div className="card card-with-avatar" style={{ marginBottom: 12 }}>
-            <ProductIcon productId={p.id} quality={p.quality} size={64} />
+            {/* v2.36 V36-08：兑现 v2.26 承诺的「丹药旋转出现」，关闭动效时自动退化为静态 */}
+            <span className={animOn ? 'reveal-spin' : undefined}>
+              <ProductIcon productId={p.id} quality={p.quality} size={64} />
+            </span>
             <div>
             <div className="title">
               {p.name}

@@ -145,6 +145,25 @@ button::after {
   background: rgba(255, 245, 220, .38);
   pointer-events: none;
 }
+/* v2.36 V36-02：悬停底纹。原先只有 ::after 的 1px 高光恒显，
+   鼠标放上去没有任何「底纹」反馈；这里用 ::before 铺一层极淡斜纹，
+   不碰字色与 --btn-face，避免破坏 v2.34 为 WCAG 4.5:1 压深过的朱砂底色。
+   ::after 的高光保持原位（.assistant-typing::after 等动画依赖它）。 */
+button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(135deg,
+    rgba(255, 247, 224, .14) 25%, rgba(255, 247, 224, 0) 25%,
+    rgba(255, 247, 224, 0) 50%, rgba(255, 247, 224, .12) 50%,
+    rgba(255, 247, 224, .12) 75%, rgba(255, 247, 224, 0) 75%);
+  background-size: 8px 8px;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+button:hover:not(:disabled)::before { opacity: 1; }
+button:disabled { cursor: not-allowed; }
 button:hover:not(:disabled) {
   --btn-face: linear-gradient(180deg, #477169, #27554d);
   --btn-edge: var(--gold-pale);
@@ -203,6 +222,12 @@ button.danger {
   --btn-edge: rgba(216, 189, 124, .55);
   --btn-depth: #6d231b;
   color: #fdf3e6;
+}
+/* v2.36 V36-02：danger 原本没有专属 hover，会被全局 hover 染成青绿。
+   只换边框/深度与底纹，--btn-face 保持不动，对比度不回退。 */
+button.danger:hover:not(:disabled) {
+  --btn-edge: var(--gold-pale);
+  --btn-depth: #5c1e18;
 }
 
 button.small {

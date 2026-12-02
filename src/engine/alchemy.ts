@@ -309,7 +309,8 @@ export function resolveAlchemy(state: GameState): AlchemyResult {
     const ids = [
       odd ? `O_${odd.id}` : codexIdFor('product', product.id),
       ...effects.map(e => codexIdFor('effect', e)),
-      ...(finalQuality === 6 ? [codexIdFor('quality', '6')] : [])
+      // v2.36 V36-05：炼出 1~6 品均解锁对应图鉴格（原先只有绝品会写）
+      ...(finalQuality ? [codexIdFor('quality', String(finalQuality))] : [])
     ];
     codexUnlocked = grantCodex(state, ids);
     codexUnlocked.forEach(t => lines.push(`丹方录解锁：${t}`));

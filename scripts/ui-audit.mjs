@@ -810,7 +810,7 @@ const p02After = await evaluate(readP02Qty);
 report.push(`[v2.3.1 发货扣货] ${picked && dispatchClicked && p02Before === 3 && p02After === 2 ? '✅ 发货 1 单成品 3→2，仅扣一次（双重扣货已修复）' : '⚠ 发货前=' + p02Before + ' 发货后=' + p02After + '（期望 3→2；picked=' + picked + ' dispatch=' + dispatchClicked + '）'}`);
 // 版本一致性
 const versionOk = await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('sanxiu_flow_slot_1')||'{}');return s.version;})()`);
-report.push(`[版本号] ${versionOk === '2.35' ? '✅ 存档版本 2.35' : '⚠ 存档版本=' + versionOk}`);
+report.push(`[版本号] ${versionOk === '2.36' ? '✅ 存档版本 2.36' : '⚠ 存档版本=' + versionOk}`);
 
 // ===== v2.5 新增 UI 巡检项 =====
 // 先回到账房（发货流程结束后停在驿传页）
@@ -1519,12 +1519,93 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   // ===== V35-05：押送区常驻 + 置灰原因（源码门禁）=====
   const v235EscortSrc = fs.readFileSync('src/components/NewModals.tsx', 'utf8');
   const v235EscortOk = v235EscortSrc.includes('disabled={!canEscort}')
-    && v235EscortSrc.includes('当前不满足条件')
+    && (v235EscortSrc.includes('当前不满足条件') || v235EscortSrc.includes('不可亲自押送'))
     && !/contractIds\.length === 1[\s\S]{0,120}&& \([\s\S]{0,120}highValue[\s\S]{0,240}<h3>押送方式/.test(v235EscortSrc);
   report.push(`[v2.35 押送可见性] ${v235EscortOk ? '✅ 押送区常驻，条件不足时按钮置灰并写明「仅单份高价值契约」；效果文案改为人话' : '❌ 源码门禁未通过'}`);
 }
 
-const summary = `自动 UI 巡检报告 v2.35\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
+
+  // ===== v2.36 V36-01~08：修改意见 17 八项（源码 / 素材门禁）=====
+  const v236Src = (p) => fs.readFileSync(p, 'utf8');
+  const v236Names = JSON.parse(v236Src('src/data/visitorNames.json')).visitors;
+  const v236P13 = 'dist/assets/final/visitor_13.png';
+  const v236P13Ok = fs.existsSync(v236P13) && (() => {
+    const b = fs.readFileSync(v236P13);
+    return b.readUInt32BE(16) === 600 && b.readUInt32BE(20) === 900;
+  })();
+  const v236NamesOk = new Set(v236Names).size === v236Names.length
+    && v236Names[v236Names.length - 1] === '鬼市牙人'
+    && v236Src('src/engine/visitors.ts').includes('VISITOR_NAMES.visitors[');
+  report.push(`[v2.36 访客映射] ${v236NamesOk && v236P13Ok ? '✅ 13 个访客名唯一映射，鬼市牙人 = visitor_13.png（600×900）' : '❌ ' + JSON.stringify({ names: v236Names, p13: v236P13Ok })}`);
+
+  const v236Css = v236Src('src/styles/grammar-v228.css');
+  const v236HoverOk = /button::before\s*\{/.test(v236Css)
+    && v236Css.includes('button:hover:not(:disabled)::before { opacity: 1; }')
+    && v236Css.includes('button::after {')
+    && v236Css.includes('button:disabled { cursor: not-allowed; }')
+    && /button\.danger:hover:not\(:disabled\)/.test(v236Css);
+  report.push(`[v2.36 悬停底纹] ${v236HoverOk ? '✅ 按钮新增 ::before 斜纹底纹，::after 高光保留，朱砂对比度压深未回退，danger 有专属 hover' : '❌ 源码门禁未通过'}`);
+
+  const v236Trust = v236Src('src/engine/trusteeship.ts');
+  const v236Panel = v236Src('src/components/DisciplesPanel.tsx');
+  const v236ActionsOk = v236Trust.includes('export function trusteeActionsFor')
+    && v236Trust.includes('const actions = trusteeActionsFor(')
+    && v236Panel.includes('trusteeActionsFor(state.stage, d.rank, active.kind, d.affinity)')
+    && ['不额外花香火', '月初', '职位维持费', '5%/8%/10%'].every(k => v236Panel.includes(k))
+    && !v236Panel.includes('月费 {d.salary} 香火');
+  report.push(`[v2.36 托管说明] ${v236ActionsOk ? '✅ 三类动作/费用/分成/失误/职位维持费可见，实际动作次数 N 由执行器与 UI 同源计算，旧 salary 已移除' : '❌ 源码门禁未通过'}`);
+
+  const v236Data = v236Src('src/engine/data.ts');
+  const v236Codex = v236Src('src/components/CodexPage.tsx');
+  const v236TipOk = ['qingxin', 'huadu', 'huiqi', 'humai', 'baolie'].every(k => v236Data.includes(k + ':'))
+    && v236Codex.includes('effectTooltip(e.id)') && !v236Codex.includes('effectName(e.id)');
+  report.push(`[v2.36 特性解释] ${v236TipOk ? '✅ 9 条特性均有独立解释文案，图鉴渲染改调 effectTooltip，不再重复名称' : '❌ 源码门禁未通过'}`);
+
+  const v236Alchemy = v236Src('src/engine/alchemy.ts');
+  const v236Rewards = JSON.parse(v236Src('src/data/codexRewards.json'));
+  const v236QualityOk = !v236Alchemy.includes('finalQuality === 6')
+    && v236Alchemy.includes("codexIdFor('quality', String(finalQuality))")
+    && [1, 2, 3, 4, 5, 6].every(q => v236Rewards.some(x => x.id === 'Q_' + q))
+    && v236Codex.includes('对应品质');
+  report.push(`[v2.36 品质解锁] ${v236QualityOk ? '✅ 炼出 1~6 品均写入图鉴，Q_1~Q_5 奖励齐全，页面提示已同步' : '❌ 源码门禁未通过'}`);
+
+  const v236Board = v236Src('src/components/ContractBoard.tsx');
+  const v236Modal = v236Src('src/components/NewModals.tsx');
+  const v236HiOk = v236Board.includes('高价值·可押送')
+    && v236Board.includes('与出价高低无关')
+    && ['多份发货', '奇方单不可', '不在高价值清单'].every(k => v236Modal.includes(k))
+    && v236Modal.includes('ODD_RECIPES');
+  report.push(`[v2.36 高价值可见] ${v236HiOk ? '✅ 榜文墙加「高价值·可押送」标签与判定口径，押送区按多份/奇方/非指定丹药分别写明原因' : '❌ 源码门禁未通过'}`);
+
+  const v236Odd = JSON.parse(v236Src('src/data/oddRecipes.json'));
+  const v236Table = v236Src('src/components/AlchemyTable.tsx');
+  const v236OddOk = v236Odd.length === 8
+    && v236Codex.includes('火候：{getHeat(o.heat).name}')
+    && v236Table.includes('主：${fmt(o.main)}')
+    && v236Table.includes('系统不会记住上次用的差方')
+    && v236Table.includes('成丹即入册');
+  report.push(`[v2.36 奇方详情] ${v236OddOk ? '✅ 8 条奇方精确丹方与火候已解锁可见（未解锁仍给线索），并说明无差方记忆、成丹即入册' : '❌ 源码门禁未通过'}`);
+
+  const v236Result = v236Src('src/components/AlchemyResultModal.tsx');
+  const v236AnimCss = v236Src('src/styles/anim-v232.css');
+  const v236SpinOk = v236Result.includes("className={animOn ? 'reveal-spin' : undefined}")
+    && v236AnimCss.includes('@keyframes revealSpin')
+    && v236AnimCss.includes('.reveal-spin { animation: none !important; }');
+  report.push(`[v2.36 丹药旋转] ${v236SpinOk ? '✅ 兑现 v2.26 承诺：丹药旋转入场 .8s，关闭动效/减少动态效果时退化为静态' : '❌ 源码门禁未通过'}`);
+
+  const v236FlyOk = v236Table.includes('className="herb-flying"')
+    && v236Table.includes('flame-static')
+    && v236AnimCss.includes('.alchemy-furnace .flame-static {')
+    && v236Table.includes('炼丹演出：炉火常亮');
+  report.push(`[v2.36 投料与静态回退] ${v236FlyOk ? '✅ 投料飞入保留，关闭动效时炉火改静态图示，炼丹台写明演出与降级条件' : '❌ 源码门禁未通过'}`);
+
+  const v236Settings = v236Src('src/components/SettingsPage.tsx');
+  const v236SettingsOk = v236Settings.includes('炉火与投料')
+    && v236Settings.includes('小屏（≤900px）')
+    && v236Settings.includes('静态图示');
+  report.push(`[v2.36 设置页说明] ${v236SettingsOk ? '✅ 设置页列出炼丹动画清单与三种降级条件（动效开关/小屏/系统减少动态效果）' : '❌ 源码门禁未通过'}`);
+
+const summary = `自动 UI 巡检报告 v2.36\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
 fs.writeFileSync(OUT + '/巡检报告.txt', summary, 'utf8');
 console.log(summary);
 console.log('截图目录:', OUT + '/shots');

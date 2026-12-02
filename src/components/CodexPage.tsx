@@ -1,6 +1,6 @@
 import type { GameState } from '../types/game';
 import { PRODUCTS, EFFECT_NAMES_ALL, QUALITY_ALL } from '../engine/codexView';
-import { effectName, qualityName, ODD_RECIPES, RECIPES, getHeat } from '../engine/data';
+import { effectTooltip, qualityName, ODD_RECIPES, RECIPES, getHeat, getHerb } from '../engine/data';
 import { AssetImage } from './AssetImage';
 import { ProductIcon } from './ProductIcon';
 
@@ -18,7 +18,7 @@ export function CodexPage({ state, onBack }: Props) {
         <span style={{ flex: 1 }} />
         <button className="ghost small" onClick={onBack}>← 返回玄圃玉</button>
       </div>
-      <p className="muted">首次炼成丹药、特性或绝品时自动记入丹方录，并给予一次性奖励。未发现的条目显示为「？」。</p>
+      <p className="muted">首次炼成丹药、对应品质或特性时自动记入丹方录，并给予一次性奖励。未发现的条目显示为「？」。</p>
 
       <h3 style={{ marginTop: 12 }}>丹药</h3>
       <div className="grid-3">
@@ -50,7 +50,7 @@ export function CodexPage({ state, onBack }: Props) {
                 {found && <AssetImage name={`effect_${e.id}.png`} className="codex-icon" alt={e.name} />}
                 <div className="title" style={{ margin: 0 }}>{found ? e.name : '？'}</div>
               </div>
-              <div className="meta">{found ? effectName(e.id) : '尚未发现'}</div>
+              <div className="meta" title={found ? effectTooltip(e.id) : undefined}>{found ? effectTooltip(e.id) : '尚未发现'}</div>
             </div>
           );
         })}
@@ -76,6 +76,9 @@ export function CodexPage({ state, onBack }: Props) {
       <div className="grid-3">
         {ODD_RECIPES.map((o, i) => {
           const found = has(`O_${o.id}`);
+          // v2.36 V36-07：已解锁奇方给出精确丹方与火候，材料名动态取自数据
+          const fmt = (g: Record<string, number>) =>
+            Object.entries(g).map(([id, n]) => `${getHerb(id).name}×${n}`).join('、') || '不放';
           return (
             <div className={`card ${found ? '' : 'muted'}`} key={o.id}>
               <div className="codex-card-head">
@@ -83,7 +86,12 @@ export function CodexPage({ state, onBack }: Props) {
                   className="odd-pill-img" alt={o.name} />}
                 <div className="title" style={{ margin: 0 }}>{found ? o.name : '？'}</div>
               </div>
-              <div className="meta">{found ? o.sideText : o.unlockHint}</div>
+              <div className="meta">
+                {found ? (
+                  <>{o.sideText}<br />
+                    <span className="muted">主：{fmt(o.main)} · 辅：{fmt(o.side)} · 引：{fmt(o.lead)} · 火候：{getHeat(o.heat).name}</span></>
+                ) : o.unlockHint}
+              </div>
             </div>
           );
         })}

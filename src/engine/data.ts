@@ -211,10 +211,15 @@ const EFFECT_NAMES: Record<string, string> = {
   baolie: '暴烈增伤', zaore: '燥热'
 };
 const EFFECT_TOOLTIP: Record<string, string> = {
+  qingxin: '心绪清明，炼丹时杂念难扰',
   chengyi: '心境澄明，心魔幻术难侵',
+  huadu: '体内容毒自解，毒伤渐消',
   huhun: '毒性不侵神魂',
+  huiqi: '气息绵长，久战不竭',
   guyuan: '真元内敛，不易散逸',
-  ninggang: '罡气自生，护住体表'
+  humai: '经脉有护，不易受损',
+  ninggang: '罡气自生，护住体表',
+  baolie: '药力猛烈，伤势更重'
 };
 export function effectTooltip(e: string): string {
   const base = e.replace(/_[i]+$/, '');

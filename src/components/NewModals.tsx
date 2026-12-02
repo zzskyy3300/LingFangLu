@@ -1,5 +1,5 @@
 import type { GameState, Shipment, JourneyEvent } from '../types/game';
-import { getEvent, getShipmentMethod, getProductDef, HEAT_CONFIG } from '../engine/data';
+import { getEvent, getShipmentMethod, getProductDef, HEAT_CONFIG, ODD_RECIPES } from '../engine/data';
 import { contractLabel, isContractInTransit, previewArrival, checkDispatch, effectiveRate } from '../engine/contracts';
 import { haggleAnchor } from '../engine/contacts';
 import { NPC_OF } from '../engine/market';
@@ -343,8 +343,10 @@ export function ShipmentModal({
         </p>
         {/* v2.35 V35-05：押送区常驻；不满足条件时置灰并写明原因，不再整块隐藏 */}
         {(() => {
-          const canEscort = contractIds.length === 1
-            && !!state.contracts.find(c => c.id === contractIds[0])?.highValue;
+          const esc = state.contracts.find(c => c.id === contractIds[0]);
+          const canEscort = contractIds.length === 1 && !!esc?.highValue;
+          const isOdd = !!esc && ODD_RECIPES.some(o => o.id === esc.requiredProduct);
+          const productLabel = esc ? getProductDef(esc.requiredProduct).name : '指定丹药';
           return (
             <>
               <h3>押送方式</h3>
@@ -356,8 +358,12 @@ export function ShipmentModal({
               </div>
               <p className="muted" style={{ marginTop: 6 }}>
                 {canEscort
-                  ? '途中事件概率降为六成；遇事硬闯成功率 +10%。抵达仍可议价、涨交情。'
-                  : '仅单份高价值契约可亲自押送；当前不满足条件。'}
+                  ? `此单是${productLabel}（解毒丹 / 护脉丹 / 暴烈丹之一）、单份、非奇方，故可亲自押送；途中事件概率降为六成，硬闯 +10%。抵达仍可议价、涨交情。`
+                  : contractIds.length > 1
+                    ? '亲自押送仅支持单份契约；本次是多份发货，无法押送。'
+                    : isOdd
+                      ? '奇方单不可亲自押送；只有非奇方的指定丹药单可以。'
+                      : `此单是${productLabel}，不在高价值清单（解毒丹 / 护脉丹 / 暴烈丹），不可亲自押送。`}
               </p>
             </>
           );
