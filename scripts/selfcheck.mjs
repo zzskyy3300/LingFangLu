@@ -295,7 +295,7 @@ console.log('\n13) 成丹率封顶与连败补偿');
 }
 
 console.log('\n14) 初始状态');
-ok(initial.version === '2.33', '初始存档版本为 2.33');
+ok(initial.version === '2.34', '初始存档版本为 2.34');
 ok(initial.resources.clean === 100 && Object.keys(initial.inventory).length === 12, '初始香火 100，12 味药材库存');
 ok(JSON.stringify(initial.brew) === '{"inputs":[],"heat":"medium"}', 'brew 初始状态正确');
 ok(Array.isArray(initial.garden) && initial.garden.length === 3, '药圃 3 块地');
@@ -1016,7 +1016,7 @@ console.log('\n24) v2.7 功德堂消业');
       'v2.7：migrate 补 absolveUsed 时未清空业障');
     const init = read('src/data/initialState.json');
     ok(init.absolveUsed === 0, 'v2.7：新档自带 absolveUsed = 0');
-    ok(migrateSeg.includes("next.version = '2.33'"), 'v2.25：migrate 将旧档版本号升级为 2.33');
+    ok(migrateSeg.includes("next.version = '2.34'"), 'v2.25：migrate 将旧档版本号升级为 2.34');
   }
 
   // 10) 消业降警戒：走 meritVirtue 规则
@@ -1399,10 +1399,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(existsSync(join('public/assets/placeholder', 'dock_road.png')), 'v2.19 CR-03：dock_road.png 已落位 placeholder/');
     const dockSrc = readFileSync('src/components/ShipmentDock.tsx', 'utf8');
     ok(dockSrc.includes('JourneyProgress'), 'v2.28：浮窗行程改用驿道行旅组件');
-    // v2.33 V33-03：行程轨道改用带行旅人物的精细驿道图（旧空路版已删除）
-    ok(readFileSync('src/engine/newAssets.ts', 'utf8').includes("ROAD_STRIP = 'road_strip_fine.webp'")
+    // v2.34 V34-04：底图回归「无人空路」（v2.33 V33-03 误换成带行旅人物的 fine 版，已撤回）
+    ok(readFileSync('src/engine/newAssets.ts', 'utf8').includes("ROAD_STRIP = 'road_strip_empty.webp'")
       && readFileSync('src/components/JourneyProgress.tsx', 'utf8').includes('ROAD_STRIP'),
-      'v2.33 V33-03：行程轨道使用 AI 生成的精细驿道图');
+      'v2.34 V34-04：行程轨道回到无人空路底图');
 
     // CR-04：连续 12 个月榜文墙每类恒有可接榜文
     const s14 = E.freshState();
@@ -1476,10 +1476,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     // CR-07：版本号四处同步
     const srcState = readFileSync('src/engine/state.ts', 'utf8');
     const migrateSeg2 = srcState.slice(srcState.indexOf('function migrate('), srcState.indexOf('export function loadGame()'));
-    ok(read('version.json').version === '2.33', 'v2.25：version.json 为 2.33');
-    ok(read('package.json').version === '2.33', 'v2.25：package.json 为 2.33');
-    ok(initial.version === '2.33', 'v2.25：initialState.json 为 2.33');
-    ok(migrateSeg2.includes("next.version = '2.33'"), 'v2.25：migrate 升级版本号为 2.33');
+    ok(read('version.json').version === '2.34', 'v2.25：version.json 为 2.34');
+    ok(read('package.json').version === '2.34', 'v2.25：package.json 为 2.34');
+    ok(initial.version === '2.34', 'v2.25：initialState.json 为 2.34');
+    ok(migrateSeg2.includes("next.version = '2.34'"), 'v2.25：migrate 升级版本号为 2.34');
   }
 
   // ========== v2.20：死事件激活 / 条件修正 / 频率 / 设置页按钮 ==========
@@ -1577,7 +1577,7 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(stateSrc.includes('savedAt: saveTimeStamp()') && stateSrc.includes('saveMonth: state.month'),
       'v2.21 CR-04：写盘时记录真实时间与游戏内月/日');
     const slotSrc = readFileSync('src/data/initialState.json', 'utf8');
-    ok(JSON.parse(slotSrc).version === '2.33', 'v2.25：初始存档版本 2.33');
+    ok(JSON.parse(slotSrc).version === '2.34', 'v2.25：初始存档版本 2.34');
 
     // CR-05：静修逐日推进与遇挂起即停
     const s = E.freshState(); s.phase = 'playing'; s.day = 5; s.resources.tainted = 0;
@@ -2191,17 +2191,17 @@ console.log('\n12) v2.28 视觉语法');
     'modal_brew.webp', 'modal_audit.webp', 'modal_stage.webp', 'modal_visitor.webp',
     'panorama_lingfang.webp', 'scroll_road.webp',
     'ornament_corner.png', 'ornament_divider.png', 'ornament_border.png',
-    'road_strip_fine.webp',
+    'road_strip_empty.webp',
     'marker_paper.png', 'marker_hire.png', 'marker_beast.png',
   ];
   const missingImgs = newImgs.filter(n =>
     !existsSync(join('public/assets/final', n)) || !existsSync(join('public/assets/placeholder', n)));
   ok(missingImgs.length === 0, `v2.28：14 张新图 final/placeholder 双目录齐全（缺 ${missingImgs.join(',') || '无'}）`);
 
-  ok(readFileSync('version.json', 'utf8').includes('2.33')
-    && readFileSync('package.json', 'utf8').includes('2.33')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.33')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.33'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.34')
+    && readFileSync('package.json', 'utf8').includes('2.34')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.34')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.34'"),
     'v2.28：版本号四处同步');
 }
 
@@ -2258,10 +2258,10 @@ console.log('\n13) v2.29 资源接线');
   ok(/hub:\s*'lingfang'/.test(readFileSync('src/App.tsx', 'utf8')), 'v2.29：玄圃玉主页改用全景场景');
   ok(sceneSrc2.includes("data-pano"), 'v2.29：SceneBackdrop 已标记全景图（用于构图与压暗）');
 
-  ok(readFileSync('version.json', 'utf8').includes('2.33')
-    && readFileSync('package.json', 'utf8').includes('2.33')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.33')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.33'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.34')
+    && readFileSync('package.json', 'utf8').includes('2.34')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.34')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.34'"),
     'v2.29：版本号四处同步');
 }
 
@@ -2887,9 +2887,9 @@ console.log('\n34) v2.33 十二项整改');
   const animSrc = readSrc('src/styles/anim-v232.css');
   ok(!courierSrc.includes('ship-route') && !animSrc.includes('ship-route'),
     'V33-03：运单路线图 DOM 与 CSS 已全部清除');
-  ok(readSrc('src/engine/newAssets.ts').includes("ROAD_STRIP = 'road_strip_fine.webp'")
+  ok(readSrc('src/engine/newAssets.ts').includes("ROAD_STRIP = 'road_strip_empty.webp'")
     && !readSrc('src/engine/newAssets.ts').includes('ROAD_STRIP_ALT'),
-    'V33-03：ROAD_STRIP 指向精细驿道，死常量已清理');
+    'V34-04：ROAD_STRIP 指向无人空路版，死常量仍无');
   // V33-03 连带：简版路线图撤掉后，JourneyProgress 成为驿传页唯一的行程表达，
   // 必须自己接住 V32-20 的「关界面动效」开关（「运单移动」属七类动效之一）
   const jpSrc = readSrc('src/components/JourneyProgress.tsx');

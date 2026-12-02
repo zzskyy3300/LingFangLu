@@ -18,6 +18,11 @@ type Props = {
  * v2.33 V33-13：三位固定 NPC 立绘（900×1350 全身像）已随素材清理撤除，
  * 立绘位只剩「头像放大 + 轻微模糊」一档，因此统一走 --fallback 降级样式。
  *
+ * v2.34 V34-02：**「头像放大」才是需要模糊的那一档**，不能一刀切。
+ * 之前 --fallback 无条件带 blur(1.2px)+opacity.8，导致访客立绘（真立绘）
+ * 也一律被糊掉；现在只有「拿人脉头像放大的兜底」才加 --soft，
+ * 访客立绘走清晰分支（600×900 素材 + object-fit: contain）。
+ *
  * v2.33 V33-05：扩展叠放模式 —— 多张图同在 DOM 内交叉淡入淡出，
  * 切换时不会出现空白帧。
  */
@@ -26,10 +31,12 @@ export function PortraitSlot({ contactId, imageName, side = 'right', images, act
   // v2.33 V33-05：叠放模式优先；单图模式保持原行为
   const stack = images && images.length > 0 ? images : null;
   if (!fallback && !stack) return null;
+  // v2.34 V34-02：只有「无专属立绘、拿头像放大」时才柔化
+  const soft = !stack && !imageName && !!contactId;
 
   return (
     <div
-      className={`portrait-slot portrait-slot--fallback ${side === 'left' ? 'portrait-slot--left' : ''}`}
+      className={`portrait-slot portrait-slot--fallback${soft ? ' portrait-slot--soft' : ''}${side === 'left' ? ' portrait-slot--left' : ''}`}
       aria-hidden="true"
       data-testid="portrait-slot"
     >

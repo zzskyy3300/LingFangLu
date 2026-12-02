@@ -95,6 +95,13 @@ export function GlobalInfoBar({ state, onHearing, onClose, notice }: {
           天衡警戒 <b className={state.heat >= HEAT_CONFIG.threshold ? 'gib-danger' : ''}>{state.heat}</b>
           <small>/{HEAT_CONFIG.threshold}</small>
         </span>
+        {/* v2.34 V34-03：× 关闭按钮移到窗口右上角（第 1 行最右端，绝对定位贴 10px）。
+            窗口是 frame:false，没有系统标题栏，这个 × 事实承担「关闭窗口」的角色，
+            因此位置对齐系统关闭按钮的常规位置。行为与 V33-10 完全一致：三键确认窗。 */}
+        <button className="gib-close"
+          title="关闭游戏" aria-label="关闭游戏"
+          data-testid="gib-close"
+          onClick={onClose}>×</button>
       </div>
       <div className="gib-row gib-row-2">
         <span>阶段进程：</span>
@@ -118,16 +125,12 @@ export function GlobalInfoBar({ state, onHearing, onClose, notice }: {
         {isBlackMarketDay(state.day) && <span className="res black-market-badge">黑市暗涌期</span>}
       </div>
 
-      {/* 行4：证据计数 + 仙盟听证 + 关闭 */}
+      {/* 行4：证据计数 + 仙盟听证（v2.34 V34-03：× 已上移到第 1 行窗口右上角） */}
       <div className="gib-strip" data-testid="gib-strip">
         <span className="muted">证据 {state.evidence.length}/3</span>
         <span className="muted" data-testid="stage-progress" style={{ marginLeft: 12 }}>{stageProgressText(state)}</span>
-        {/* v2.33 V33-10：× 关闭按钮，在「仙盟听证」左侧 */}
-        <button className="gib-close" style={{ marginLeft: 'auto' }}
-          title="关闭游戏" aria-label="关闭游戏"
-          data-testid="gib-close"
-          onClick={onClose}>×</button>
         <button className="small"
+          style={{ marginLeft: 'auto' }}
           disabled={!canHear}
           title={canHear ? '查看结局要求后申请仙盟听证' : '至少需 2 份证据'}
           data-testid="hearing-open"

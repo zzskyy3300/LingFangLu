@@ -212,9 +212,17 @@ button.small {
   letter-spacing: .02em;
 }
 
-/* v2.33 V33-10：顶栏 × 关闭按钮（方形 + 金边，与顶栏深底幽灵钮风格一致）
-   顶栏按钮走 .app-shell.in-game .gib-strip button 的深底幽灵规则，已有浅字 ✓ */
+/* v2.34 V34-03：顶栏 × 关闭按钮 —— 从「行 4 右端」挪到「窗口右上角」。
+   窗口是 frame:false，没有系统标题栏，这个 × 事实承担关闭窗口的角色，
+   所以按系统关闭按钮的常规位置贴在右上角内侧 10px，与第 1 行同一水平线。
+   绝对定位 → 不参与行内布局，顶栏高度（--gib-h）不受影响。
+   注意：按钮已离开 .gib-strip，v2.33 那套「.gib-strip button 幽灵钮」规则不再命中它，
+   因此这里把深底幽灵样式**自带一份**，视觉与行 4 的「仙盟听证」完全一致。 */
 .gib-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
   width: 26px;
   height: 24px;
   padding: 0;
@@ -223,7 +231,27 @@ button.small {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  --btn-face: transparent;
+  --btn-edge: transparent;
+  --btn-depth: transparent;
+  border: 1px solid rgba(176, 139, 62, .46);
+  border-radius: 2px;
+  background: transparent;
+  color: rgba(236, 230, 214, .90);
+  box-shadow: none;
+  text-shadow: none;
 }
+.gib-close::after { display: none; }
+.gib-close:hover:not(:disabled) {
+  border-color: rgba(176, 139, 62, .82);
+  background: rgba(176, 139, 62, .16);
+  color: #fbf6e8;
+  translate: none;
+}
+.gib-close:active:not(:disabled) { translate: none; }
+/* 第 1 行右侧留出 × 的位（26px 按钮 + 10px 边距 + 8px 间隙），
+   窄窗口下天衡警戒换行，而不是被按钮压住 */
+.app-shell.in-game .gib-row-1 { padding-right: 44px; }
 
 /* 深底构件上的按钮：立体厚度收掉，只留金线幽灵钮 */
 .app-shell.in-game .gib-strip button,
@@ -292,11 +320,16 @@ button.small {
    弹窗是可滚动容器，绝对定位的轴会跟着内容滚到中间（v2.28 效果图踩过）。
    --------------------------------------------------------------- */
 .modal-backdrop { backdrop-filter: blur(3px); }
+/* v2.34 V34-01：顶部切片从「112px 压扁整幅」改为「176px 按原比例只露上半幅」。
+   旧参数 background-size: 100% 112px 把 1440×810（比例 1.78）硬压进 660×112（比例 5.89），
+   横向拉伸 3.3 倍，主体只剩一条糊影 —— 修好图片路径后仍然「白得发空」。
+   现在改用 100% auto：按宽度等比缩放（660 宽 → 371 高），只露顶部 176px（约占画面上半幅），
+   主体刚好落在可见区内，下方由融纸渐变接到纸面。 */
 .modal[data-art] {
   --modal-art: none;
   position: relative;
   max-width: 660px;
-  padding: 124px 26px 24px;
+  padding: 176px 26px 24px;
   border: 1px solid rgba(176, 139, 62, .58);
   border-radius: 3px;
   background-color: rgba(251, 250, 245, .98);
@@ -307,20 +340,24 @@ button.small {
     linear-gradient(90deg, transparent, var(--gold-leaf), transparent),
     /* 四角回纹 */
     var(--corner-art, none),
-    /* 切片底缘融纸 */
+    /* 切片底缘融纸：176px 处完全融进纸色 */
     linear-gradient(to bottom,
       rgba(251, 250, 245, 0) 0,
-      rgba(251, 250, 245, .34) 68px,
-      rgba(251, 250, 245, .93) 100px,
-      rgba(251, 250, 245, 1) 112px),
+      rgba(251, 250, 245, .10) 96px,
+      rgba(251, 250, 245, .72) 146px,
+      rgba(251, 250, 245, .97) 172px,
+      rgba(251, 250, 245, 1) 176px),
     /* 场景切片 */
     var(--modal-art);
   background-size:
     100% 2px,
     100% 2px,
     30px 30px, 30px 30px, 30px 30px, 30px 30px,
-    100% 112px,
-    100% 112px;
+    /* 融纸层必须铺满整个 padding-box：背景层只在自身 background-size 盒内绘制，
+       若这里写死 176px，切片图（1440×810 按宽缩放后高 ≈371px）就会从 176px 以下
+       重新露出来，压在标题和正文背后。px 停靠点是绝对的，所以铺满后 176px 以下仍是纯纸色。 */
+    100% 100%,
+    100% auto;
   background-position:
     left bottom,
     left top,
@@ -431,7 +468,8 @@ button.small {
   content: var(--confirm-mark, '预演');
   position: absolute;
   right: 26px;
-  top: 132px;
+  /* v2.34 V34-01：切片从 112px 加到 176px，印鉴随之下移，避免压在图上 */
+  top: 184px;
   transform: rotate(-12deg);
   font-size: 26px;
   letter-spacing: .3em;

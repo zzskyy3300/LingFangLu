@@ -457,8 +457,8 @@ report.push(`[v2.17 虚线已移除] ${dock217 && dock217.svgHidden ? '✅ 虚�
 report.push(`[v2.17 目的地背景图] ${dock217 && dock217.themed && /dock_(sect|guild|ghost)\.png/.test(dock217.bg) ? '✅ 按目的地加载背景（'+(dock217.bg.match(/dock_\w+\.png/)||[''])[0]+'）' : '❌ '+JSON.stringify(dock217)}`);
 // v2.28：行程轨道改成精细驿道图 + 菱形节点，不再有红竖条/方框
 const dockRoad = await evaluate(`(()=>{const t=document.querySelector('.journey-route');if(!t)return null;const cs=getComputedStyle(t);return {bg:cs.backgroundImage||'',size:cs.backgroundSize||'',h:Math.round(t.getBoundingClientRect().height),nodes:t.querySelectorAll('.journey-node').length};})()`);
-// v2.33 V33-03：底图已由「空路驿道」换为「精细驿道」road_strip_fine，空图已下架
-report.push(`[v2.28 驿道行旅] ${dockRoad && /road_strip_fine\.webp/.test(dockRoad.bg) && !/road_strip_empty/.test(dockRoad.bg) && dockRoad.h>0 && dockRoad.nodes===5 ? '✅ 精细驿道底图 + 5 枚菱形节点（高'+dockRoad.h+'px）' : '❌ '+JSON.stringify(dockRoad)}`);
+// v2.34 V34-04：底图回归「无人空路」road_strip_empty（v2.33 V33-03 误换成带行旅人物的 fine 版，已撤回）
+report.push(`[v2.28 驿道行旅] ${dockRoad && /road_strip_empty\.webp/.test(dockRoad.bg) && !/road_strip_fine/.test(dockRoad.bg) && dockRoad.h>0 && dockRoad.nodes===5 ? '✅ 无人空路驿道底图 + 5 枚菱形节点（高'+dockRoad.h+'px）' : '❌ '+JSON.stringify(dockRoad)}`);
 // v2.19 CR-02：深底浅字标签必须关闭白色描边、且不加粗（可读性修复）
 const darkText = await evaluate(`(()=>{
   const pick=(sel)=>{const el=document.querySelector(sel);if(!el)return null;const cs=getComputedStyle(el);return {sel,shadow:cs.textShadow,weight:cs.fontWeight,size:cs.fontSize,color:cs.color,bg:cs.backgroundColor};};
@@ -635,6 +635,22 @@ await sleep(350);
 const courierImg = await evaluate(`(()=>{const imgs=[...document.images].filter(i=>(i.getAttribute('src')||'').includes('/final/marker_'));return imgs.map(i=>({src:(i.getAttribute('src')||'').split('/').pop(),ok:i.complete&&i.naturalWidth>0}));})()`);
 const courierBad = courierImg.filter(x => !x.ok);
 report.push(`[v2.10 运输图标] ${courierImg.length >= 1 && courierBad.length === 0 ? '✅ ' + courierImg.length + ' 张运输方式图标来自 final 且加载正常' : '❌ ' + JSON.stringify(courierImg)}`);
+// ===== v2.34 V34-04：道路底图必须是「无人空路」版 =====
+// 意见 15 第 4 条：这两张底图以前是没有人只有道路的图，v2.33 V33-03 误换成带行旅人物的精细版。
+// 两个挂载点（驿传页大图 / 运单浮窗 compact）共用 JourneyProgress，这里查驿传页即可。
+const v234Road = await evaluate(`(()=>{
+  const els=[...document.querySelectorAll('.journey-route')];
+  // 兜底：驿传页若当前无在途运单，.journey-route 不会挂载，改为全文档扫描任何引用了 road_strip 的元素
+  const any=[...document.querySelectorAll('*')].filter(e=>((getComputedStyle(e).backgroundImage)||'').includes('road_strip'));
+  return {count:els.length,
+          bg:els.map(e=>getComputedStyle(e).backgroundImage),
+          anyCount:any.length,
+          anyBg:any.map(e=>getComputedStyle(e).backgroundImage)};
+})()`);
+const v234RoadBg = [...(v234Road.bg || []), ...(v234Road.anyBg || [])].join(' ');
+const v234RoadHit = (v234Road.count >= 1 || v234Road.anyCount >= 1);
+const v234RoadOk = v234RoadHit && v234RoadBg.includes('road_strip_empty.webp') && !v234RoadBg.includes('road_strip_fine.webp');
+report.push(`[v2.34 道路底图无人版] ${v234RoadOk ? '✅ ' + (v234Road.count >= 1 ? v234Road.count + ' 处驿道底图' : '全文档 ' + v234Road.anyCount + ' 处底图') + '均指向 road_strip_empty.webp（无人空路），未再引用带人物的 fine 版' : '❌ ' + JSON.stringify(v234Road)}`);
 await clickText('返回玄圃玉', false);
 
 // v2.8 访客订单：库存满足可交货，不满足则灰显
@@ -646,6 +662,20 @@ const visitorHint = await evaluate(`(()=>{const b=document.querySelector('[data-
 report.push(`[访客灰显原因] ${visitorHint.includes('库存缺') ? '✅ 卡片显示库存缺口提示' : '❌ ' + visitorHint}`);
 const visitorAvatars = await evaluate(`(()=>{const imgs=[...document.images].filter(i=>(i.getAttribute('src')||'').includes('/final/visitor_'));return {total:imgs.length,broken:imgs.filter(i=>!i.complete||i.naturalWidth===0).length};})()`);
 report.push(`[v2.12 访客头像] ${visitorAvatars.total > 0 && visitorAvatars.broken === 0 ? '✅ ' + visitorAvatars.total + ' 张访客头像来自 final' : '❌ ' + JSON.stringify(visitorAvatars)}`);
+// ===== v2.34 V34-02：访客立绘按展示尺寸重出（600×900）+ 去掉一刀切模糊 =====
+// 旧素材 96×120 被拉到 200×400（3.3 倍），还叠了 blur(1.2px) —— 两个原因叠加才那么糊。
+const v234Portrait = await evaluate(`(()=>{
+  const slot=document.querySelector('[data-testid=portrait-slot]');
+  if(!slot) return {err:'no slot'};
+  const img=slot.querySelector('img');
+  if(!img) return {err:'no img'};
+  const cs=getComputedStyle(img); const r=slot.getBoundingClientRect();
+  return {nw:img.naturalWidth,nh:img.naturalHeight,filter:cs.filter,fit:cs.objectFit,
+          slot:[Math.round(r.width),Math.round(r.height)],src:(img.getAttribute('src')||'').split('/').pop()};
+})()`);
+const v234PortraitOk = v234Portrait && v234Portrait.nw >= 600 && v234Portrait.nh >= 900
+  && v234Portrait.filter === 'none' && v234Portrait.fit === 'contain';
+report.push(`[v2.34 访客立绘清晰度] ${v234PortraitOk ? '✅ 立绘 ' + v234Portrait.nw + '×' + v234Portrait.nh + '（展示位 ' + v234Portrait.slot.join('×') + '），无 blur 滤镜，object-fit: contain 不裁头肩' : '❌ ' + JSON.stringify(v234Portrait)}`);
 await clickText('返回玄圃玉', false);
 
 // v2.7 A-01~A-05 功德堂消业 UI
@@ -726,6 +756,35 @@ report.push(`[炼丹记录框] ${logLines >= 2 ? '✅ 历史记录 ' + logLines 
 await clickText('开炉');
 await sleep(500);
 await checkPage('17_alchemy_result');
+// ===== v2.34 V34-01：弹窗顶部切片（根因修复 + 176px 版式）=====
+// 病灶：assetUrl() 返回相对地址，塞进 CSS 变量后被 dist/assets/index-*.css 二次拼接成
+//       dist/assets/assets/… → 404（v2.28 起 12 个弹窗 + 四角回纹全部静默不显示）。
+// 这里直接读**真实弹窗**的 computed style，并真的把那张图 new Image() 加载一次。
+const v234Art = await evaluate(`(async()=>{
+  const m=document.querySelector('.modal[data-art]');
+  if(!m) return {err:'no modal'};
+  const cs=getComputedStyle(m);
+  const bi=cs.backgroundImage||'';
+  const found=bi.match(/url\\(["']?([^"')]+)["']?\\)/g)||[];
+  const last=found.length?found[found.length-1].replace(/^url\\(["']?/,'').replace(/["']?\\)$/,''):'';
+  const loaded=await new Promise(res=>{const i=new Image();i.onload=()=>res({w:i.naturalWidth,h:i.naturalHeight});i.onerror=()=>res({w:0,h:0});i.src=last;});
+  const shell=document.querySelector('.app-shell');
+  const corner=shell?getComputedStyle(shell,'::after').backgroundImage:'';
+  const layers=(cs.backgroundSize||'').split(',').map(s=>s.trim());
+  return {bi,last,loaded,size:cs.backgroundSize,sizeLast:layers[layers.length-1]||'',
+          sizeFade:layers[layers.length-2]||'',pad:cs.paddingTop,corner,
+          doubleAssets:bi.includes('assets/assets/')||corner.includes('assets/assets/')};
+})()`);
+// 注意：computed style 会把 `100% auto` 折叠成 `100%`，所以不能断言字符串里含 auto，
+// 而是断言最后一层（切片层）宽度为百分比、且**不是固定像素高度**（v2.33 的 100% 112px 会带 px）。
+// 第二层要求：融纸渐变层必须铺满整个 padding-box（不带 px），否则切片图（按宽缩放后高 ≈371px）
+// 会从 176px 以下重新露出来、压在标题和正文背后——这是只有截图才看得见的坑。
+const v234ArtOk = v234Art && !v234Art.err && !v234Art.doubleAssets
+  && v234Art.loaded && v234Art.loaded.w === 1440 && v234Art.loaded.h === 810
+  && /%/.test(v234Art.sizeLast||'') && !/\d+px/.test(v234Art.sizeLast||'')
+  && /%/.test(v234Art.sizeFade||'') && !/\d+px/.test(v234Art.sizeFade||'')
+  && v234Art.pad === '176px';
+report.push(`[v2.34 弹窗切片] ${v234ArtOk ? '✅ 切片地址无 assets/assets/ 双重拼接，实图加载 ' + v234Art.loaded.w + '×' + v234Art.loaded.h + '，切片层 background-size=' + v234Art.sizeLast + '（宽度按比例、高度不定死），融纸层 ' + v234Art.sizeFade + ' 铺满整框不露切片，顶部留白 ' + v234Art.pad + '，四角回纹同样可解析' : '❌ ' + JSON.stringify(v234Art)}`);
 
 // 黑市窗口：注入存档为第 27 天，账房顶栏应显示黑市标识
 await clickText('返回玄圃玉', false);
@@ -751,7 +810,7 @@ const p02After = await evaluate(readP02Qty);
 report.push(`[v2.3.1 发货扣货] ${picked && dispatchClicked && p02Before === 3 && p02After === 2 ? '✅ 发货 1 单成品 3→2，仅扣一次（双重扣货已修复）' : '⚠ 发货前=' + p02Before + ' 发货后=' + p02After + '（期望 3→2；picked=' + picked + ' dispatch=' + dispatchClicked + '）'}`);
 // 版本一致性
 const versionOk = await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('sanxiu_flow_slot_1')||'{}');return s.version;})()`);
-report.push(`[版本号] ${versionOk === '2.33' ? '✅ 存档版本 2.33' : '⚠ 存档版本=' + versionOk}`);
+report.push(`[版本号] ${versionOk === '2.34' ? '✅ 存档版本 2.34' : '⚠ 存档版本=' + versionOk}`);
 
 // ===== v2.5 新增 UI 巡检项 =====
 // 先回到账房（发货流程结束后停在驿传页）
@@ -1362,7 +1421,7 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   report.push(`[v2.33 途中事件收尾] ${v233Ev3 === 0 ? '✅ 点「继续」后弹窗关闭（不再需要点完还要再点一次）' : '❌ 仍剩 ' + v233Ev3 + ' 个模态'}`);
 }
 
-const summary = `自动 UI 巡检报告 v2.33\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
+const summary = `自动 UI 巡检报告 v2.34\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
 fs.writeFileSync(OUT + '/巡检报告.txt', summary, 'utf8');
 console.log(summary);
 console.log('截图目录:', OUT + '/shots');

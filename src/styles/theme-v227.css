@@ -346,7 +346,15 @@ h1, h2, h3 { font-weight: 500; }
   box-shadow: 0 0 0 1px rgba(176, 139, 62, .28);
 }
 .visitor-card:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* v2.34 V34-02：立绘位不再一律模糊。
+   访客立绘是真立绘（600×900 素材），要的是清晰 + 完整露出头肩，
+   所以 --fallback 只保留「撑满容器」的兜底语义，改成 contain 不裁头；
+   只有「拿人脉头像放大」的 --soft 分支才柔化，避免小头像放大后显得廉价。 */
 .portrait-slot--fallback .portrait-img {
+  object-fit: contain;
+  object-position: bottom center;
+}
+.portrait-slot--soft .portrait-img {
   filter: blur(1.2px);
   opacity: .8;
   object-fit: cover;
