@@ -63,13 +63,21 @@ async function waitBootReady(timeout = 10000) {
   return false;
 }
 const clickText = async (text, exact = true) => {
-  const expr = exact
-    ? `(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===${JSON.stringify(text)});if(b)b.click();return !!b;})()`
-    : `(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes(${JSON.stringify(text)}));if(b)b.click();return !!b;})()`;
-  const found = await evaluate(expr);
-  if (!found) console.warn('  [warn] 未找到按钮:', text);
+  const pick = exact
+    ? `[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===${JSON.stringify(text)})`
+    : `[...document.querySelectorAll('button')].find(x=>x.textContent.includes(${JSON.stringify(text)}))`;
+  const expr = `(()=>{const b=${pick};if(!b)return 'missing';if(b.disabled)return 'locked';b.click();return 'clicked';})()`;
+  // v2.33 V33-04：阿墨面板按钮在作揖序列期间是 disabled（约 720ms），
+  // 连点两个按钮时第二个会被静默吞掉 → 这里等待解禁后再点。
+  let res = 'missing';
+  for (let i = 0; i < 16; i++) {
+    res = await evaluate(expr);
+    if (res === 'clicked' || res === 'missing') break;
+    await sleep(120);
+  }
+  if (res !== 'clicked') console.warn('  [warn] 按钮未点中:', text, res);
   await sleep(300);
-  return found;
+  return res === 'clicked';
 };
 
 async function shot(name) {
@@ -88,9 +96,121 @@ async function shot(name) {
   }
 }
 
+// ============================================================================
+// v2.33 V33-11：按钮悬停对比度实测（WCAG 相对亮度，手写不引依赖）
+// ----------------------------------------------------------------------------
+// 三条实测教训（写错就会得出错误结论，测法与 scripts/hover-contrast-probe.mjs 严格一致）：
+//   ① 背景链从 el.parentElement 起 —— 把按钮自己算进去会二次合成，
+//      半透明底（slot-auto / assistant-more）的对比度会被算低一大截。
+//   ② 祖先底色要同时看 backgroundColor 与 backgroundImage ——
+//      .nav-rail / .notice-bar / .gib-strip 是用 background-image 画的深色渐变，
+//      只读 backgroundColor 会把它们当成浅底（近白字是对的，会被误判成不合格）。
+//   ③ 窗口 hidden 时 Input.dispatchMouseEvent 会被渲染器节流（实测 31 个按钮跑 2 分多钟），
+//      所以先开焦点模拟把节流压回毫秒级。
+// ============================================================================
+function srgb(c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+function lum(rgb) { const [r, g, b] = rgb.map(srgb); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
+function contrast(a, b) { const l1 = lum(a), l2 = lum(b); const hi = Math.max(l1, l2), lo = Math.min(l1, l2); return (hi + 0.05) / (lo + 0.05); }
+
+// 页面侧只负责「取色 + 合成」，WCAG 数学在 Node 侧手算（规则见上）。
+const CONTRAST_PAGE_FN = [
+  'function(el){',
+  '  const parse=(s)=>{const m=(s&&s.match(/rgba?\\([^)]+\\)/g))||[];return m.map(x=>x.match(/[\\d.]+/g).map(Number));};',
+  '  const comp=(fg,bg)=>{const a=fg[3]===undefined?1:fg[3];return [fg[0]*a+bg[0]*(1-a),fg[1]*a+bg[1]*(1-a),fg[2]*a+bg[2]*(1-a),1];};',
+  // ① 背景链从父元素起，不含按钮自身
+  '  const backdrop=(e)=>{',
+  '    let chain=[],n=e.parentElement;',
+  '    while(n&&n!==document.documentElement){chain.push(n);n=n.parentElement;}',
+  '    let base=[246,242,230,1];',
+  '    for(let i=chain.length-1;i>=0;i--){',
+  '      const cs=getComputedStyle(chain[i]);',
+  '      const c=parse(cs.backgroundColor)[0];',
+  '      if(c) base=comp(c,base);',
+  // ② 祖先的 background-image 画在 background-color 之上，按绘制顺序合成
+  '      const bi=cs.backgroundImage;',
+  '      if(bi&&bi!=="none"){const st=parse(bi);for(const s of st) base=comp(s,base);}',
+  '    }',
+  '    return base;',
+  '  };',
+  '  const cs=getComputedStyle(el);',
+  '  const bd=backdrop(el);',
+  '  const own=parse(cs.backgroundColor)[0];',
+  '  let base=own?comp(own,bd):bd;',
+  // ③ 按钮自身底色若是渐变，逐色标取最差值（最浅那端才是字真正压着的地方）
+  '  const bi=cs.backgroundImage;',
+  '  let layers;',
+  '  if(bi&&bi!=="none"){const st=parse(bi);layers=st.length?st.map(s=>comp(s,base)):[base];}',
+  '  else layers=[base];',
+  '  const fg=parse(cs.color)[0]||[0,0,0,1];',
+  '  return {fg:fg,layers:layers,fontSize:parseFloat(cs.fontSize),fontWeight:Number(cs.fontWeight),colorLabel:cs.color,bgLabel:cs.backgroundColor};',
+  '}'
+].join('\n');
+
+// 把页面取回的色值算成 WCAG 对比度（fg 压在每一层底色上，取最差值）
+function ratioOf(probe) {
+  if (!probe || !probe.layers || !probe.layers.length) return null;
+  const large = probe.fontSize >= 24 || (probe.fontSize >= 18.66 && probe.fontWeight >= 700);
+  const threshold = large ? 3 : 4.5;
+  let worst = Infinity;
+  for (const L of probe.layers) {
+    const a = probe.fg[3] === undefined ? 1 : probe.fg[3];
+    const fgOver = [probe.fg[0] * a + L[0] * (1 - a), probe.fg[1] * a + L[1] * (1 - a), probe.fg[2] * a + L[2] * (1 - a)];
+    const r = contrast(fgOver, L);
+    if (r < worst) worst = r;
+  }
+  return { ratio: Math.round(worst * 100) / 100, threshold, pass: worst >= threshold };
+}
+
+/**
+ * 扫当前页面上所有可见按钮：先测常态对比度，再用 CDP 真实移入触发 :hover 后复测。
+ * 返回 { rows, nFail, hFail }。
+ */
+async function sweepHoverContrast() {
+  await evaluate(`window.__v33probe = ${CONTRAST_PAGE_FN}; true`);
+  const btns = await evaluate(`(()=>{
+    const vw=innerWidth, vh=innerHeight;
+    const bs=[...document.querySelectorAll('button')].filter(b=>{
+      const r=b.getBoundingClientRect();
+      if(!(r.width>0&&r.height>0)) return false;
+      const cs=getComputedStyle(b);
+      if(cs.display==='none'||cs.visibility==='hidden'||cs.opacity==='0') return false;
+      const x=r.left+r.width/2, y=r.top+r.height/2;
+      return x>=0&&y>=0&&x<vw&&y<vh;
+    });
+    bs.forEach((b,i)=>b.setAttribute('data-v33i',String(i)));
+    return bs.map((b,i)=>({i:i,text:(b.textContent||'').trim().replace(/\\s+/g,' ').slice(0,14),cls:String(b.className||'').slice(0,44)}));
+  })()`);
+  const rows = [];
+  for (const b of btns) {
+    const sel = `[data-v33i="${b.i}"]`;
+    const normalRaw = await evaluate(`(()=>{const e=document.querySelector('${sel}');return e?window.__v33probe(e):null;})()`);
+    if (!normalRaw) continue;
+    const pos = await evaluate(`(()=>{const e=document.querySelector('${sel}');if(!e)return null;const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+    if (!pos) continue;
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pos.x, y: pos.y, button: 'none', buttons: 0 });
+    await sleep(80);
+    const hoverRaw = await evaluate(`(()=>{const e=document.querySelector('${sel}');return e?window.__v33probe(e):null;})()`);
+    rows.push({ ...b, normal: ratioOf(normalRaw), hover: ratioOf(hoverRaw) });
+  }
+  // 收尾：把鼠标挪回左上角，别把悬停态留在页面上影响后续断言
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2, button: 'none', buttons: 0 });
+  await sleep(80);
+  const nFail = rows.filter(r => r.normal && !r.normal.pass);
+  const hFail = rows.filter(r => r.hover && !r.hover.pass);
+  return { rows, nFail, hFail };
+}
+
+function reportHoverContrast(tag, res) {
+  const { rows, nFail, hFail } = res;
+  const bad = [...nFail.map(r => ({ r, w: '常态', v: r.normal.ratio })), ...hFail.map(r => ({ r, w: '悬停', v: r.hover.ratio }))];
+  report.push(`[v2.33 悬停对比度·${tag}] ${bad.length === 0
+    ? '✅ 常态 ' + (rows.length - nFail.length) + '/' + rows.length + '、悬停 ' + (rows.length - hFail.length) + '/' + rows.length + ' 全部达标（门槛 4.5:1，大字 3:1）'
+    : '❌ 常态不合格 ' + nFail.length + '、悬停不合格 ' + hFail.length + '：' + bad.map(x => x.w + ' ' + x.r.text + '(' + x.r.cls + ')=' + x.v).join(' | ')}`);
+}
+
 // 注入内容丰富的 v1.06 存档：预投满回气丹、在途运单、药圃作物、救济额度已用
 const st = {
-  version: '2.32', month: 3, day: 27, phase: 'playing', act: 2, stage: 2,
+  version: '2.33', month: 3, day: 27, phase: 'playing', act: 2, stage: 2,
   saveSlot: 1, freeRoam: false, endingSnapshot: null,
   unlockBatch: 'A2',
   npcStatus: { sectElder: [{ id: 'NS1', effect: 'glow', remainingMonths: 2 }], official: [], magicPatron: [], allianceWitness: [] },
@@ -255,6 +375,32 @@ async function checkPage(name) {
 const v223Boot = await evaluate(`(()=>{const b=document.querySelector('[data-testid=splash-enter]');const s=document.querySelector('[data-testid=splash-screen]');const l=document.querySelector('[data-testid=splash-loading]');return {ready:s&&s.getAttribute('data-boot-ready')==='true',disabled:b?b.disabled:null,text:b?b.textContent.trim():'',loading:!!l};})()`);
 report.push(`[v2.23 启动就绪门闩] ${v223Boot.ready && v223Boot.disabled === false && v223Boot.text === '进入游戏' && !v223Boot.loading ? '✅ 资源就绪后按钮放行、加载态消失' : '❌ ' + JSON.stringify(v223Boot)}`);
 
+// v2.33 V33-12：启动页按钮悬停不跳位 + 左半部可点
+// 位移改造后，全局 hover/active 改用独立的 translate 属性，不再覆盖元素自身的 transform 居中；
+// 因此悬停时左边缘必须纹丝不动（只允许上浮 1px），且按钮左半部仍能点到。
+{
+  const sRect = await evaluate(`(()=>{const b=document.querySelector('[data-testid=splash-enter]');if(!b)return null;const r=b.getBoundingClientRect();return {left:r.left,top:r.top,w:r.width,h:r.height,x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+  if (!sRect) {
+    report.push(`[v2.33 启动页按钮不跳位] ❌ 未找到启动按钮`);
+    report.push(`[v2.33 启动页按钮可点] ❌ 未找到启动按钮`);
+    report.push(`[v2.33 启动页左半部可点] ❌ 未找到启动按钮`);
+  } else {
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sRect.x, y: sRect.y, button: 'none', buttons: 0 });
+    await sleep(240);
+    const sAfter = await evaluate(`(()=>{const b=document.querySelector('[data-testid=splash-enter]');if(!b)return null;const r=b.getBoundingClientRect();const hit=document.elementFromPoint(${sRect.x}, ${sRect.y});return {left:r.left,top:r.top,hit:hit?hit.tagName.toLowerCase()+'.'+String(hit.className||''):'null',hitIsBtn:!!(hit&&(hit===b||b.contains(hit)))};})()`);
+    const dLeft = Math.abs(sAfter.left - sRect.left);
+    const dTop = sAfter.top - sRect.top;
+    report.push(`[v2.33 启动页按钮不跳位] ${dLeft <= 1 ? '✅ 悬停前后 Δleft=' + dLeft.toFixed(2) + 'px（居中不跳，仅上浮 ' + dTop.toFixed(2) + 'px）' : '❌ Δleft=' + dLeft.toFixed(2) + 'px（>1px，横向跳了半个身位）'}`);
+    report.push(`[v2.33 启动页按钮可点] ${sAfter.hitIsBtn ? '✅ elementFromPoint 命中按钮自身（' + sAfter.hit + '）' : '❌ 命中 ' + sAfter.hit + '（被别的元素盖住）'}`);
+    // 左半部按下 → 启动页应消失
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: sRect.left + sRect.w * 0.25, y: sRect.y, button: 'left', buttons: 1, clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: sRect.left + sRect.w * 0.25, y: sRect.y, button: 'left', buttons: 0, clickCount: 1 });
+    await sleep(600);
+    const gone = await evaluate(`!document.querySelector('[data-testid=splash-screen]')`);
+    report.push(`[v2.33 启动页左半部可点] ${gone ? '✅ 点左半部即进入标题页（按钮未被位移或遮挡）' : '❌ 点左半部未进入标题页'}`);
+  }
+}
+
 // v2.14 CR-02：启动主题图需点击「进入游戏」按钮才进入标题菜单
 await clickText('进入游戏');
 await sleep(400);
@@ -306,7 +452,8 @@ report.push(`[v2.17 虚线已移除] ${dock217 && dock217.svgHidden ? '✅ 虚�
 report.push(`[v2.17 目的地背景图] ${dock217 && dock217.themed && /dock_(sect|guild|ghost)\.png/.test(dock217.bg) ? '✅ 按目的地加载背景（'+(dock217.bg.match(/dock_\w+\.png/)||[''])[0]+'）' : '❌ '+JSON.stringify(dock217)}`);
 // v2.28：行程轨道改成精细驿道图 + 菱形节点，不再有红竖条/方框
 const dockRoad = await evaluate(`(()=>{const t=document.querySelector('.journey-route');if(!t)return null;const cs=getComputedStyle(t);return {bg:cs.backgroundImage||'',size:cs.backgroundSize||'',h:Math.round(t.getBoundingClientRect().height),nodes:t.querySelectorAll('.journey-node').length};})()`);
-report.push(`[v2.28 驿道行旅] ${dockRoad && /road_strip_empty\.webp/.test(dockRoad.bg) && dockRoad.h>0 && dockRoad.nodes===5 ? '✅ 精细驿道底图 + 5 枚菱形节点（高'+dockRoad.h+'px）' : '❌ '+JSON.stringify(dockRoad)}`);
+// v2.33 V33-03：底图已由「空路驿道」换为「精细驿道」road_strip_fine，空图已下架
+report.push(`[v2.28 驿道行旅] ${dockRoad && /road_strip_fine\.webp/.test(dockRoad.bg) && !/road_strip_empty/.test(dockRoad.bg) && dockRoad.h>0 && dockRoad.nodes===5 ? '✅ 精细驿道底图 + 5 枚菱形节点（高'+dockRoad.h+'px）' : '❌ '+JSON.stringify(dockRoad)}`);
 // v2.19 CR-02：深底浅字标签必须关闭白色描边、且不加粗（可读性修复）
 const darkText = await evaluate(`(()=>{
   const pick=(sel)=>{const el=document.querySelector(sel);if(!el)return null;const cs=getComputedStyle(el);return {sel,shadow:cs.textShadow,weight:cs.fontWeight,size:cs.fontSize,color:cs.color,bg:cs.backgroundColor};};
@@ -343,7 +490,7 @@ await clickText('救急与天衡');
 const reliefOk = await evaluate(`(()=>{const b=document.querySelector('.assistant-bubble');if(!b)return false;const full=[...b.querySelectorAll('[data-fulltext]')].map(e=>e.getAttribute('data-fulltext')).join('\\n');return (full+'\\n'+b.innerText).includes('天衡警戒');})()`);
 report.push(`[小童·救急与天衡] ${reliefOk ? '✅ 话题切换正常' : '❌ 话题切换失败'}`);
 // v2.32 V32-16：data-fulltext 必须与源文本一致（打字机不丢字）
-const assistantFulltext = await evaluate(`(()=>{const b=document.querySelector('.assistant-bubble');if(!b)return null;const ls=[...b.querySelectorAll('.assistant-line')];return {count:ls.length,all:ls.every(l=>{const f=l.getAttribute('data-fulltext');return typeof f==='string'&&f.startsWith('· ');}),mood:!!b.parentElement?.querySelector('.assistant-mood')};})()`);
+const assistantFulltext = await evaluate(`(()=>{const b=document.querySelector('.assistant-bubble');if(!b)return null;const ls=[...b.querySelectorAll('.assistant-line')];return {count:ls.length,all:ls.every(l=>{const f=l.getAttribute('data-fulltext');return typeof f==='string'&&f.startsWith('· ');}),noMoodBadge:!b.parentElement?.querySelector('.assistant-mood')};})()`);
 report.push(`[小童·打字机兼容] ${assistantFulltext && assistantFulltext.all ? '✅ 每行均带 data-fulltext 完整文本' : '❌ ' + JSON.stringify(assistantFulltext)}`);
 
 // v2.3.4：初始无弟子 + 张榜招人（放在消耗香火的流程之前，确保聘礼付得起）
@@ -473,7 +620,8 @@ report.push(`[v2.12 丹方录图标] ${codexImgs.total >= 5 && codexImgs.broken.
 await clickText('返回玄圃玉', false);
 
 // v2.10 阿墨头像：图片驱动（替换原内联 SVG），final 命中且加载成功
-const assistantImg = await evaluate(`(()=>{const i=document.querySelector('.assistant-avatar');if(!i||i.tagName!=='IMG')return null;const src=i.getAttribute('src')||'';return {isImg:true,assistant:src.includes('portrait_assistant.png'),final:src.includes('/final/'),ok:i.complete&&i.naturalWidth>0};})()`);
+// v2.33 V33-04：立绘已细分为四种情绪半身像 portrait_assistant_{calm|urgent|happy|tease}.png
+const assistantImg = await evaluate(`(()=>{const i=document.querySelector('.assistant-avatar');if(!i||i.tagName!=='IMG')return null;const src=i.getAttribute('src')||'';return {isImg:true,assistant:/portrait_assistant(_[a-z]+)?\\.png$/.test(src),final:src.includes('/final/'),ok:i.complete&&i.naturalWidth>0};})()`);
 report.push(`[v2.10 阿墨头像] ${assistantImg && assistantImg.isImg && assistantImg.assistant && assistantImg.final && assistantImg.ok ? '✅ 立绘来自 final 且加载正常' : '❌ ' + JSON.stringify(assistantImg)}`);
 
 // v2.10 运输图标：驿传页运单缩略图来自 final
@@ -598,7 +746,7 @@ const p02After = await evaluate(readP02Qty);
 report.push(`[v2.3.1 发货扣货] ${picked && dispatchClicked && p02Before === 3 && p02After === 2 ? '✅ 发货 1 单成品 3→2，仅扣一次（双重扣货已修复）' : '⚠ 发货前=' + p02Before + ' 发货后=' + p02After + '（期望 3→2；picked=' + picked + ' dispatch=' + dispatchClicked + '）'}`);
 // 版本一致性
 const versionOk = await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('sanxiu_flow_slot_1')||'{}');return s.version;})()`);
-report.push(`[版本号] ${versionOk === '2.32' ? '✅ 存档版本 2.32' : '⚠ 存档版本=' + versionOk}`);
+report.push(`[版本号] ${versionOk === '2.33' ? '✅ 存档版本 2.33' : '⚠ 存档版本=' + versionOk}`);
 
 // ===== v2.5 新增 UI 巡检项 =====
 // 先回到账房（发货流程结束后停在驿传页）
@@ -962,8 +1110,19 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   await injectSave(`s=>{s.phase='playing';s.month=3;s.day=8;s.contracts=(s.contracts||[]).map(c=>({...c,status:'accepted',dueMonth:8}));if(!s.contracts.length)s.contracts=[{id:'c2',title:'青云宗·周明求购清心丹',faction:'sect',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:8,rewardTainted:120,karmaGain:0,requiredRank:1,status:'accepted',preferredEffects:[]}];s.shipments=[{id:'SH_PROBE',contractId:s.contracts[0].id,contractIds:[s.contracts[0].id],courier:'paper',route:'long',productIds:['P01'],departDay:3,totalDays:6,elapsedDays:2,presetSuccess:true,note:'纸人信使',pendingEvent:null,failed:false,payloads:[{productId:'P01',quality:3,effects:[],qty:1}]}];s.flags={...s.flags,pendingArrival:[],pendingEventId:'',pendingJourney:false,pendingBlackMarket:'',pendingSeasonLine:''};}`);
   await clickText('驿传', false);
   await sleep(700);
-  const v232Route = await evaluate(`(()=>{const r=document.querySelector('[data-testid=ship-route]');return r?{walker:!!r.querySelector('.ship-route-walker'),nodes:r.querySelectorAll('.ship-route-node').length,left:r.querySelector('.ship-route-walker')?.style.left||''}:null;})()`);
-  report.push(`[v2.32 运单路线图] ${v232Route && v232Route.walker && v232Route.nodes === 2 && /%$/.test(v232Route.left) ? '✅ 起点/终点/移动标记齐备，位置绑 shipmentProgress（' + v232Route.left + '）' : '❌ ' + JSON.stringify(v232Route)}`);
+  // v2.33 V33-03：运单路线图（简版 DOM + CSS）已整段撤除，改由精细驿道底图（JourneyProgress）承担行程表达
+  const v233Route = await evaluate(`(()=>{const txt=document.body.innerText;const routes=[...document.querySelectorAll('.journey-route')];return {
+    routeDom:document.querySelectorAll('[data-testid=ship-route]').length,
+    walker:document.querySelectorAll('.ship-route-walker').length,
+    journey:routes.length,
+    nodeCounts:routes.map(r=>r.querySelectorAll('.journey-node').length),
+    marker:!!document.querySelector('.journey-route > img'),
+    pct:/行程\\s*\\d+%/.test(txt)
+  };})()`);
+  const v233RouteOk = v233Route.routeDom === 0 && v233Route.walker === 0 && v233Route.journey > 0
+    && v233Route.nodeCounts.length === v233Route.journey && v233Route.nodeCounts.every(n => n === 5)
+    && v233Route.marker && v233Route.pct;
+  report.push(`[v2.33 运单路线图已撤] ${v233RouteOk ? '✅ 简版路线图 DOM/标记已清零，改用精细驿道底图（' + v233Route.journey + ' 处 · 每处 5 枚节点 · 行程% 仍在）' : '❌ ' + JSON.stringify(v233Route)}`);
 
   // V32-15：抵达飘字取 FulfillResult.paid
   await injectSave(`s=>{s.phase='playing';s.contracts=(s.contracts||[]).map(c=>({...c,status:'accepted',dueMonth:8}));if(!s.contracts.length)s.contracts=[{id:'c2',title:'青云宗·周明求购清心丹',faction:'sect',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:8,rewardTainted:120,karmaGain:0,requiredRank:1,status:'accepted',preferredEffects:[]}];s.shipments=[{id:'SH_PROBE',contractId:s.contracts[0].id,contractIds:[s.contracts[0].id],courier:'paper',route:'long',productIds:['P01'],departDay:3,totalDays:6,elapsedDays:5,presetSuccess:true,note:'纸人信使',pendingEvent:null,failed:false,payloads:[{productId:'P01',quality:3,effects:[],qty:1}]}];s.flags={...s.flags,pendingArrival:['SH_PROBE'],pendingEventId:'',pendingJourney:false,pendingBlackMarket:'',pendingSeasonLine:''};}`);
@@ -975,6 +1134,17 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   const v232Flash = await evaluate(`(()=>{const e=document.querySelector('[data-testid=dock-arrival-flash]');return e?e.textContent.trim():'';})()`);
   report.push(`[v2.32 抵达飘字] ${v232ArrivalModal && /^因果 \+[0-9]+$/.test(v232Flash) ? '✅ 结算后浮「' + v232Flash + '」（数值取 FulfillResult.paid）' : '❌ ' + JSON.stringify({ modal: v232ArrivalModal, flash: v232Flash })}`);
   report.push(`[v2.32 资源飘字弹跳] ${v232Float.float && v232Float.up && v232Float.changed ? '✅ 顶栏飘「' + v232Float.float + '」并挂 res-up 弹跳（因果增加方向正确）' : '❌ ' + JSON.stringify(v232Float)}`);
+  // v2.33 V33-08：履约提示卡可手动关闭 + 同屏上限 3 张 + 未加任何解释性小字
+  const v233Flash = await evaluate(`(()=>{const cs=[...document.querySelectorAll('[data-testid=dock-flash]')];const c=cs[0];if(!c)return null;
+    const close=c.querySelector('[data-testid=dock-flash-close]');
+    const body=c.querySelector('.dock-flash-body');
+    const bt=(body?body.innerText:'');
+    return {cards:cs.length,hasClose:!!close,closeText:close?close.textContent.trim():'',body:bt.replace(/\\s+/g,' ').slice(0,60),
+      hasTimeNote:bt.indexOf('不占用游戏时间')>=0};})()`);
+  report.push(`[v2.33 履约提示卡可关闭] ${v233Flash && v233Flash.hasClose && v233Flash.closeText === '×' && v233Flash.cards <= 3 && !v233Flash.hasTimeNote ? '✅ 卡片有 × 关闭按钮（同屏 ' + v233Flash.cards + ' 张 ≤ 3），未加「不占用游戏时间」小字（正文：' + v233Flash.body + '）' : '❌ ' + JSON.stringify(v233Flash)}`);
+  // v2.33 V33-08：飘字必须在卡片上方（DOM 顺序），物理上不可能重叠
+  const v233Order = await evaluate(`(()=>{const d=document.querySelector('.shipment-dock');if(!d)return null;const kids=[...d.children].map(e=>e.className||'');const fi=kids.findIndex(k=>k.indexOf('dock-arrival-flash')>=0);const ci=kids.findIndex(k=>k.indexOf('dock-flash')>=0);return {flashIdx:fi,cardIdx:ci,ok:fi>=0&&ci>=0&&fi<ci};})()`);
+  report.push(`[v2.33 飘字置于卡片上方] ${v233Order && v233Order.ok ? '✅ 抵达飘字 DOM 在履约卡之前（序号 ' + v233Order.flashIdx + ' < ' + v233Order.cardIdx + '），两者不重叠' : '❌ ' + JSON.stringify(v233Order)}`);
 
   // V32-18：事件场景图标 + 选项图标 + 结果反馈
   await injectSave(`s=>{s.phase='playing';s.flags={...s.flags,pendingEventId:'ev_audit',pendingJourney:false,pendingArrival:[],pendingBlackMarket:'',pendingSeasonLine:''};}`);
@@ -1012,8 +1182,10 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   // V32-20：关闭「界面动效」后，七类动效全停，但数字/文字/明细/按钮完全可用
   {
     await evaluate(`(()=>{localStorage.setItem('sanxiu_anim','off');return true;})()`);
-    await injectSave(`s=>{s.phase='playing';s.contracts=(s.contracts||[]).map(c=>({...c,status:'accepted',dueMonth:8}));if(!s.contracts.length)s.contracts=[{id:'c2',title:'青云宗·周明求购清心丹',faction:'sect',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:8,rewardTainted:120,karmaGain:0,requiredRank:1,status:'accepted',preferredEffects:[]}];s.shipments=[{id:'SH_PROBE',contractId:s.contracts[0].id,contractIds:[s.contracts[0].id],courier:'paper',route:'long',productIds:['P01'],departDay:3,totalDays:6,elapsedDays:5,presetSuccess:true,note:'纸人信使',pendingEvent:null,failed:false,payloads:[{productId:'P01',quality:3,effects:[],qty:1}]},{id:'SH_ROUTE',contractId:s.contracts[0].id,contractIds:[s.contracts[0].id],courier:'paper',route:'long',productIds:['P01'],departDay:3,totalDays:6,elapsedDays:2,presetSuccess:true,note:'纸人信使',pendingEvent:null,failed:false,payloads:[{productId:'P01',quality:3,effects:[],qty:1}]}];s.brew={inputs:[{herbId:'HERB_GANLUGEN',slot:'main'},{herbId:'HERB_YUNLING',slot:'side'}],heat:'medium'};s.flags={...s.flags,pendingArrival:['SH_PROBE'],pendingEventId:'',pendingJourney:false,pendingBlackMarket:'',pendingSeasonLine:''};}`);
+    // 顶栏基数必须在「注入带待结算运单的存档」之前取：pendingArrival 会在载入时
+    // 立刻结算并写入因果，注入后再读就已经是结算后的数，前后相等、断言失效。
     const taintedBefore = await evaluate(`(()=>{const b=document.querySelector('.gib-topbar .res b');return b?b.textContent.trim():'';})()`);
+    await injectSave(`s=>{s.phase='playing';s.contracts=(s.contracts||[]).map(c=>({...c,status:'accepted',dueMonth:8}));if(!s.contracts.length)s.contracts=[{id:'c2',title:'青云宗·周明求购清心丹',faction:'sect',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:8,rewardTainted:120,karmaGain:0,requiredRank:1,status:'accepted',preferredEffects:[]}];s.shipments=[{id:'SH_PROBE',contractId:s.contracts[0].id,contractIds:[s.contracts[0].id],courier:'paper',route:'long',productIds:['P01'],departDay:3,totalDays:6,elapsedDays:5,presetSuccess:true,note:'纸人信使',pendingEvent:null,failed:false,payloads:[{productId:'P01',quality:3,effects:[],qty:1}]},{id:'SH_ROUTE',contractId:s.contracts[0].id,contractIds:[s.contracts[0].id],courier:'paper',route:'long',productIds:['P01'],departDay:3,totalDays:6,elapsedDays:2,presetSuccess:true,note:'纸人信使',pendingEvent:null,failed:false,payloads:[{productId:'P01',quality:3,effects:[],qty:1}]}];s.brew={inputs:[{herbId:'HERB_GANLUGEN',slot:'main'},{herbId:'HERB_YUNLING',slot:'side'}],heat:'medium'};s.flags={...s.flags,pendingArrival:['SH_PROBE'],pendingEventId:'',pendingJourney:false,pendingBlackMarket:'',pendingSeasonLine:''};}`);
     await clickText('确认结算并关闭', false);
     await sleep(600);
     // ① 顶栏资源：数字照常变化，但不飘字、不弹跳
@@ -1024,17 +1196,17 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
     await clickText('进入炼丹台', false);
     await sleep(700);
     const offFurnace = await evaluate(`(()=>({flame:document.querySelectorAll('.alchemy-furnace .flame').length,flying:document.querySelectorAll('.herb-flying').length,furnace:!!document.querySelector('[data-testid=alchemy-furnace]'),heat:(document.querySelector('.heat-options')?.innerText||'').replace(/\\s+/g,' ').slice(0,20),herbs:document.querySelectorAll('.herb-name').length,slots:(document.querySelector('.tasting-lines')?.innerText||'').replace(/\\s+/g,' ').slice(0,20)}))()`);
-    // ③ 驿传：位移暂停，但起点/终点节点与货名仍在
+    // ③ 驿传：精细驿道底图、节点与行程百分比仍在，且标记位移过渡已停（V32-20「运单移动」）
     await clickText('驿传', false);
     await sleep(700);
-    const offRoute = await evaluate(`(()=>{const r=document.querySelector('[data-testid=ship-route]');if(!r)return null;const w=r.querySelector('.ship-route-walker');return {nodes:r.querySelectorAll('.ship-route-node').length,paused:w?w.className.includes('paused'):null,txt:(r.innerText||'').replace(/\\s+/g,' ').slice(0,24)};})()`);
-    // ④ 阿墨：不挂表情角标，但气泡文字仍在
-    const offBoy = await evaluate(`(()=>({mood:document.querySelectorAll('.assistant-mood').length,txt:(document.querySelector('.assistant-bubble')?.innerText||'').replace(/\\s+/g,' ').slice(0,18),fulltext:document.querySelectorAll('.assistant-bubble [data-fulltext]').length}))()`);
+    const offRoute = await evaluate(`(()=>{const r=document.querySelector('.journey-route');if(!r)return null;const m=r.querySelector('img');return {routes:document.querySelectorAll('.journey-route').length,nodes:r.querySelectorAll('.journey-node').length,marker:!!m,static:!!r.classList.contains('journey-static'),markerStatic:!!(m&&m.classList.contains('journey-static')),txt:(document.body.innerText||'').replace(/\\s+/g,' ').slice(0,40),hasPct:/行程\\s*\\d+%/.test(document.body.innerText||'')};})()`);
+    // ④ 阿墨：无 emoji 角标（V33-04 已退场），但气泡文字与 data-fulltext 仍在
+    const offBoy = await evaluate(`(()=>({mood:document.querySelectorAll('.assistant-mood').length,avatar:!!document.querySelector('.assistant-avatar'),txt:(document.querySelector('.assistant-bubble')?.innerText||'').replace(/\\s+/g,' ').slice(0,18),fulltext:document.querySelectorAll('.assistant-bubble [data-fulltext]').length}))()`);
     const offOk = offRes.num && offRes.num !== taintedBefore && offRes.float === 0 && !/res-changed|res-up|res-down/.test(offRes.cls)
       && offFurnace.flame === 0 && offFurnace.flying === 0 && offFurnace.furnace && offFurnace.herbs > 0 && offFurnace.heat
-      && offRoute && offRoute.nodes === 2 && offRoute.paused === true
-      && offBoy.mood === 0 && offBoy.txt && offBoy.fulltext > 0;
-    report.push(`[v2.32 关动效后文字可用] ${offOk ? '✅ 关 sanxiu_anim：顶栏数字仍变（' + taintedBefore + '→' + offRes.num + '）但不飘字不弹跳；炉火/投料位移/运单位移/阿墨角标全停，炉台、火候、药材架、驿道节点、气泡文字与 data-fulltext 全在' : '❌ ' + JSON.stringify({ offRes, offFurnace, offRoute, offBoy })}`);
+      && offRoute && offRoute.routes > 0 && offRoute.nodes === 5 && offRoute.marker && offRoute.hasPct && offRoute.static && offRoute.markerStatic
+      && offBoy.mood === 0 && offBoy.avatar && offBoy.txt && offBoy.fulltext > 0;
+    report.push(`[v2.32 关动效后文字可用] ${offOk ? '✅ 关 sanxiu_anim：顶栏数字仍变（' + taintedBefore + '→' + offRes.num + '）但不飘字不弹跳；炉火/投料位移/运单位移/阿墨角标全停，炉台、火候、药材架、驿道底图与节点、气泡文字与 data-fulltext 全在' : '❌ ' + JSON.stringify({ offRes, offFurnace, offRoute, offBoy })}`);
     await evaluate(`(()=>{localStorage.setItem('sanxiu_anim','on');return true;})()`);
     // 复位后重载（prefs 缓存在模块级 Map 里，不重载读不到 'on'）
     ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
@@ -1046,12 +1218,148 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
     await sleep(800);
   }
 
-  // V32-13/16/17：顶栏资源弹跳 class、阿墨表情角标、坊内区域标签
-  const v232Misc = await evaluate(`(()=>({res:!!document.querySelector('.gib-topbar .res'),mood:!!document.querySelector('.assistant-mood'),zone:[...document.querySelectorAll('.workshop-zone')].map(e=>e.textContent).join('/'),ledger:!!document.querySelector('.workshop-point[data-task=ledger]'),fulltext:document.querySelectorAll('.assistant-bubble [data-fulltext]').length}))()`);
-  report.push(`[v2.32 顶栏/坊内/阿墨] ${v232Misc.res && v232Misc.mood && v232Misc.zone && v232Misc.ledger && v232Misc.fulltext > 0 ? '✅ 资源条/表情角标/区域标签/账房行/data-fulltext 齐备（' + v232Misc.zone + '）' : '❌ ' + JSON.stringify(v232Misc)}`);
+  // V32-13/16/17：顶栏资源弹跳 class、坊内区域标签
+  // v2.33 V33-04：阿墨的 emoji 角标已退场 —— 改判「无角标 + 四种情绪半身像可取到」
+  const v232Misc = await evaluate(`(()=>({res:!!document.querySelector('.gib-topbar .res'),zone:[...document.querySelectorAll('.workshop-zone')].map(e=>e.textContent).join('/'),ledger:!!document.querySelector('.workshop-point[data-task=ledger]'),fulltext:document.querySelectorAll('.assistant-bubble [data-fulltext]').length,badge:document.querySelectorAll('.assistant-mood').length,avatar:!!document.querySelector('.assistant-avatar'),avatarSrc:(document.querySelector('.assistant-avatar')?.getAttribute('src')||'').split('/').pop()||''}))()`);
+  const v233MoodImgs = await evaluate(`(async()=>{const names=['portrait_assistant_calm.png','portrait_assistant_urgent.png','portrait_assistant_happy.png','portrait_assistant_tease.png'];const load=(n)=>new Promise(res=>{const im=new Image();im.onload=()=>res(im.naturalWidth>0);im.onerror=()=>res(false);im.src=new URL('assets/final/'+n,document.baseURI).href;});const arr=await Promise.all(names.map(load));return names.filter((n,i)=>arr[i]);})()`);
+  report.push(`[v2.32 顶栏/坊内/阿墨] ${v232Misc.res && v232Misc.zone && v232Misc.ledger && v232Misc.fulltext > 0 ? '✅ 资源条/区域标签/账房行/data-fulltext 齐备（' + v232Misc.zone + '）' : '❌ ' + JSON.stringify(v232Misc)}`);
+  report.push(`[v2.33 阿墨无角标/四情绪像] ${v232Misc.badge === 0 && v232Misc.avatar && v233MoodImgs.length === 4 && /portrait_assistant_(calm|urgent|happy|tease)\.png$/.test(v232Misc.avatarSrc) ? '✅ 无 emoji 角标，当前立绘 ' + v232Misc.avatarSrc + '，四种情绪半身像均可取到（' + v233MoodImgs.length + '/4）' : '❌ ' + JSON.stringify({ ...v232Misc, moodImgs: v233MoodImgs })}`);
 }
 
-const summary = `自动 UI 巡检报告 v2.32\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
+// ============================================================================
+// v2.33 新增断言组（V33-01 / 02 / 07 / 09 / 11）
+// ----------------------------------------------------------------------------
+// 可见性自检在文件开头（:46-53）—— hidden 时 rAF 被停掉，hover 实测会被节流到分钟级。
+// ============================================================================
+{
+  // 悬停实测需要「窗口可见 + 有焦点」，否则 CDP 的 mouseMoved 会被渲染器节流
+  try { await send('Emulation.setFocusEmulationEnabled', { enabled: true }); } catch {}
+  try { await send('Page.setWebLifecycleState', { state: 'active' }); } catch {}
+
+  const injectV33 = async (mutate) => {
+    ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
+    await sleep(1800);
+    await waitBootReady();
+    await evaluate(`(()=>{const k='sanxiu_flow_slot_1';const s=JSON.parse(localStorage.getItem(k));(${mutate})(s);const d=JSON.stringify(s);localStorage.setItem(k,d);localStorage.setItem('sanxiu_flow_save_v1',d);localStorage.setItem('sanxiu_flow_last_slot','1');return true;})()`);
+    ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
+    await sleep(2200);
+    await waitBootReady();
+    await clickText('进入游戏', false);
+    await sleep(400);
+    await clickText('继续上次进度', false);
+    await sleep(800);
+  };
+
+  // ---------------------------------------------------------------------
+  // V33-01 / V33-02：待履约契约的交期三档标识 + 月份中文化
+  // ---------------------------------------------------------------------
+  await injectV33(`s=>{s.phase='playing';s.month=3;s.day=8;s.shipments=[];s.contracts=[
+    {id:'cV1',title:'青云宗·周明求购清心丹',faction:'sect',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:2,rewardTainted:120,karmaGain:0,requiredRank:1,status:'accepted',preferredEffects:[]},
+    {id:'cV2',title:'落霞谷·求购回气丹',faction:'guild',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:3,rewardTainted:130,karmaGain:0,requiredRank:1,status:'accepted',preferredEffects:[]},
+    {id:'cV3',title:'鬼市·密购一炉',faction:'ghost',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:5,rewardTainted:140,karmaGain:0,requiredRank:1,status:'accepted',preferredEffects:[]}
+  ];}`);
+
+  // 悬停对比度①：账房主界面 —— 顶栏 / 左栏 / 通知条 / 坊内 / 运单浮窗 全家桶
+  reportHoverContrast('账房', await sweepHoverContrast());
+
+  await clickText('货卷', false);
+  await sleep(500);
+  await clickText('履约与封装', false);
+  await sleep(600);
+  const v233Due = await evaluate(`(()=>{
+    const txt=document.body.innerText||'';
+    const cards=[...document.querySelectorAll('.card')].map(c=>c.innerText||'');
+    const due=cards.filter(t=>t.indexOf('交期')>=0);
+    return {
+      due2:due.some(t=>t.indexOf('交期 第二月')>=0),
+      due3:due.some(t=>t.indexOf('交期 第三月')>=0),
+      due5:due.some(t=>t.indexOf('交期 第五月')>=0),
+      expired:(txt.match(/已过期 · 抵达折价半收/g)||[]).length,
+      dueNow:(txt.match(/本月到期/g)||[]).length,
+      arabic:(txt.match(/第\\s*\\d+\\s*月/g)||[]).slice(0,5),
+      cards:due.length
+    };
+  })()`);
+  report.push(`[v2.33 交期三档标识] ${v233Due.due2 && v233Due.due3 && v233Due.due5 && v233Due.expired === 1 && v233Due.dueNow === 1 && v233Due.cards === 3 ? '✅ 交期第二月/三月/五月已中文化；已过期 1 份、本月到期 1 份、远期无标识（交期卡片 ' + v233Due.cards + ' 张）' : '❌ ' + JSON.stringify(v233Due)}`);
+  report.push(`[v2.33 月份全中文] ${v233Due.arabic.length === 0 ? '✅ 履约页无「第N月」式阿拉伯月份' : '❌ 仍有阿拉伯月份：' + v233Due.arabic.join(', ')}`);
+  // 悬停对比度②：履约与封装页 —— 契约卡按钮 / 撤令 / 发货
+  reportHoverContrast('履约与封装', await sweepHoverContrast());
+
+  // 悬停对比度③：丹卷/炼丹台 —— 投料 chip / 火候档 / 药材架
+  await clickText('丹卷', false);
+  await sleep(500);
+  await clickText('进入炼丹台', false);
+  await sleep(800);
+  reportHoverContrast('炼丹台', await sweepHoverContrast());
+
+  // ---------------------------------------------------------------------
+  // V33-09：月末四区演出时长未被误改（≈2.2 秒）+ 明细默认收起、按钮无小字
+  // ---------------------------------------------------------------------
+  await injectV33(`s=>{s.phase='playing';s.month=3;s.day=28;s.flags={...s.flags,pendingAuditResult:{score:72,rating:'良',details:['测试明细一','测试明细二'],ledger:['香火 +120'],chronicle:[],eventId:null}};}`);
+  // 「声明时长」只能从构建产物 CSS 读：animation 简写里含 var(--ease-out)，
+  // CSSOM 会把 animation-duration 等长属性置空（pending-substitution），
+  // 只有读原始样式文本才拿得到设计值 .7s。
+  const v233CssHref = await evaluate(`(()=>{const l=document.querySelector('link[rel=stylesheet]');return l?l.href:'';})()`);
+  let v233DeclaredRaw = null;
+  if (v233CssHref && v233CssHref.startsWith('file:///')) {
+    const v233CssPath = decodeURIComponent(v233CssHref.slice('file:///'.length)).replace(/\//g, '\\');
+    try {
+      const v233Css = fs.readFileSync(v233CssPath, 'utf8');
+      const v233M = v233Css.match(/\.audit-scene\s*\{[^}]*animation:auditScenePop\s+([\d.]+m?s)/);
+      if (v233M) v233DeclaredRaw = v233M[1];
+    } catch (e) { /* 读不到就退回运行时实测值 */ }
+  }
+  const v233Anim = await evaluate(`(()=>{
+    const scenes=[...document.querySelectorAll('.audit-scene')];
+    if(!scenes.length) return {scenes:0};
+    const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const narrow=innerWidth<=900;
+    const rows=scenes.map(el=>({d:el.style.getPropertyValue('--d'),cd:getComputedStyle(el).animationDelay,cdur:getComputedStyle(el).animationDuration}));
+    const lastDelay=parseFloat(rows[rows.length-1].d)||0;
+    const effDur=parseFloat(rows[0].cdur)||0;
+    return {scenes:scenes.length,rows:rows,reduce:reduce,narrow:narrow,
+      delays:rows.map(r=>r.d).join('/'),
+      lastDelay:lastDelay,
+      effectiveTotal:+(lastDelay+effDur).toFixed(3)};
+  })()`);
+  const v233DeclaredDur = parseFloat(v233DeclaredRaw) || 0;
+  const v233DeclaredTotal = +((v233Anim.lastDelay || 0) + v233DeclaredDur).toFixed(3);
+  const v233TimeOk = v233Anim.scenes === 4 && v233DeclaredDur > 0
+    && v233DeclaredTotal >= 2.15 && v233DeclaredTotal <= 2.25
+    && v233Anim.delays === '0s/0.5s/1s/1.5s'
+    && (v233Anim.reduce || v233Anim.narrow
+      ? v233Anim.effectiveTotal <= (v233Anim.lastDelay || 0) + 0.05
+      : Math.abs(v233Anim.effectiveTotal - v233DeclaredTotal) < 0.05);
+  report.push(`[v2.33 月末演出时长] ${v233TimeOk ? '✅ 四区场景 ' + v233Anim.scenes + ' 个，间隔 ' + v233Anim.delays + '，单段 ' + v233DeclaredRaw + ' → 整段演出 ' + v233DeclaredTotal.toFixed(2) + 's（≈2.2s，未被误压成 1s）' + (v233Anim.reduce || v233Anim.narrow ? '（当前环境降级' + (v233Anim.reduce ? '·reduced-motion' : '') + (v233Anim.narrow ? '·窄屏' : '') + '，即时表现 ' + v233Anim.effectiveTotal.toFixed(2) + 's）' : '') : '❌ ' + JSON.stringify({ ...v233Anim, declaredRaw: v233DeclaredRaw, declaredTotal: v233DeclaredTotal })}`);
+  const v233Details = await evaluate(`(()=>{const d=document.querySelector('[data-testid=audit-details]');const b=document.querySelector('[data-testid=audit-skip-anim]');
+    return {hasDetails:!!d,open:d?d.open:null,btnText:b?b.textContent.trim():'',btnTitle:b?b.getAttribute('title'):null,
+      modalNote:(document.querySelector('.modal')?.innerText||'').indexOf('不占用游戏时间')>=0};})()`);
+  report.push(`[v2.33 月末明细折叠] ${v233Details.hasDetails && v233Details.open === false && v233Details.btnText === '展开明细' && !v233Details.btnTitle ? '✅ 默认收起，按钮文案「展开明细」、无 title 小字、未加解释性小字' : '❌ ' + JSON.stringify(v233Details)}`);
+
+  // ---------------------------------------------------------------------
+  // V33-07：途中事件「同一个弹窗的两种状态」—— 不再叠第二个模态
+  // ---------------------------------------------------------------------
+  await injectV33(`s=>{s.phase='playing';s.month=3;s.day=10;s.contracts=[
+    {id:'cJ1',title:'青云宗·求购清心丹',faction:'sect',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:5,rewardTainted:120,karmaGain:0,requiredRank:1,status:'accepted',preferredEffects:[]}
+  ];s.shipments=[{id:'SH_J',contractId:'cJ1',contractIds:['cJ1'],courier:'paper',route:'long',productIds:['P01'],departDay:3,totalDays:6,elapsedDays:2,presetSuccess:true,note:'纸人信使',pendingEvent:{id:'ev_bandit',title:'山匪劫掠',text:'山道上跳出一伙匪人。',options:[{id:'detour',label:'绕路（多耗 1 天）',effects:{days:1}},{id:'drop',label:'弃货（损失 1 份）',effects:{cargo:-1}},{id:'fight',label:'御敌',effects:{fightRoll:true}}]},failed:false,payloads:[{productId:'P01',quality:3,effects:[],qty:1}]}];}`);
+  const v233Ev1 = await evaluate(`(()=>{const ms=document.querySelectorAll('.modal-backdrop');const m=ms.length?ms[0]:null;return {
+    modals:ms.length,title:m?(m.querySelector('h2')?.innerText||''):'',choices:m?m.querySelectorAll('.choice-slip').length:0,
+    result:!!document.querySelector('[data-testid=journey-result-lines]'),cont:!!document.querySelector('[data-testid=journey-result-continue]')};})()`);
+  report.push(`[v2.33 途中事件弹窗] ${v233Ev1.modals === 1 && v233Ev1.choices >= 2 && !v233Ev1.result && !v233Ev1.cont ? '✅ 途中事件只弹 1 个模态，' + v233Ev1.choices + ' 个选项在位（' + v233Ev1.title + '）' : '❌ ' + JSON.stringify(v233Ev1)}`);
+  await evaluate(`(()=>{const b=document.querySelector('.modal .choice-slip');if(b)b.click();return !!b;})()`);
+  await sleep(900);
+  const v233Ev2 = await evaluate(`(()=>{const ms=document.querySelectorAll('.modal-backdrop');const m=ms.length?ms[0]:null;return {
+    modals:ms.length,title:m?(m.querySelector('h2')?.innerText||''):'',
+    lines:(document.querySelector('[data-testid=journey-result-lines]')?.innerText||''),
+    result:!!document.querySelector('[data-testid=journey-result-lines]'),cont:!!document.querySelector('[data-testid=journey-result-continue]')};})()`);
+  report.push(`[v2.33 途中事件二段式] ${v233Ev2.modals === 1 && v233Ev2.result && v233Ev2.cont && /处置结果/.test(v233Ev2.title) ? '✅ 点选后原地切结果态（' + v233Ev2.title + '：' + v233Ev2.lines + '），全程仍只有 1 个模态' : '❌ ' + JSON.stringify(v233Ev2)}`);
+  await evaluate(`(()=>{const b=document.querySelector('[data-testid=journey-result-continue]');if(b)b.click();return !!b;})()`);
+  await sleep(800);
+  const v233Ev3 = await evaluate(`document.querySelectorAll('.modal-backdrop').length`);
+  report.push(`[v2.33 途中事件收尾] ${v233Ev3 === 0 ? '✅ 点「继续」后弹窗关闭（不再需要点完还要再点一次）' : '❌ 仍剩 ' + v233Ev3 + ' 个模态'}`);
+}
+
+const summary = `自动 UI 巡检报告 v2.33\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
 fs.writeFileSync(OUT + '/巡检报告.txt', summary, 'utf8');
 console.log(summary);
 console.log('截图目录:', OUT + '/shots');

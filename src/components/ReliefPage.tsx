@@ -1,5 +1,6 @@
 import type { Action, GameState } from '../types/game';
 import { reliefVisible, canRelief } from '../engine/relief';
+import { monthLabel } from '../engine/data';
 import { AssetImage } from './AssetImage';
 
 interface Props {
@@ -39,7 +40,7 @@ export function ReliefPage({ state, dispatch, onBack }: Props) {
         </div>
       </div>
       {state.debt && (
-        <p className="black-market-badge">待还债务 {state.debt.amount} 香火，第 {state.debt.dueMonth} 月到期（{kinds.length} 层救济已记录）。</p>
+        <p className="black-market-badge">待还债务 {state.debt.amount} 香火，{monthLabel(state.debt.dueMonth)}到期（{kinds.length} 层救济已记录）。</p>
       )}
       <button onClick={onBack}>返回玄圃玉</button>
     </section>

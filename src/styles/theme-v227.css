@@ -329,6 +329,23 @@ h1, h2, h3 { font-weight: 500; }
   object-position: bottom center;
 }
 .portrait-fade { display: none; }
+/* v2.33 V33-05：访客立绘交叉淡入淡出（两张叠放，不出现空白） */
+.portrait-slot .portrait-img--stack {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity .6s var(--ease-out);
+}
+.portrait-slot .portrait-img--stack.is-active {
+  opacity: 1;
+}
+/* v2.33 V33-05：访客卡悬停高亮，与立绘切换同源 */
+.visitor-card { transition: background .2s, box-shadow .2s; }
+.visitor-card:hover, .visitor-card:focus-within {
+  background: rgba(176, 139, 62, .06);
+  box-shadow: 0 0 0 1px rgba(176, 139, 62, .28);
+}
+.visitor-card:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .portrait-slot--fallback .portrait-img {
   filter: blur(1.2px);
   opacity: .8;

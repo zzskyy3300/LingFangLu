@@ -35,61 +35,72 @@ export function RaidModal({ onChoose }: { onChoose: (optionId: string) => void }
   );
 }
 
-/** 途中事件弹窗：即时三选一/二选一 */
+/**
+ * 途中事件弹窗：即时三选一/二选一。
+ *
+ * v2.33 V33-07：改为**同一个弹窗的两种状态** —— 点选后原地切到结果态，
+ * 不再叠第二个模态（用户反馈「点完还要再点一次」）。
+ */
 export function JourneyEventModal({
-  shipment, state, onChoose
-}: { shipment: Shipment; state?: GameState; onChoose: (choiceId: string) => void }) {
+  shipment, state, onChoose, resultLines, onResultClose
+}: {
+  shipment: Shipment; state?: GameState; onChoose: (choiceId: string) => void;
+  /** v2.33 V33-07：结果态（点选后原地切换，不再叠第二个模态） */
+  resultLines?: string[];
+  onResultClose?: () => void;
+}) {
   const ev: JourneyEvent | null = shipment.pendingEvent ?? null;
-  if (!ev) return null;
+  const inResult = !!resultLines?.length;
+  // 结果态：即使 pendingEvent 已清空也要能渲染
+  if (!ev && !inResult) return null;
   // v2.32 V32-18：途中事件复用同一套场景图标映射
-  const visual = eventVisualOf(ev.id, ev.title);
+  const visual = ev ? eventVisualOf(ev.id, ev.title) : null;
+  const failed = inResult && resultLines!.some(l => l.includes('运送失败'));
+  const title = inResult
+    ? `${shipment.lastEventTitle ?? '途中事件'} · 处置结果`
+    : `${ev!.title} · 途中急报`;
   return (
     <div className="modal-backdrop">
       <div className="modal" data-art="1" data-kind="urgent"
-        style={modalArtVar(eventArt(ev.id)) as React.CSSProperties}>
-        <div className="event-scene" data-testid="event-scene">
-          <span className="event-scene-icon" aria-hidden="true">{visual.icon}</span>
-          <span className={`event-scene-block ${visual.color}`} aria-hidden="true" />
-        </div>
-        <h2>{ev.title} · 途中急报</h2>
-        <div className="journey-ticket">
-          <img src={`${import.meta.env.BASE_URL}assets/final/${MARKER_IMG[shipment.courier] ?? MARKER_IMG.hire}`} alt="运送方式" />
-          <span>驿票：{(() => {
-            const ct = state?.contracts.find(c => c.id === shipment.contractId);
-            return ct ? contractLabel(ct) : '在途运单';
-          })()} · 对应运单卡正在呼吸闪动</span>
-        </div>
-        <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }}>{ev.text}</p>
-        <div className="divider-line" />
-        <div className="ending-list">
-          {ev.options.map((o, i) => (
-            <button key={o.id} className="ending-card choice-slip"
-              data-tone={i === 0 ? 'risk' : i === 1 ? 'neutral' : 'safe'}
-              onClick={() => onChoose(o.id)}>{o.label}</button>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** v2.3.3 途中事件结果弹窗：三选一后显示结果，点确认关闭 */
-export function JourneyResultModal({ lines, onClose }: { lines: string[]; onClose: () => void }) {
-  if (!lines.length) return null;
-  const failed = lines.some(l => l.includes('运送失败'));
-  return (
-    <div className="modal-backdrop">
-      <div className="modal" data-art="1" data-kind="confirm"
-        style={modalArtVar(MODAL_ART.audit) as React.CSSProperties}>
-        <h2>{failed ? '运送失败' : '途中事件 · 处置结果'}</h2>
-        <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }}>{lines.join('；')}</p>
-        {failed && (
-          <p className="muted">货物已全数损失，运单停在原地不再结算。契约保留，可重新炼丹后再次发货。</p>
+        style={modalArtVar(eventArt(ev?.id ?? 'ev_road_audit')) as React.CSSProperties}>
+        {!inResult && ev && (
+          <>
+            <div className="event-scene" data-testid="event-scene">
+              <span className="event-scene-icon" aria-hidden="true">{visual!.icon}</span>
+              <span className={`event-scene-block ${visual!.color}`} aria-hidden="true" />
+            </div>
+            <h2>{title}</h2>
+            <div className="journey-ticket">
+              <img src={`${import.meta.env.BASE_URL}assets/final/${MARKER_IMG[shipment.courier] ?? MARKER_IMG.hire}`} alt="运送方式" />
+              <span>驿票：{(() => {
+                const ct = state?.contracts.find(c => c.id === shipment.contractId);
+                return ct ? contractLabel(ct) : '在途运单';
+              })()} · 对应运单卡正在呼吸闪动</span>
+            </div>
+            <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }}>{ev.text}</p>
+            <div className="divider-line" />
+            <div className="ending-list">
+              {ev.options.map((o, i) => (
+                <button key={o.id} className="ending-card choice-slip"
+                  data-tone={i === 0 ? 'risk' : i === 1 ? 'neutral' : 'safe'}
+                  onClick={() => onChoose(o.id)}>{o.label}</button>
+              ))}
+            </div>
+          </>
         )}
-        <div className="divider-line" />
-        <div className="actions">
-          <button className="seal" onClick={onClose}>确认</button>
-        </div>
+        {inResult && (
+          <>
+            <h2>{title}</h2>
+            <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }} data-testid="journey-result-lines">{resultLines!.join('；')}</p>
+            {failed && (
+              <p className="muted">货物已全数损失，运单停在原地不再结算。契约保留，可重新炼丹后再次发货。</p>
+            )}
+            <div className="divider-line" />
+            <div className="actions">
+              <button className="seal" data-testid="journey-result-continue" onClick={onResultClose}>继续</button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -330,6 +341,28 @@ export function ShipmentModal({
         {(error || !check.ok) && (
           <div className="warn-text" style={{ marginTop: 8 }}>{error || check.reason}</div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** v2.33 V33-10：× 关闭确认窗 —— 回到主界面 / 退出游戏 / 取消 */
+export function CloseConfirmModal({ onHome, onQuit, onCancel }: {
+  onHome: () => void; onQuit: () => void; onCancel: () => void;
+}) {
+  return (
+    <div className="modal-backdrop" onClick={onCancel}>
+      <div className="modal" data-art="1" data-kind="confirm"
+        style={modalArtVar(MODAL_ART.stage) as React.CSSProperties}
+        onClick={e => e.stopPropagation()}>
+        <h2>离开玄圃玉</h2>
+        <p className="muted">回到主界面会保存当前进度；退出游戏会保存当前进度后关闭程序。</p>
+        <div className="divider-line" />
+        <div className="actions">
+          <button className="seal" data-testid="close-home" onClick={onHome}>回到主界面</button>
+          <button className="ghost" data-testid="close-quit" onClick={onQuit}>退出游戏</button>
+          <button className="ghost" data-testid="close-cancel" onClick={onCancel}>取消</button>
+        </div>
       </div>
     </div>
   );

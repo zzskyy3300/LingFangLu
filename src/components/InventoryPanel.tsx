@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GameState, Contract, Courier, Route } from '../types/game';
-import { getProductDef, qualityName, effectName } from '../engine/data';
+import { getProductDef, qualityName, effectName, monthLabel } from '../engine/data';
 import { displayName } from '../engine/codex';
 import {
   canFulfill, estimateReward, matchedEffectCount, isContractInTransit, fulfillStacks
@@ -113,7 +113,16 @@ export function InventoryPanel({ state, onDispatch, onCancel, onBack }: Props) {
                   </div>
                 )}
                 <div className="meta">
-                  需求 {getProductDef(c.requiredProduct).name} · 品质≥{qualityName(c.minQuality)} · 数量 {c.quantity}<br />
+                  需求 {getProductDef(c.requiredProduct).name} · 品质≥{qualityName(c.minQuality)} · 数量 {c.quantity}
+                  {/* v2.33 V33-01：交期 + 三档到期标识（已过期 / 本月到期 / 无标识） */}
+                  · 交期 {monthLabel(c.dueMonth)}
+                  {c.dueMonth < state.month && (
+                    <span className="tag due-expired" style={{ marginLeft: 6 }}>已过期 · 抵达折价半收</span>
+                  )}
+                  {c.dueMonth === state.month && (
+                    <span className="tag q4" style={{ marginLeft: 6 }}>本月到期</span>
+                  )}
+                  <br />
                   基础酬劳 {c.rewardTainted} 因果灵石
                   {c.preferredEffects.length > 0 && (
                     <>

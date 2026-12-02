@@ -149,17 +149,24 @@ Electron 启动须清环境变量：`env -u ELECTRON_RUN_AS_NODE ./release/LingF
 ## 当前版本状态
 
 - **v2.33**（2026-12-02）：依据《灵坊录-修改意见14.docx》11 条意见 + 8 张配图 + 用户口头追加第 12 条，
-  产出**需求文档**：`docs/WorkBuddy交付_需求文档_流程验证版_v2.33.md`（约 1000 行，V33-01~12）。
-  **已确认版**（并入《灵坊录-修改意见14-21》答复，5 段 / 4 条款 + 1 政策），**仍未动产品代码**，下一步出开发文档。
-  git commit `abc9ba9` → `74329e2` → `da79f48`。
+  产出**需求文档** `docs/WorkBuddy交付_需求文档_流程验证版_v2.33.md`（V33-01~12，已确认版）
+  与**开发文档** `docs/WorkBuddy交付_开发文档_流程验证版_v2.33.md`（完整施工图）。
+  **已于 2026-12-02 按开发文档分 5 个阶段全部开发完毕**（V33-01~12 全落地，未中途停等确认）。
+  交付 `release/LingFang_v2.33/LingFang_v2.33.exe`。
+  验证：tsc+build 通过 / selfcheck **707 PASS** / e2e **151 PASS** /
+  ui-audit **163 项 0 个 ❌**（dev 版与打包版各跑一遍）/
+  hover-contrast-probe **常态 0/31 · 悬停 0/31** / asset-audit 通过。
+  git commit 链 `abc9ba9` → `74329e2` → `da79f48` → `12a1ace` → `d79c2bb` → `1197e28`（阶段 0 素材）→ v2.33 开发收口。
   核心判断：这批意见是**上线后实机复盘整改**，性质是**回撤 v2.32 做过头的地方**——
   V32-15 运单简版路线图盖住了 v2.28 的精细驿道图、V32-16 emoji 角标顶替阿墨精细表情。
-  三条新发现已写进需求文档：
+  三条新发现：
   ① `monthLabel(10)` 返回「第10月」（`CN_DIGITS[10]` 为 undefined 走了 `?? n`），
      正是用户看到的交期混写；另有 6 处硬编码阿拉伯数字月绕过 `monthLabel`。
   ② hover 深底深字病灶：全局 `button:hover` **只换底不换字**，
      浅底深字族按钮 hover 后变深底深字（实测 30/37 跌破 3:1）。
   ③ 启动页「进入游戏」hover 右移 **95.2px ≈ 2.52cm**，且**点击落空**（见下）。
+  ⚠ 另：真正的罪魁是 `global.css:42` 的 `button:hover:not(:disabled){ background: var(--teal) }`（特异性 (0,2,1)），
+  **不是**最初推演的 `grammar-v228.css:147` —— 已由 `scripts/hover-contrast-probe.mjs` 实测定案并改完。
 - **v2.32**（2026-12-02）：v2.26 复核发现「文档齐备、代码 0/27 条落地」，
   按用户方案 C（26 条一版全补）分五阶段补齐 V32-01~26。
   交付 `release/LingFang_v2.32/`；文档 `docs/WorkBuddy交付_{需求,开发}文档_流程验证版_v2.32.md`。
@@ -273,3 +280,30 @@ Electron 启动须清环境变量：`env -u ELECTRON_RUN_AS_NODE ./release/LingF
      各按自己脸高缩放会忽大忽小；脸心会随表情飘，也不能当锚点。
   ④ 「序列帧/兜底帧」是**有语义的**，兜底帧必须体现该动作（例：作揖兜底帧必须是合十前倾，不是持笔站立）。
   → 工具已固化在 `scripts/v233_cutout.py`（纯白底 + 棋盘格双模式，改脚本前先读注释）。
+- **⚠ `animation` 简写里含 `var()` → CSSOM 长属性读空**（v2.33 血泪）：
+  `.audit-scene { animation: auditScenePop .7s var(--ease-out) 1 both; }` 里 `var()` 让整个简写进入
+  pending-substitution，`rule.style.getPropertyValue('animation-duration')` 返回**空串**（不是 `0.7s`）。
+  → 读「设计值」必须读**构建产物 CSS 原文**（`dist/assets/index-*.css` 的 `animation:auditScenePop .7s ...`），
+  「即时表现」才用 `getComputedStyle(el).animationDuration`。
+  症状：断言拿到 `null`/`''`，误以为「时长被改成 0 了」。
+- **⚠ `pendingArrival` 是「载入即结算」，不是「点确认才结算」**：
+  巡检里若把顶栏因果基数取在 `injectSave()` **之后**，读到的已是结算后的数，前后必然相等 → 断言恒红。
+  → 基数必须取在注入**之前**。
+- **⚠ 带 `disabled={bowLock}` 的按钮会静默吞掉连点的第二次点击**：
+  v2.33 V33-04 的作揖序列锁按钮约 720ms（3 帧 × 180ms + 180ms）。
+  巡检连点两个按钮时第二个仍 disabled → 状态没切换 → 假红。
+  → `ui-audit.mjs` 的 `clickText()` 已改成「返回 'locked' 就等解禁再点」（最多等 ~2s）。
+- **⚠ `monthLabel()` 三位数要单独守卫**：`CN_DIGITS` 只到 9，
+  `monthLabel(100)` 会拼出 `undefined十月` → 加 `if (n > 99) return \`第${n}月\`;`。
+- **⚠ selfcheck 断言正则会命中 CSS 注释里的旧写法** → 断言前先 `stripCssComment()` 剥注释再匹配。
+- **⚠ heredoc 会吞掉正则反斜杠**：`cat > f << 'EOF'` 里的 `\s` / `\(` 会变成 `/s*var/` / `/(--teal/)`，
+  写完直接 `node --check` 才发现 → **写正则一律用 Edit 工具或 node 脚本，不用 heredoc**。
+- **⚠ 本机有两份「散修灵坊录」**：
+  `C:\Users\zs\WorkBuddy\spaces\2026_11_24_15-02-08\sanxiu-flow-prototype` 是**只到 v2.5 的旧副本**，
+  真实项目是 `D:\zs\WINproject\LinFangLu`。改文件前先 `cat version.json` 核对。
+- **⚠ `restResume` 续跑会被 reducer 的早退路径绕过**：
+  `DISMISS_JOURNEY_RESULT` / `DEBUG_SET` 都在 reducer 尾部之前 return。
+  → 把续跑抽成独立函数 `resumeRestIfPending(state)`，在 reducer 尾部 + 这两处显式调用。
+- **⚠ 概率型造数在 LCG 小种子上极不可靠**：
+  静修遇途中事件的概率只有 3.3% / 7.3%，遍历 400 个种子仍 0 命中。
+  → 放弃概率造数，改用 `DEBUG_SET` 注入 `restResume` **确定性**构造挂起态。

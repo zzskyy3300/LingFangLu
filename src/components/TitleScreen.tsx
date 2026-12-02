@@ -27,7 +27,7 @@ const phaseLabel: Record<string, string> = {
 function slotText(s: SaveSlotInfo): string {
   if (!s.month) return '无存档';
   const ending = s.ending ? ` · 结局 ${s.ending}` : '';
-  const base = `${s.isAuto ? '每月自动 · ' : ''}第${s.month}月 · 第${s.act}幕${s.stageName ? `（${s.stageName}）` : ''} · ${phaseLabel[s.phase] ?? s.phase}${ending}`;
+  const base = `${s.isAuto ? '每月自动 · ' : ''}${monthLabel(s.month)} · 第${s.act}幕${s.stageName ? `（${s.stageName}）` : ''} · ${phaseLabel[s.phase] ?? s.phase}${ending}`;
   // v2.21 CR-04 / v2.22：游戏内存档日 + 真实保存时间；旧档补记时间会标注「首次识别」
   const day = s.saveDay ? ` · 存档第${s.saveDay}天` : '';
   const time = s.savedAt
@@ -116,7 +116,7 @@ export function TitleScreen({ slots, endingSnapshots, lastSlot, onNew, onLoad, o
             <h3>结局快照（只看结局时刻，不影响进度存档）</h3>
             {endingSnapshots.map(s => (
               <button key={s.slot} className="slot-row" onClick={() => onLoadSnapshot(s.slot)}>
-                <b>槽位 {s.slot}</b> · 结局 {s.ending} · 第{s.month}月 · 功德 {s.merit} · 业障 {s.karma}
+                <b>槽位 {s.slot}</b> · 结局 {s.ending} · {monthLabel(s.month)} · 功德 {s.merit} · 业障 {s.karma}
               </button>
             ))}
             <div className="buttons">

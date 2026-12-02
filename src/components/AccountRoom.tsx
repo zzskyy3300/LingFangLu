@@ -25,13 +25,8 @@ export function AccountRoom({ state, onNavigate, tab, onTab, onRest }: Props) {
   const weatherHint = tempMod > 0 ? '炉温 +10%，成丹率 +5%'
     : tempMod < 0 ? '炉温 -10%，成丹率 -5%' : '炉温持平';
   const recentLogs = state.log.slice(-5).reverse();
-  const pendingKey = ['pendingEventId', 'pendingJourney', 'pendingJourneyResult', 'pendingArrival',
-    'pendingRaid', 'pendingAuditResult', 'pendingStage', 'pendingStageHint', 'pendingBetrayal',
-    'pendingBlackMarket', 'pendingSeasonLine'].find(k => {
-      const v = state.flags[k];
-      return Array.isArray(v) ? v.length > 0 : !!v;
-    });
-  const restDisabled = !!pendingKey || state.phase !== 'playing' || !onRest;
+  // v2.33 V33-06：解除 pendingKey 禁用 —— 静修遇事弹窗，处理后自动续跑（需求第 2 条）
+  const restDisabled = state.phase !== 'playing' || !onRest;
 
   return (
     <div>
@@ -166,9 +161,8 @@ export function AccountRoom({ state, onNavigate, tab, onTab, onRest }: Props) {
           <div className="card" data-testid="rest-section" style={{ marginTop: 4 }}>
             <div className="title">功课学问 · 静修</div>
             <div className="meta">
-              无事可做时可静修数日，让药圃成熟、运单在途推进。期间若遇需决断之事会弹出窗口，静修随即中止。静修不消耗香火，也不额外回复状态。
+              无事可做时可静修数日，让药圃成熟、运单在途推进。期间若遇需决断之事会弹出窗口。静修不消耗香火，也不额外回复状态。
               {String(state.flags.restSummary ?? '') && <><br /><b>{String(state.flags.restSummary)}</b></>}
-              {pendingKey && <><br /><span className="warn-text">当前有事项待决断，暂不可静修</span></>}
             </div>
             <div className="actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button className="small" data-testid="rest-1" disabled={restDisabled} onClick={() => onRest?.(1)}>静修 1 天</button>

@@ -1,5 +1,5 @@
 import type { GameState, Shipment } from '../types/game';
-import { getShipmentMethod, getProductDef, contractFactionName } from '../engine/data';
+import { getShipmentMethod, getProductDef } from '../engine/data';
 import { contractLabel } from '../engine/contracts';
 import { getEventTitle } from '../engine/events';
 import { shipmentProgress, shipmentDaysLeft } from '../engine/time';
@@ -7,10 +7,6 @@ import { isBlackMarketArrival } from '../engine/blackMarket';
 import { AssetImage } from './AssetImage';
 import { JourneyProgress } from './JourneyProgress';
 import { assetUrl, MARKER_IMG, SCROLL_ROAD } from '../engine/newAssets';
-import { useAnim } from '../utils/prefs';
-
-/** v2.32 V32-15：路线图两端图标（起点坊市 / 终点买家势力） */
-const FACTION_NODE: Record<string, string> = { sect: '🏯', guild: '🏛', ghost: '🎭' };
 
 interface Props {
   state: GameState;
@@ -23,8 +19,6 @@ export function CourierPage({ state, onBack, onRemoveFailed }: Props) {
   const shipments = state.shipments;
   const activeCount = shipments.filter(s => !s.failed).length;
   const failedCount = shipments.length - activeCount;
-  // v2.32 V32-15/20：简版路线图与标记位移（位置仍绑 shipmentProgress，不改进度计算）
-  const animOn = useAnim();
   return (
     <div className="panel">
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
@@ -90,20 +84,7 @@ export function CourierPage({ state, onBack, onRemoveFailed }: Props) {
                   {s.note && <><br /><span className="muted">途中：{s.note}</span></>}
                 </div>
                 <div style={{ marginTop: 10 }}>
-                  {/* v2.32 V32-15：简版路线图（起点坊市 —— 终点买家势力） */}
-                  <div className="ship-route" data-testid="ship-route">
-                    <div className="ship-route-line" />
-                    <span className="ship-route-node start" title="玄圃玉坊市">🏠</span>
-                    <span className="ship-route-node end" title={ct ? contractFactionName(ct.faction) : '买家势力'}>
-                      {FACTION_NODE[ct?.faction ?? 'sect'] ?? '🏯'}
-                    </span>
-                    <AssetImage
-                      name={MARKER_IMG[s.courier] ?? MARKER_IMG.hire}
-                      alt=""
-                      className={`ship-route-walker${s.pendingEvent ? ' holding paused' : ''}${animOn ? '' : ' paused'}`}
-                      style={{ left: `${14 + pct * 0.72}%` }}
-                    />
-                  </div>
+                  {/* v2.33 V33-03：撤掉简版路线图，恢复精细驿道底图（JourneyProgress 内即用 SCROLL_ROAD） */}
                   <JourneyProgress pct={pct} courier={s.courier} paused={!!s.pendingEvent} />
                   <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
                     行程 {pct}% · 第 {Math.min(s.elapsedDays, s.totalDays)} / {s.totalDays} 天

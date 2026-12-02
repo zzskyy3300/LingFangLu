@@ -74,6 +74,8 @@ export function resolveJourney(
       msgs.push('御敌失利，损失货物 1 份');
     }
   }
+  // v2.33 V33-07：清空 pendingEvent 前先记住事件标题 —— 结果态与运单同屏时仍能显示标题
+  shipment.lastEventTitle = ev.title ?? '途中事件';
   shipment.pendingEvent = null;
   // v2.3.3：途中货全损 → 运单失败停住，不再抵达结算；契约保持已接，可重新炼丹发货
   if (shipment.productIds.length === 0) {

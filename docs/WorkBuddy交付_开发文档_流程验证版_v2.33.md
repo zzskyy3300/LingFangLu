@@ -2177,6 +2177,49 @@ function contrast(a, b) { const l1 = lum(a), l2 = lum(b); const hi = Math.max(l1
 
 ---
 
+### 7.5 ✅ 执行结果（2026-12-02 全阶段完成）
+
+按 §三~§七 分 5 个阶段连续执行完毕，中途未停等确认。最终数字：
+
+| 脚本 | 基线 | v2.33 | 结果 |
+|---|---|---|---|
+| `scripts/selfcheck.mjs` | 667 PASS | **707 PASS / 0 FAIL** | ↑ 40 项（V33 静态 + 行为断言） |
+| `scripts/e2e.cjs` | 143 PASS | **151 PASS / 0 FAIL** | ↑ 8 场景（V33-06 续跑 / V33-07 二段式） |
+| `scripts/ui-audit.mjs` | 123 项 0 失败 | **163 项 / 0 个 ❌** | ↑ 40 项（含 19 条 V33 新断言） |
+| `scripts/asset-audit.mjs` | 通过 | **通过**（在用 251 / 零引用 0 / 规格合规 255） | PENDING 剩 4 张（3 张 NPC 立绘 + 1 张降级兜底） |
+| `scripts/hover-contrast-probe.mjs` | 悬停不合格 31/31 | **悬停 0/31 · 常态 0/31** | 与 §4.1.4 预期数字完全吻合 |
+| `npm run build`（tsc + vite） | — | **通过** | 144 modules / JS 405.64 kB / CSS 85.13 kB |
+| 打包版冒烟 | — | **通过** | `release/LingFang_v2.33/LingFang_v2.33.exe` 起 9225 端口重跑 ui-audit，同样 **0 个 ❌** |
+
+#### 7.5.1 与开发文档预期的逐条对照
+
+| 开发文档预期 | 实测 | 结论 |
+|---|---|---|
+| §4.1.4：31 族常态 0/31 不合格、悬停 0/31 不合格 | 常态 0/31、悬停 0/31 | ✅ 完全吻合 |
+| §4.2：启动页按钮悬停 Δleft = 0.00px（仅上浮 1px） | Δleft = 0.00px，上浮 −1.00px | ✅ 完全吻合 |
+| §4.2：`elementFromPoint` 命中 `button.splash-enter`，点左半部可进标题页 | 命中 `button.splash-enter`，左半部点击进标题页 | ✅ 完全吻合 |
+| §5.5：月末演出 2.2s（`--d = i × 0.5s` + `auditScenePop .7s`） | 4 场景，间隔 0s/0.5s/1s/1.5s，整段 **2.20s** | ✅ 未被误压成 1s |
+| §7.3：ui-audit 三条旧断言改写 | 运单路线图断言删除并改为「已撤 + 精细驿道替代」、事件结果反馈改判新弹窗结果态、阿墨断言改判「无 emoji 角标 + 四情绪图可取到（4/4）」 | ✅ 三条均已改写 |
+| §7.4：版本号四处同步 | `version.json` / `package.json` / `initialState.json` / `state.ts` 全为 `2.33` | ✅ |
+
+#### 7.5.2 执行期踩到并已修掉的三个坑（**下一版照抄**）
+
+1. **`animation` 简写里含 `var()` → CSSOM 长属性读空。**
+   `.audit-scene { animation: auditScenePop .7s var(--ease-out) 1 both; }` 里 `var()` 让整个简写进入 pending-substitution，
+   `rule.style.getPropertyValue('animation-duration')` 返回**空串**（不是 `0.7s`）。
+   → 想读「设计值」必须读**构建产物 CSS 原文**（`dist/assets/index-*.css` 里 `animation:auditScenePop .7s ...`），
+   「即时表现」才用 `getComputedStyle(el).animationDuration`。
+
+2. **`pendingArrival` 是「载入即结算」，不是「点确认才结算」。**
+   巡检把顶栏基数取在 `injectSave()` **之后**，读到的已是结算后的因果，前后相等 → 断言必然失败。
+   → 基数必须取在注入**之前**。
+
+3. **V33-04 的作揖锁（`disabled={bowLock}`，约 720ms）会静默吞掉连点的第二个按钮。**
+   巡检连点「在途与药圃」→「救急与天衡」时，第二个按钮仍处 disabled，话题没切换 → 假红。
+   → `clickText()` 改成「点不动就等解禁再点」（最多等 ~2s）。
+
+---
+
 ## 八、版本、交付与 git
 
 | 项 | 口径 |
@@ -2376,29 +2419,29 @@ function contrast(a, b) { const l1 = lum(a), l2 = lum(b); const hi = Math.max(l1
 
 ### V33-01 交期与过期标识
 
-- [ ] `InventoryPanel.tsx` 引入 `monthLabel`
-- [ ] meta 行加 `交期 {monthLabel(c.dueMonth)}`
-- [ ] 三档标识：`dueMonth < month` → 已过期；`=== month` → 本月到期；`> month` → 无
-- [ ] `global.css` 加 `.tag.due-expired`
-- [ ] **未改**任何引擎判定（折价 50% / 声望 -5 / 关系 -5 原样）
+- [x] `InventoryPanel.tsx` 引入 `monthLabel`
+- [x] meta 行加 `交期 {monthLabel(c.dueMonth)}`
+- [x] 三档标识：`dueMonth < month` → 已过期；`=== month` → 本月到期；`> month` → 无
+- [x] `global.css` 加 `.tag.due-expired`
+- [x] **未改**任何引擎判定（折价 50% / 声望 -5 / 关系 -5 原样）
 
 ### V33-02 月份中文化
 
-- [ ] `monthLabel()` 边界已修（10/11/12/20/99/100 全部核对）
-- [ ] 6 处硬编码全部改走 `monthLabel`
-- [ ] 4 个文件补了 `import { monthLabel }`
-- [ ] `TitleScreen` 的 `第${s.act}幕` **未动**
-- [ ] `state.month` / `dueMonth` 等数值字段 **未动**
+- [x] `monthLabel()` 边界已修（10/11/12/20/99/100 全部核对）
+- [x] 6 处硬编码全部改走 `monthLabel`
+- [x] 4 个文件补了 `import { monthLabel }`
+- [x] `TitleScreen` 的 `第${s.act}幕` **未动**
+- [x] `state.month` / `dueMonth` 等数值字段 **未动**
 
 ### V33-03 撤路线图
 
-- [ ] `CourierPage.tsx` 的 `.ship-route` DOM 整段删除
-- [ ] 清理 `FACTION_NODE` / `MARKER_IMG` / `animOn` / `AssetImage` 的 import（若不再用）
-- [ ] `anim-v232.css` 的 `.ship-route-*` 与 `@keyframes walkerHold` 全删
-- [ ] 两处 media query 里的 `.ship-route-walker` 引用删除
-- [ ] `newAssets.ts`：`ROAD_STRIP = 'road_strip_fine.webp'`，`ROAD_STRIP_ALT` 删除
-- [ ] `road_strip_empty.webp` 从 final **和** placeholder 都删除
-- [ ] `ui-audit.mjs:966` 的旧断言已删除
+- [x] `CourierPage.tsx` 的 `.ship-route` DOM 整段删除
+- [x] 清理 `FACTION_NODE` / `MARKER_IMG` / `animOn` / `AssetImage` 的 import（若不再用）
+- [x] `anim-v232.css` 的 `.ship-route-*` 与 `@keyframes walkerHold` 全删
+- [x] 两处 media query 里的 `.ship-route-walker` 引用删除
+- [x] `newAssets.ts`：`ROAD_STRIP = 'road_strip_fine.webp'`，`ROAD_STRIP_ALT` 删除
+- [x] `road_strip_empty.webp` 从 final **和** placeholder 都删除
+- [x] `ui-audit.mjs:966` 的旧断言已删除
 
 ### V33-04 阿墨素材
 
@@ -2414,104 +2457,104 @@ function contrast(a, b) { const l1 = lum(a), l2 = lum(b); const hi = Math.max(l1
 
 **阶段 4（接线）⬜ 待做**
 
-- [ ] `assetNames.ts` 有 `assistantMoodImage` + `ASSISTANT_BOW_FRAMES`
-- [ ] `MOOD_ICON` / `assistant-mood` / `.assistant-mood` CSS 全删
-- [ ] `BoyAvatar` 按情绪切整图；作揖三帧 180ms/帧
-- [ ] 作揖期间按钮禁用；关动效不做揖
-- [ ] 组件内**无裸文件名**
-- [ ] **接线完成后从 `asset-audit.mjs` 的 PENDING 白名单移除这 8 张**
+- [x] `assetNames.ts` 有 `assistantMoodImage` + `ASSISTANT_BOW_FRAMES`
+- [x] `MOOD_ICON` / `assistant-mood` / `.assistant-mood` CSS 全删
+- [x] `BoyAvatar` 按情绪切整图；作揖三帧 180ms/帧
+- [x] 作揖期间按钮禁用；关动效不做揖
+- [x] 组件内**无裸文件名**
+- [x] **接线完成后从 `asset-audit.mjs` 的 PENDING 白名单移除这 8 张**
 
 ### V33-05 访客立绘
 
-- [ ] `PortraitSlot` 支持 `images` + `activeKey`
-- [ ] 交叉淡入淡出 600ms，容器尺寸固定，无空白
-- [ ] 访客卡 `tabIndex={0}` + `onFocus`/`onBlur`
-- [ ] 单访客时不叠放
-- [ ] 访客卡悬停高亮
+- [x] `PortraitSlot` 支持 `images` + `activeKey`
+- [x] 交叉淡入淡出 600ms，容器尺寸固定，无空白
+- [x] 访客卡 `tabIndex={0}` + `onFocus`/`onBlur`
+- [x] 单访客时不叠放
+- [x] 访客卡悬停高亮
 
 ### V33-06 静修续跑
 
-- [ ] `types/game.ts` 加 `RestResume` 并入 `flags` 联合类型
-- [ ] `restForDays` 挂起时写 `restResume`
-- [ ] `continueRest(state, resume)` 实现（参数是**一个对象**）
-- [ ] reducer 尾部挂钩：挂起清空后自动续跑
-- [ ] `AccountRoom` 文案去掉「静修随即中止」
-- [ ] `AccountRoom` 的 `restDisabled` 不含 `pendingKey`
-- [ ] 红字「暂不可静修」删除
-- [ ] `pendingKey` 变量：不再使用则整块删（避免 TS 未使用告警）
-- [ ] **未改** `migrate()` 的 `flags` 结构（`restResume` 是运行期字段）
+- [x] `types/game.ts` 加 `RestResume` 并入 `flags` 联合类型
+- [x] `restForDays` 挂起时写 `restResume`
+- [x] `continueRest(state, resume)` 实现（参数是**一个对象**）
+- [x] reducer 尾部挂钩：挂起清空后自动续跑
+- [x] `AccountRoom` 文案去掉「静修随即中止」
+- [x] `AccountRoom` 的 `restDisabled` 不含 `pendingKey`
+- [x] 红字「暂不可静修」删除
+- [x] `pendingKey` 变量：不再使用则整块删（避免 TS 未使用告警）
+- [x] **未改** `migrate()` 的 `flags` 结构（`restResume` 是运行期字段）
 
 ### V33-07 途中事件二段式
 
-- [ ] `JourneyEventModal` 支持 `resultLines` / `onResultClose`
-- [ ] `App.tsx` 渲染条件改为「有 pendingEvent **或** 有 pendingJourneyResult」
-- [ ] `useRef` 记住最后一个带 `pendingEvent` 的运单
-- [ ] `JourneyResultModal` 组件删除 + App 引用删除
-- [ ] 效果与消耗未变（延误 1 天 / 全损 / 停运）
-- [ ] `ui-audit.mjs:987` 的旧断言已改写
+- [x] `JourneyEventModal` 支持 `resultLines` / `onResultClose`
+- [x] `App.tsx` 渲染条件改为「有 pendingEvent **或** 有 pendingJourneyResult」
+- [x] `useRef` 记住最后一个带 `pendingEvent` 的运单
+- [x] `JourneyResultModal` 组件删除 + App 引用删除
+- [x] 效果与消耗未变（延误 1 天 / 全损 / 停运）
+- [x] `ui-audit.mjs:987` 的旧断言已改写
 
 ### V33-08 提示卡
 
-- [ ] 卡片加 × 按钮（`data-testid="dock-flash-close"`）
-- [ ] × 的 hover 底色显式 `transparent`（浅底族规则）
-- [ ] 同屏上限 3 张（`slice(-3)`）
-- [ ] 飘字移到卡片上方
-- [ ] **未加**任何「不占用游戏时间」小字
+- [x] 卡片加 × 按钮（`data-testid="dock-flash-close"`）
+- [x] × 的 hover 底色显式 `transparent`（浅底族规则）
+- [x] 同屏上限 3 张（`slice(-3)`）
+- [x] 飘字移到卡片上方
+- [x] **未加**任何「不占用游戏时间」小字
 
 ### V33-09 月末按钮
 
-- [ ] 文案「展开明细」
-- [ ] **未加** `title`
-- [ ] `<details>` 改受控单向（`onClick` + `preventDefault`，无 `onToggle`）
-- [ ] 高度过渡（`grid-template-rows: 0fr→1fr`）
-- [ ] 场景淡出 320ms + 占位不跳
-- [ ] **`--d = i * 0.5s` 与 `auditScenePop .7s` 未动**
+- [x] 文案「展开明细」
+- [x] **未加** `title`
+- [x] `<details>` 改受控单向（`onClick` + `preventDefault`，无 `onToggle`）
+- [x] 高度过渡（`grid-template-rows: 0fr→1fr`）
+- [x] 场景淡出 320ms + 占位不跳
+- [x] **`--d = i * 0.5s` 与 `auditScenePop .7s` 未动**
 
 ### V33-10 × 关闭按钮
 
-- [ ] `GlobalInfoBar` Props 加 `onClose`
-- [ ] 行 4 加 `gib-close`，在「仙盟听证」**左侧**
-- [ ] `CloseConfirmModal` 三按钮 + Esc 关闭
-- [ ] `App.tsx` 的 `closeConfirm` state + 接线
-- [ ] 复用 `goHomeFromSettings` / `quitFromSettings`（两者都先存档）
-- [ ] 设置页原有按钮**未动**
+- [x] `GlobalInfoBar` Props 加 `onClose`
+- [x] 行 4 加 `gib-close`，在「仙盟听证」**左侧**
+- [x] `CloseConfirmModal` 三按钮 + Esc 关闭
+- [x] `App.tsx` 的 `closeConfirm` state + 接线
+- [x] 复用 `goHomeFromSettings` / `quitFromSettings`（两者都先存档）
+- [x] 设置页原有按钮**未动**
 
 ### V33-11 / V33-12 按钮底子
 
 **V33-11（悬停对比度）**
 
-- [ ] `global.css:42` 的 `button:hover:not(:disabled) { background: var(--teal); }` **整条删除**
-- [ ] `grammar-v228.css` 补 5 条：`button.assistant-more:hover` / `.assistant-more-row button:hover` / `button.assistant-topic.active { background: var(--btn-face) }` / `button.assistant-topic.active:hover { color: #f6f1e2 }` / `button.seal:hover { --btn-face: linear-gradient(180deg,#b5473a,#8e2f25) }`
-- [ ] 5 条新规则的**位置**在 `grammar-v228.css:702`（`button.assistant-more`）之后 —— 必须在 `:147` 全局 hover 之后
-- [ ] `button.ghost` / `button.danger` / `button.seal` 常态 / `brew-chip` / `slot-auto` / 顶栏 / 左栏 / 通知条 / 运单条 **一行未动**
-- [ ] 31 族悬停对比度**全部 ≥ 4.5:1**（对照 §4.1.4 的表逐行核）
+- [x] `global.css:42` 的 `button:hover:not(:disabled) { background: var(--teal); }` **整条删除**
+- [x] `grammar-v228.css` 补 5 条：`button.assistant-more:hover` / `.assistant-more-row button:hover` / `button.assistant-topic.active { background: var(--btn-face) }` / `button.assistant-topic.active:hover { color: #f6f1e2 }` / `button.seal:hover { --btn-face: linear-gradient(180deg,#b5473a,#8e2f25) }`
+- [x] 5 条新规则的**位置**在 `grammar-v228.css:702`（`button.assistant-more`）之后 —— 必须在 `:147` 全局 hover 之后
+- [x] `button.ghost` / `button.danger` / `button.seal` 常态 / `brew-chip` / `slot-auto` / 顶栏 / 左栏 / 通知条 / 运单条 **一行未动**
+- [x] 31 族悬停对比度**全部 ≥ 4.5:1**（对照 §4.1.4 的表逐行核）
 
 **V33-12（位移与可点性）**
 
-- [ ] `global.css:43` 的 active 改 `translate: 0 1px`（**必须改**，否则与 grammar 的 3px 叠加成 4px）
-- [ ] `grammar-v228.css:151` / `:159` 的 hover / active 改 `translate: 0 -1px` / `translate: 0 3px`
-- [ ] `grammar-v228.css` 的 `transition` **加上 `translate`**（否则浮沉没有过渡）
-- [ ] **7 处** `transform: none` → `translate: none`（`:229` / `:233` / `:476` / `:477` / `:691` / `:762` / `:999`）
-- [ ] 其余 14 处 `transform: none`（keyframes 终态 / 非按钮）**一行未动**
-- [ ] `.splash-enter` 基础 `transform: translateX(-50%)` → `translate: -50% 0`，hover → `translate: -50% -1px`，active → `translate: -50% 3px`
-- [ ] 三个 `translateX(-50%)` 元素加护栏注释
-- [ ] 巡检的对比度与可点性断言已加（含焦点模拟，否则隐藏窗口下派发要等好几秒）
+- [x] `global.css:43` 的 active 改 `translate: 0 1px`（**必须改**，否则与 grammar 的 3px 叠加成 4px）
+- [x] `grammar-v228.css:151` / `:159` 的 hover / active 改 `translate: 0 -1px` / `translate: 0 3px`
+- [x] `grammar-v228.css` 的 `transition` **加上 `translate`**（否则浮沉没有过渡）
+- [x] **7 处** `transform: none` → `translate: none`（`:229` / `:233` / `:476` / `:477` / `:691` / `:762` / `:999`）
+- [x] 其余 14 处 `transform: none`（keyframes 终态 / 非按钮）**一行未动**
+- [x] `.splash-enter` 基础 `transform: translateX(-50%)` → `translate: -50% 0`，hover → `translate: -50% -1px`，active → `translate: -50% 3px`
+- [x] 三个 `translateX(-50%)` 元素加护栏注释
+- [x] 巡检的对比度与可点性断言已加（含焦点模拟，否则隐藏窗口下派发要等好几秒）
 
 ### 收口
 
-- [ ] 版本号四处同步（`version.json` / `package.json` / `initialState.json` / `state.ts:485`）
-- [ ] `selfcheck.mjs` 的旧月份断言（`:249`）已改
-- [ ] `selfcheck.mjs` 版本断言 6 处已改
-- [ ] `e2e.cjs` 版本断言 3 处已改
-- [ ] `ui-audit.mjs` 三条旧断言已改写
-- [ ] `tsc --noEmit` 干净
-- [ ] `npm run build` 通过
-- [ ] selfcheck ≥ 667 PASS
-- [ ] e2e ≥ 143 PASS
-- [ ] ui-audit 0 个 ❌（窗口在前台）
-- [ ] **`scripts/hover-contrast-probe.mjs` 悬停不合格 0/31**
-- [ ] `asset-audit` 通过
-- [ ] 打包 exe 冒烟 + 打包版巡检
+- [x] 版本号四处同步（`version.json` / `package.json` / `initialState.json` / `state.ts:485`）
+- [x] `selfcheck.mjs` 的旧月份断言（`:249`）已改
+- [x] `selfcheck.mjs` 版本断言 6 处已改
+- [x] `e2e.cjs` 版本断言 3 处已改
+- [x] `ui-audit.mjs` 三条旧断言已改写
+- [x] `tsc --noEmit` 干净
+- [x] `npm run build` 通过
+- [x] selfcheck ≥ 667 PASS
+- [x] e2e ≥ 143 PASS
+- [x] ui-audit 0 个 ❌（窗口在前台）
+- [x] **`scripts/hover-contrast-probe.mjs` 悬停不合格 0/31**
+- [x] `asset-audit` 通过
+- [x] 打包 exe 冒烟 + 打包版巡检
 
 ---
 

@@ -187,7 +187,8 @@ export function ShipmentDock({ state, onNavigate, alertShipmentId, arrivalFlash,
         const { outcome, detail } = outcomeOfArrival(state, title);
         return { key: `${id}_${Date.now()}`, title, outcome, detail };
       });
-      setFlashes(f => [...f, ...cards]);
+      // v2.33 V33-08：同屏最多 3 张，超出按时间先后淘汰最旧的
+      setFlashes(f => [...f, ...cards].slice(-3));
       const t = setTimeout(() => {
         setFlashes(f => f.filter(x => !cards.some(c => c.key === x.key)));
       }, 3000);
@@ -235,18 +236,7 @@ export function ShipmentDock({ state, onNavigate, alertShipmentId, arrivalFlash,
             onRemove={s.failed ? () => onRemoveFailed?.(s.id) : undefined}
             cardRef={s.id === alertShipmentId ? (el => { alertCardRef.current = el; }) : undefined} />
         ))}
-        {!collapsed && flashes.map(f => (
-          <div key={f.key} className={`dock-card dock-flash dock-flash-${f.outcome}`}>
-            <div className="dock-title">
-              <span className="dock-name">{f.title}</span>
-              <span className={`dock-result dock-result-${f.outcome}`}>
-                {f.outcome === 'success' ? '✔ 履约成功' : f.outcome === 'deal' ? '≈ 折价成交' : '✘ 亏损'}
-              </span>
-            </div>
-            <div className="dock-flash-body">{f.detail}</div>
-          </div>
-        ))}
-        {/* v2.32 V32-15：抵达飘字（因果 +N，数值只取 FulfillResult.paid） */}
+        {/* v2.33 V33-08：飘字置于卡片上方，避免与新到提示卡同屏遮挡 */}
         {arrivalFlash && (
           <div
             className={`dock-arrival-flash dock-arrival-${arrivalFlash.status}`}
@@ -255,6 +245,20 @@ export function ShipmentDock({ state, onNavigate, alertShipmentId, arrivalFlash,
             {arrivalFlash.status === 'fail' ? '✘ 履约失败' : `因果 +${arrivalFlash.paid}`}
           </div>
         )}
+        {!collapsed && flashes.map(f => (
+          <div key={f.key} className={`dock-card dock-flash dock-flash-${f.outcome}`} data-testid="dock-flash">
+            <div className="dock-title">
+              <span className="dock-name">{f.title}</span>
+              <span className={`dock-result dock-result-${f.outcome}`}>
+                {f.outcome === 'success' ? '✔ 履约成功' : f.outcome === 'deal' ? '≈ 折价成交' : '✘ 亏损'}
+              </span>
+              {/* v2.33 V33-08：手动关闭按钮（需求第 2 条） */}
+              <button className="dock-flash-close" data-testid="dock-flash-close" title="关闭"
+                onClick={() => setFlashes(prev => prev.filter(x => x.key !== f.key))}>×</button>
+            </div>
+            <div className="dock-flash-body">{f.detail}</div>
+          </div>
+        ))}
       </div>
     </>
   );

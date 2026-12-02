@@ -169,13 +169,23 @@ export function clamp(v: number, min: number, max: number): number {
 }
 
 const CN_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
-/** 月份中文化：1-99，超出回退数字。第11月 → 第十一月 */
+/**
+ * v2.33 V33-02：月份中文化，边界修正。
+ * 1–9   → 第一月 … 第九月
+ * 10    → 第十月
+ * 11–19 → 十一月 … 十九月（中文习惯不冠"第"）
+ * 20–99 → 二十月、二十一月 … 九十九月
+ * 越界  → 回退 `第${n}月`
+ */
 export function monthLabel(n: number): string {
-  if (n <= 10) return `第${CN_DIGITS[n] ?? n}月`;
-  if (n < 20) return `第十${CN_DIGITS[n - 10] ?? (n - 10)}月`;
+  if (!Number.isFinite(n) || n < 1) return `第${n}月`;
+  if (n <= 10) return `第${n === 10 ? '十' : CN_DIGITS[n]}月`;
+  if (n < 20) return `十${CN_DIGITS[n - 10]}月`;
+  // v2.33 V33-02：三位及以上（如 100）超出中文月份表达范围 → 回退数字
+  if (n > 99) return `第${n}月`;
   const tens = Math.floor(n / 10);
   const ones = n % 10;
-  return `第${CN_DIGITS[tens] ?? tens}十${ones ? CN_DIGITS[ones] : ''}月`;
+  return `${CN_DIGITS[tens]}十${ones ? CN_DIGITS[ones] : ''}月`;
 }
 
 /** 证据中文化，严禁裸 E01/E02/E03 出现在 UI */

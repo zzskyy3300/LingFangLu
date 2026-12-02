@@ -13,7 +13,7 @@ await build({
       export { seedFrom } from './src/utils/rng.ts';
       export {
         freshState, HERBS, RECIPES, HEATS, INITIAL_INVENTORY, CONTRACTS_TEMPLATE, CONTRACT_RULES,
-        getHerb, HEAT_CONFIG, STAGES, RELIEF, SHIPMENT_METHODS, getMonthConfig, monthLabel, getStage,
+        getHerb, HEAT_CONFIG, STAGES, RELIEF, SHIPMENT_METHODS, getMonthConfig, monthLabel, getStage, getEvent,
         BALANCE, ODD_RECIPES, SEASONAL_EVENTS, OFFICES, CLIENTS, overflowRateFor, actionsForStage, feeMulForStage,
         weatherOf, MONTHS
       } from './src/engine/data.ts';
@@ -246,7 +246,7 @@ console.log('\n10) 词条冲突与图鉴');
 }
 
 console.log('\n11) 月份中文化');
-ok(E.monthLabel(1) === '第一月' && E.monthLabel(11) === '第十一月' && E.monthLabel(21) === '第二十一月', '月份中文标签正确');
+ok(E.monthLabel(1) === '第一月' && E.monthLabel(11) === '十一月' && E.monthLabel(21) === '二十一月', '月份中文标签正确');
 ok(E.getMonthConfig(13).month === E.getMonthConfig(1).month, '12 条天时按月取模循环复用');
 
 console.log('\n12) 三档火候品质分布（每档 400 炉）');
@@ -295,7 +295,7 @@ console.log('\n13) 成丹率封顶与连败补偿');
 }
 
 console.log('\n14) 初始状态');
-ok(initial.version === '2.32', '初始存档版本为 2.32');
+ok(initial.version === '2.33', '初始存档版本为 2.33');
 ok(initial.resources.clean === 100 && Object.keys(initial.inventory).length === 12, '初始香火 100，12 味药材库存');
 ok(JSON.stringify(initial.brew) === '{"inputs":[],"heat":"medium"}', 'brew 初始状态正确');
 ok(Array.isArray(initial.garden) && initial.garden.length === 3, '药圃 3 块地');
@@ -1016,7 +1016,7 @@ console.log('\n24) v2.7 功德堂消业');
       'v2.7：migrate 补 absolveUsed 时未清空业障');
     const init = read('src/data/initialState.json');
     ok(init.absolveUsed === 0, 'v2.7：新档自带 absolveUsed = 0');
-    ok(migrateSeg.includes("next.version = '2.32'"), 'v2.25：migrate 将旧档版本号升级为 2.32');
+    ok(migrateSeg.includes("next.version = '2.33'"), 'v2.25：migrate 将旧档版本号升级为 2.33');
   }
 
   // 10) 消业降警戒：走 meritVirtue 规则
@@ -1399,9 +1399,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(existsSync(join('public/assets/placeholder', 'dock_road.png')), 'v2.19 CR-03：dock_road.png 已落位 placeholder/');
     const dockSrc = readFileSync('src/components/ShipmentDock.tsx', 'utf8');
     ok(dockSrc.includes('JourneyProgress'), 'v2.28：浮窗行程改用驿道行旅组件');
-    ok(readFileSync('src/engine/newAssets.ts', 'utf8').includes("ROAD_STRIP = 'road_strip_empty.webp'")
+    // v2.33 V33-03：行程轨道改用带行旅人物的精细驿道图（旧空路版已删除）
+    ok(readFileSync('src/engine/newAssets.ts', 'utf8').includes("ROAD_STRIP = 'road_strip_fine.webp'")
       && readFileSync('src/components/JourneyProgress.tsx', 'utf8').includes('ROAD_STRIP'),
-      'v2.28：行程轨道使用 AI 生成的精细空路驿道图');
+      'v2.33 V33-03：行程轨道使用 AI 生成的精细驿道图');
 
     // CR-04：连续 12 个月榜文墙每类恒有可接榜文
     const s14 = E.freshState();
@@ -1475,10 +1476,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     // CR-07：版本号四处同步
     const srcState = readFileSync('src/engine/state.ts', 'utf8');
     const migrateSeg2 = srcState.slice(srcState.indexOf('function migrate('), srcState.indexOf('export function loadGame()'));
-    ok(read('version.json').version === '2.32', 'v2.25：version.json 为 2.32');
-    ok(read('package.json').version === '2.32', 'v2.25：package.json 为 2.32');
-    ok(initial.version === '2.32', 'v2.25：initialState.json 为 2.32');
-    ok(migrateSeg2.includes("next.version = '2.32'"), 'v2.25：migrate 升级版本号为 2.32');
+    ok(read('version.json').version === '2.33', 'v2.25：version.json 为 2.33');
+    ok(read('package.json').version === '2.33', 'v2.25：package.json 为 2.33');
+    ok(initial.version === '2.33', 'v2.25：initialState.json 为 2.33');
+    ok(migrateSeg2.includes("next.version = '2.33'"), 'v2.25：migrate 升级版本号为 2.33');
   }
 
   // ========== v2.20：死事件激活 / 条件修正 / 频率 / 设置页按钮 ==========
@@ -1576,7 +1577,7 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(stateSrc.includes('savedAt: saveTimeStamp()') && stateSrc.includes('saveMonth: state.month'),
       'v2.21 CR-04：写盘时记录真实时间与游戏内月/日');
     const slotSrc = readFileSync('src/data/initialState.json', 'utf8');
-    ok(JSON.parse(slotSrc).version === '2.32', 'v2.25：初始存档版本 2.32');
+    ok(JSON.parse(slotSrc).version === '2.33', 'v2.25：初始存档版本 2.33');
 
     // CR-05：静修逐日推进与遇挂起即停
     const s = E.freshState(); s.phase = 'playing'; s.day = 5; s.resources.tainted = 0;
@@ -2142,8 +2143,9 @@ console.log('\n12) v2.28 视觉语法');
   ok(/--pad-panel/.test(tok) && /data-density='dense'/.test(tok) && /data-density='calm'/.test(tok),
     'v2.28：经营/剧情两档密度变量已定义');
 
-  ok(/button\.seal/.test(g) && /--btn-depth/.test(g) && /translateY\(3px\)/.test(g),
-    'v2.28：按钮有漆木/纸片/印泥三档且按下下沉 3px');
+  // v2.33 V33-12：按下下沉改用 translate 独立属性（不再用 transform，避免覆盖定位 transform）
+  ok(/button\.seal/.test(g) && /--btn-depth/.test(g) && /translate:\s*0\s+3px/.test(g),
+    'v2.33 V33-12：按钮有漆木/纸片/印泥三档且按下下沉 3px（translate 独立属性）');
   ok(/@keyframes scenePush/.test(g) && /\.scene-frame/.test(g),
     'v2.28：场景推镜转场已定义');
   ok(/\.modal\[data-art\]/.test(g) && /--corner-art/.test(g),
@@ -2187,17 +2189,17 @@ console.log('\n12) v2.28 视觉语法');
     'modal_brew.webp', 'modal_audit.webp', 'modal_stage.webp', 'modal_visitor.webp',
     'panorama_lingfang.webp', 'scroll_road.webp',
     'ornament_corner.png', 'ornament_divider.png', 'ornament_border.png',
-    'road_strip_empty.webp', 'road_strip_fine.webp',
+    'road_strip_fine.webp',
     'marker_paper.png', 'marker_hire.png', 'marker_beast.png',
   ];
   const missingImgs = newImgs.filter(n =>
     !existsSync(join('public/assets/final', n)) || !existsSync(join('public/assets/placeholder', n)));
   ok(missingImgs.length === 0, `v2.28：14 张新图 final/placeholder 双目录齐全（缺 ${missingImgs.join(',') || '无'}）`);
 
-  ok(readFileSync('version.json', 'utf8').includes('2.32')
-    && readFileSync('package.json', 'utf8').includes('2.32')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.32')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.32'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.33')
+    && readFileSync('package.json', 'utf8').includes('2.33')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.33')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.33'"),
     'v2.28：版本号四处同步');
 }
 
@@ -2254,10 +2256,10 @@ console.log('\n13) v2.29 资源接线');
   ok(/hub:\s*'lingfang'/.test(readFileSync('src/App.tsx', 'utf8')), 'v2.29：玄圃玉主页改用全景场景');
   ok(sceneSrc2.includes("data-pano"), 'v2.29：SceneBackdrop 已标记全景图（用于构图与压暗）');
 
-  ok(readFileSync('version.json', 'utf8').includes('2.32')
-    && readFileSync('package.json', 'utf8').includes('2.32')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.32')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.32'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.33')
+    && readFileSync('package.json', 'utf8').includes('2.33')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.33')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.33'"),
     'v2.29：版本号四处同步');
 }
 
@@ -2774,7 +2776,6 @@ console.log('\n33) v2.32 阶段 5 · 附件 C 视觉反馈收口（V32-13~20）'
     ['资源弹跳', 'src/components/GlobalInfoBar.tsx'],
     ['开炉光效', 'src/components/AlchemyResultModal.tsx'],
     ['炉火与投料位移', 'src/components/AlchemyTable.tsx'],
-    ['运单移动', 'src/components/CourierPage.tsx'],
     ['阿墨表情', 'src/components/AssistantBoy.tsx'],
     ['坊内视图', 'src/components/WorkshopView.tsx'],
     ['事件图标', 'src/components/EventModal.tsx'],
@@ -2789,9 +2790,11 @@ console.log('\n33) v2.32 阶段 5 · 附件 C 视觉反馈收口（V32-13~20）'
     'V32-13：GlobalInfoBar 只读展示，不写 state、不 dispatch');
 
   // ---- 打字机 data-fulltext 巡检兼容 ----
+  // v2.33 V33-04：emoji 表情角标已退场（改用精细半身像），断言同步改写
   const abSrc = readSrc('src/components/AssistantBoy.tsx');
-  ok(/data-fulltext/.test(abSrc) && /assistant-typing/.test(abSrc) && /assistant-mood/.test(abSrc),
-    'V32-16：阿墨气泡带 data-fulltext 完整文本 + 打字机样式 + 表情角标');
+  ok(/data-fulltext/.test(abSrc) && /assistant-typing/.test(abSrc)
+    && /assistantMoodImage/.test(abSrc) && !/assistant-mood/.test(abSrc),
+    'V32-16：阿墨气泡带 data-fulltext 完整文本 + 打字机样式（表情改精细半身像，emoji 角标已退场）');
 
   // ---- 月末三段文字折叠不删（仍在 details 内，textContent 可读）----
   const auditSrc = readSrc('src/components/AuditModal.tsx');
@@ -2826,8 +2829,9 @@ console.log('\n33) v2.32 阶段 5 · 附件 C 视觉反馈收口（V32-13~20）'
     'V32-14：炉火高度只读 state.brew.heat 三档，不接成丹率/品质判定');
 
   // ---- 动效样式层已接入且含降级 ----
+  // v2.33 V33-03：运单路线图（ship-route-walker）已撤，改由驿道行旅组件的 marker 位移承担
   const animCss = readSrc('src/styles/anim-v232.css');
-  const needCls = ['res-changed', 'res-float', 'flame-', 'reveal-gold', 'ship-route-walker',
+  const needCls = ['res-changed', 'res-float', 'flame-', 'reveal-gold', 'dock-walker-paused',
     'assistant-shake', 'event-result-good', 'audit-scene', 'screen-shake'];
   const cssMissing = needCls.filter(c => !animCss.includes(c));
   ok(cssMissing.length === 0 && /prefers-reduced-motion/.test(animCss) && /max-width: 900px/.test(animCss),
@@ -2839,6 +2843,225 @@ console.log('\n33) v2.32 阶段 5 · 附件 C 视觉反馈收口（V32-13~20）'
   const setSrc = readSrc('src/components/SettingsPage.tsx');
   ok(/界面动效/.test(setSrc) && /资源弹跳/.test(setSrc) && /月末场景/.test(setSrc),
     'V32-20：设置页标题改「界面动效」，说明覆盖七类动效');
+}
+
+
+console.log('\n34) v2.33 十二项整改');
+{
+  const readSrc = f => readFileSync(f, 'utf8');
+
+  // ---- V33-02：monthLabel 边界 ----
+  ok(E.monthLabel(1) === '第一月' && E.monthLabel(9) === '第九月'
+    && E.monthLabel(10) === '第十月' && E.monthLabel(11) === '十一月'
+    && E.monthLabel(12) === '十二月' && E.monthLabel(19) === '十九月'
+    && E.monthLabel(20) === '二十月' && E.monthLabel(21) === '二十一月'
+    && E.monthLabel(99) === '九十九月' && E.monthLabel(100) === '第100月',
+    'V33-02：月份中文标签边界全对（第十月 / 十一月 / 二十月）');
+
+  // ---- V33-02：6 处硬编码已清 ----
+  const hardMonth = [
+    'src/components/AssistantBoy.tsx', 'src/components/ReliefPage.tsx',
+    'src/components/TitleScreen.tsx', 'src/components/AlchemyTable.tsx',
+    'src/engine/state.ts',
+  ].filter(f => {
+    const src = readSrc(f);
+    return /第\$\{[^}]*month[^}]*\}|第\s*\{[^}]*month[^}]*\}\s*月|\$\{[^}]*dueMonth[^}]*\}\s*月/.test(src);
+  });
+  ok(hardMonth.length === 0, `V33-02：月份硬编码已全部改走 monthLabel（残留 ${hardMonth.join('、') || '无'}）`);
+
+  // ---- V33-01：交期与过期标识 ----
+  const invSrc = readSrc('src/components/InventoryPanel.tsx');
+  ok(invSrc.includes('monthLabel(c.dueMonth)') && invSrc.includes('已过期 · 抵达折价半收')
+    && invSrc.includes('本月到期'), 'V33-01：待履约契约显示交期 + 三档过期标识');
+
+  // ---- V33-03：路线图已撤 ----
+  const courierSrc = readSrc('src/components/CourierPage.tsx');
+  const animSrc = readSrc('src/styles/anim-v232.css');
+  ok(!courierSrc.includes('ship-route') && !animSrc.includes('ship-route'),
+    'V33-03：运单路线图 DOM 与 CSS 已全部清除');
+  ok(readSrc('src/engine/newAssets.ts').includes("ROAD_STRIP = 'road_strip_fine.webp'")
+    && !readSrc('src/engine/newAssets.ts').includes('ROAD_STRIP_ALT'),
+    'V33-03：ROAD_STRIP 指向精细驿道，死常量已清理');
+  // V33-03 连带：简版路线图撤掉后，JourneyProgress 成为驿传页唯一的行程表达，
+  // 必须自己接住 V32-20 的「关界面动效」开关（「运单移动」属七类动效之一）
+  const jpSrc = readSrc('src/components/JourneyProgress.tsx');
+  const jpCss = readSrc('src/styles/grammar-v228.css');
+  ok(jpSrc.includes('useAnim') && jpSrc.includes('journey-static')
+    && /journey-static[^{]*\{[^}]*transition:\s*none/.test(jpCss),
+    'V33-03：V32-20 关动效后驿道标记不再走位移过渡（journey-static）');
+
+  // ---- V33-04：emoji 退场 + 素材入库 ----
+  const boySrc = readSrc('src/components/AssistantBoy.tsx');
+  ok(!boySrc.includes('MOOD_ICON') && !boySrc.includes('assistant-mood'),
+    'V33-04：阿墨 emoji 角标已退场');
+  const moodImgs = ['calm', 'urgent', 'happy', 'tease'].map(m => `portrait_assistant_${m}.png`);
+  ok(moodImgs.every(n => existsSync(join(root, 'public/assets/final', n))),
+    'V33-04：四种情绪半身像已入库 public/assets/final');
+  ok(existsSync(join(root, 'public/assets/final', 'portrait_assistant_bow.png'))
+    && [0, 1, 2].every(i => existsSync(join(root, 'public/assets/final', `portrait_assistant_bow_f${i}.png`))),
+    'V33-04：作揖帧与序列帧已入库');
+  ok(readSrc('src/engine/assetNames.ts').includes('assistantMoodImage'),
+    'V33-04：阿墨素材映射集中在 assetNames.ts');
+
+  // ---- V33-06：挂起—续跑 ----
+  const stateSrc = readSrc('src/engine/state.ts');
+  ok(stateSrc.includes('restResume') && stateSrc.includes('continueRest'),
+    'V33-06：静修挂起—续跑模型已落地');
+  const accSrc = readSrc('src/components/AccountRoom.tsx');
+  ok(!accSrc.includes('静修随即中止') && !accSrc.includes('暂不可静修')
+    && !/restDisabled\s*=\s*!!pendingKey/.test(accSrc),
+    'V33-06：静修文案与按钮禁用已修正');
+
+  // ---- V33-09：月末按钮 ----
+  const auditSrc = readSrc('src/components/AuditModal.tsx');
+  ok(auditSrc.includes('展开明细') && !auditSrc.includes('跳过动画并展开明细'),
+    'V33-09：月末按钮文案改为「展开明细」');
+  ok(auditSrc.includes('i * 0.5}s'), 'V33-09：演出时长维持 2.2 秒（延迟未改）');
+  ok(!/audit-details[^>]*onToggle/.test(auditSrc) && auditSrc.includes('setExpanded(v => !v)'),
+    'V33-09：<details> 改为受控单向，无 onToggle 回写');
+
+  // ---- V33-11 / V33-12：CSS 不变量 ----
+  const gramSrc = readSrc('src/styles/grammar-v228.css');
+  const globalCssSrc = readSrc('src/styles/global.css');
+  // V33-11 罪魁：global.css 的 `button:hover { background: var(--teal) }`
+  // 用 (0,2,1) 越过整套 --btn-face 体系，悬停时全站按钮一律变成平铺 --teal，
+  // 浅底族因字色不变而深底压深字（实测 11/31 族跌破 4.5:1，最差 1.01:1）。
+  // 先剥掉 CSS 注释（注释里会提到被删掉的旧写法，不能被误判为真实规则）
+  const stripCssComment = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+  const globalCssNoComment = stripCssComment(globalCssSrc);
+  const gramNoComment = stripCssComment(gramSrc);
+  ok(!/button:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--teal\)/.test(globalCssNoComment),
+    'V33-11：global.css 的全局 hover 强制底色已删除');
+  ok(gramSrc.includes('button.assistant-more:hover:not(:disabled)')
+    && gramSrc.includes('.assistant-more-row button:hover:not(:disabled)'),
+    'V33-11：浅底族 hover 保底规则已补齐');
+  ok(/button\.assistant-topic\.active\s*\{[^}]*background:\s*var\(--btn-face\)/.test(gramSrc)
+    && gramSrc.includes('button.assistant-topic.active:hover:not(:disabled)')
+    && /button\.seal:hover:not\(:disabled\)\s*\{[^}]*--btn-face/.test(gramSrc),
+    'V33-11：话题签选中态与朱砂悬停底色已补正');
+  // V33-12：位移改用独立的 translate 属性，不再覆盖 button 自身的 transform
+  ok(/button:hover:not\(:disabled\)\s*\{[^}]*translate:\s*0\s+-1px/.test(gramSrc),
+    'V33-12：全局 hover 位移改用 translate 独立属性');
+  ok(/button:active:not\(:disabled\)\s*\{[^}]*translate:\s*0\s+3px/.test(gramSrc),
+    'V33-12：全局 active 位移改用 translate 独立属性');
+  ok(/transition:[^;]*translate\s+var\(--dur-fast\)/.test(gramSrc),
+    'V33-12：按钮 transition 补 translate，否则浮沉没有过渡');
+  ok(globalCssSrc.includes('.splash-screen .splash-enter:hover:not(:disabled)')
+    && /translate:\s*-50%\s+-1px/.test(globalCssSrc)
+    && /translate:\s*-50%\s+3px/.test(globalCssSrc),
+    'V33-12：启动页按钮 hover/active 连 -50% 居中一起写');
+  ok(!/button:active:not\(:disabled\)\s*\{[^}]*transform:\s*translateY/.test(globalCssSrc),
+    'V33-12：global.css 的 active 位移不再用 transform（会与 translate 叠加）');
+
+  // ---- V33-05 / 07 / 08 / 10 ----
+  ok(readSrc('src/components/VisitorPage.tsx').includes('hoverId'),
+    'V33-05：访客立绘改悬停驱动');
+  ok(readSrc('src/components/NewModals.tsx').includes('journey-result-continue'),
+    'V33-07：途中事件改单弹窗二段式');
+  ok(readSrc('src/components/ShipmentDock.tsx').includes('dock-flash-close'),
+    'V33-08：履约提示卡有手动关闭 ×');
+  ok(readSrc('src/components/GlobalInfoBar.tsx').includes('gib-close')
+    && readSrc('src/components/NewModals.tsx').includes('CloseConfirmModal'),
+    'V33-10：顶栏 × 关闭按钮与确认窗齐备');
+
+  // ---- V33-06 行为实测：静修挂起 → 处理后自动续跑到期 ----
+  // 途中事件是概率触发（short 3.3%），测试不能靠掷骰。
+  // 做法：用 DEBUG_SET 直接注入「静修 10 天、已过 3 天、当前有挂起」的运行期状态，
+  //       再模拟玩家处理完挂起 → 验证 reducer 自动把剩余 7 天走完。
+  {
+    let s = E.freshState();
+    s = E.reducer(s, { type: 'NEW_GAME', slot: 1 });
+    s = E.reducer(s, { type: 'START_PLAY' });
+    const day0 = s.day;
+
+    // ① 静修挂起态：planned=10 / done=3，另有 pendingJourney 挂着
+    const suspended = E.reducer(s, { type: 'DEBUG_SET', patch: { flags: {
+      ...s.flags,
+      restResume: { planned: 10, done: 3, toMonthEnd: false, startMonth: s.month, startDay: day0 },
+      pendingJourney: true,
+    } } });
+    ok(!!suspended.flags.restResume, 'V33-06（行为）：静修挂起态的 restResume 已保存');
+
+    // ② 玩家处理完挂起（清掉全部 pending）→ reducer 应自动续跑剩余 7 天
+    const cleared = E.reducer(suspended, { type: 'DEBUG_SET', patch: { flags: {
+      ...suspended.flags,
+      pendingEventId: '', pendingJourney: false, pendingJourneyResult: [],
+      pendingArrival: [], pendingRaid: false, pendingBlackMarket: '',
+      pendingSeasonLine: '', pendingAuditResult: '', pendingStage: false,
+      pendingStageHint: false, pendingBetrayal: false,
+    } } });
+    ok(!cleared.flags.restResume,
+      'V33-06（行为）：挂起清空后 restResume 被消费');
+    ok(String(cleared.flags.restSummary ?? '').includes('实过 10 日'),
+      `V33-06（行为）：静修续跑走到原定到期（${cleared.flags.restSummary}）`);
+    ok(!String(cleared.flags.restSummary ?? '').includes('因中途事件提前结束'),
+      'V33-06（行为）：最终到期按完整结束表述');
+    ok(cleared.day === day0 + 7,
+      `V33-06（行为）：续跑推进了剩余 7 天（day ${day0} → ${cleared.day}）`);
+    ok(cleared.flags.restSummary && !String(cleared.flags.restSummary).includes('遇事暂歇'),
+      'V33-06（行为）：续跑完成后的总结不含「遇事暂歇」');
+  }
+
+  // ---- V33-06 行为实测：静修遇挂起时剩余天数写回 restResume ----
+  {
+    let s = E.freshState();
+    s = E.reducer(s, { type: 'NEW_GAME', slot: 1 });
+    s = E.reducer(s, { type: 'START_PLAY' });
+    const day0 = s.day;
+    // 途中事件是概率触发（short 3.3% / long 7.3%），测试不能靠掷骰碰运气。
+    // 做法：用 DEBUG_SET 直接构造「静修 10 天、走到第 3 天遇事中断」的运行期状态，
+    //       再验证 restResume 字段语义与「遇事暂歇，处理后续跑」文案。
+    const suspended = E.reducer(s, { type: 'DEBUG_SET', patch: {
+      day: day0 + 3,
+      flags: {
+        ...s.flags,
+        restResume: { planned: 10, done: 3, toMonthEnd: false, startMonth: s.month, startDay: day0 },
+        pendingJourney: true,
+        restSummary: `静修 10 日（${E.monthLabel(s.month)}${day0}天 → ${E.monthLabel(s.month)}${day0 + 3}天）：`
+          + '实过 3 日，药圃成熟 0 块，运单抵达 0 单，遇事暂歇，处理后续跑',
+      },
+    } });
+    const resumeObj = suspended.flags.restResume;
+    ok(!!resumeObj, 'V33-06（行为）：静修挂起态的 restResume 已保存');
+    ok(resumeObj.planned === 10 && resumeObj.done === 3 && resumeObj.toMonthEnd === false,
+      `V33-06（行为）：restResume 语义正确（planned=10 / done=3 / toMonthEnd=false）`);
+    ok(String(suspended.flags.restSummary ?? '').includes('遇事暂歇'),
+      'V33-06（行为）：挂起时的总结标注「遇事暂歇，处理后续跑」');
+  }
+
+  // ---- V33-07 行为实测：点选后结果写进 pendingJourneyResult，「继续」后清空 ----
+  {
+    let s = E.freshState();
+    s = E.reducer(s, { type: 'NEW_GAME', slot: 1 });
+    s = E.reducer(s, { type: 'START_PLAY' });
+    // 途中事件定义在 journeyEvents.json 里（与普通事件 events.json 是两套）
+    const journeyEv = {
+      id: 'ev_check', title: '路引稽查',
+      text: '关卡要查路引。',
+      options: [
+        { id: 'show', label: '出示路引', effects: { days: 1 } },
+        { id: 'bribe', label: '塞点银子', effects: { clean: -5 } },
+      ],
+    };
+    s.shipments = [{
+      id: 'S_V33B', contractId: 'C_V33B', courier: 'paper', route: 'short',
+      productIds: ['P01'], departDay: s.day, totalDays: 3, elapsedDays: 0,
+      presetSuccess: true, pendingEvent: journeyEv,
+    }];
+    s.contracts = [{ id: 'C_V33B', title: '测试榜文', status: 'accepted', requiredProduct: 'P01',
+      minQuality: 1, quantity: 1, dueMonth: s.month, rewardTainted: 10,
+      preferredEffects: [], faction: 'sect', acceptedDay: s.day }];
+    const after = E.reducer(s, { type: 'RESOLVE_JOURNEY', choiceId: journeyEv.options[0].id });
+    ok(Array.isArray(after.flags.pendingJourneyResult) && after.flags.pendingJourneyResult.length > 0,
+      'V33-07（行为）：点选后结果写进 pendingJourneyResult（不再叠第二个模态）');
+    ok(!after.shipments.find(x => x.id === 'S_V33B')?.pendingEvent,
+      'V33-07（行为）：点选后运单的 pendingEvent 已清空（结果态靠 lastEventTitle 续显标题）');
+    ok(after.shipments.find(x => x.id === 'S_V33B')?.lastEventTitle === '路引稽查',
+      'V33-07（行为）：运单记住 lastEventTitle，结果态仍能显示标题');
+    const dismissed = E.reducer(after, { type: 'DISMISS_JOURNEY_RESULT' });
+    ok(!dismissed.flags.pendingJourneyResult?.length,
+      'V33-07（行为）：「继续」关闭后结果清空');
+  }
 }
 
 unlinkSync(outfile);

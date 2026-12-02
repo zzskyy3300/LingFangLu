@@ -34,9 +34,8 @@ export function eventArt(eventId: string): string {
   return MODAL_ART.audit;
 }
 
-/** 驿道底图：运输进度用空路版，标记压在路面上不会与画中行人重复 */
-export const ROAD_STRIP = 'road_strip_empty.webp';
-export const ROAD_STRIP_ALT = 'road_strip_fine.webp';
+/** v2.33 V33-03：底图改为带行旅人物与里程碑的精细版 */
+export const ROAD_STRIP = 'road_strip_fine.webp';
 /** 旧图保留为降级兜底（老版本缓存/缺图时不至于露出空槽） */
 export const LEGACY_ROAD = 'dock_road.png';
 

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { GameState } from '../types/game';
 import { getProductDef, qualityName } from '../engine/data';
 import { visitorClaimBlocker } from '../engine/visitors';
@@ -15,7 +16,10 @@ interface Props {
 export function VisitorPage({ state, onClaim, onToggleOdd, onBack }: Props) {
   const orders = state.visitorOrders;
   // v2.27 CR-32：右侧立绘位跟第一位到访者走，让页面有「人站在那儿」的纵深
-  const focus = orders[0];
+  // v2.33 V33-05：立绘跟随悬停切换；离开全部卡片回落第一位
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  const focusOrder = orders.find(o => o.id === hoverId) ?? orders[0];
+  const focusName = focusOrder?.visitorName ?? null;
   return (
     <section className="page">
       <div className="board-hero visitor-hero" data-testid="visitor-hero">
@@ -38,7 +42,12 @@ export function VisitorPage({ state, onClaim, onToggleOdd, onBack }: Props) {
               const left = Math.max(0, o.expireDay - state.day + 1);
               const blocker = visitorClaimBlocker(state, o);
               return (
-                <div className="visitor-card card-with-avatar" key={o.id}>
+                <div className="visitor-card card-with-avatar" key={o.id}
+                  onMouseEnter={() => setHoverId(o.id)}
+                  onMouseLeave={() => setHoverId(prev => prev === o.id ? null : prev)}
+                  onFocus={() => setHoverId(o.id)}
+                  onBlur={() => setHoverId(prev => prev === o.id ? null : prev)}
+                  tabIndex={0}>
                   <AssetImage name={visitorImageName(o.visitorName)} className="visitor-avatar" alt={o.visitorName} />
                   <div>
                     <div className="row">
@@ -66,7 +75,12 @@ export function VisitorPage({ state, onClaim, onToggleOdd, onBack }: Props) {
           </div>
           <button onClick={onBack}>返回玄圃玉</button>
         </div>
-        {focus && <PortraitSlot imageName={visitorImageName(focus.visitorName)} />}
+        {/* v2.33 V33-05：单访客不做切换；多访客时叠放全部立绘，靠悬停交叉淡入淡出 */}
+        {focusName && (orders.length <= 1
+          ? <PortraitSlot imageName={visitorImageName(focusName)} />
+          : <PortraitSlot
+            images={orders.map(o => ({ name: visitorImageName(o.visitorName), key: o.id }))}
+            activeKey={focusOrder?.id} />)}
       </div>
     </section>
   );

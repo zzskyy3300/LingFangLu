@@ -35,7 +35,7 @@ const ok = (cond, msg) => {
   s = reducer(s, { type: 'NEW_GAME' });
   s = reducer(s, { type: 'START_PLAY' });
   ok(s.phase === 'playing' && s.contracts.length === 15, `进入账房并生成 ${s.contracts.length} 份契约`);
-  ok(s.day >= 1 && s.version === '2.32', '30 天制 day 字段与版本 2.27 正常');
+  ok(s.day >= 1 && s.version === '2.33', '30 天制 day 字段与版本 2.27 正常');
 
   // 三步炼丹：回气丹 = 紫霄芝×2 + 固元参×1 / 甘露根×1 + 云苓×1 / 太阴凝露×1，中火
   const before = { ...s.inventory };
@@ -232,7 +232,7 @@ const ok = (cond, msg) => {
   mockStorage[SAVE_KEY] = JSON.stringify(oldSave);
   migrateLegacySave();
   s = reducer(s, { type: 'LOAD_GAME' });
-  ok(s.version === '2.32' && !s.formation, 'v2.8 旧存档迁移：版本升级为 2.27 且删除 formation');
+  ok(s.version === '2.33' && !s.formation, 'v2.8 旧存档迁移：版本升级为 2.27 且删除 formation');
   ok(Array.isArray(s.alchemyLog) && s.alchemyLog.length === 0, 'v2.3 旧档迁移：补齐炼丹日志');
   ok(s.tianShi === '骄阳灼灵', 'v2.3 旧档迁移：五行天时换算为天气词');
   ok(Object.keys(s.inventory).length === 12 && !!s.brew, '旧存档迁移：补齐 12 味药材与 brew');
@@ -248,7 +248,7 @@ const ok = (cond, msg) => {
   console.log('\nv2.0 端到端流程');
   s = reducer(s, { type: 'NEW_GAME' });
   s = reducer(s, { type: 'START_PLAY' });
-  ok(s.version === '2.32' && s.visitorOrders.length > 0, '新档生成访客订单并初始化 v2.27 状态');
+  ok(s.version === '2.33' && s.visitorOrders.length > 0, '新档生成访客订单并初始化 v2.27 状态');
   ok(s.reputationBoard.length === 10, '本地声望榜初始化 10 条');
   // v2.3.4：新开局无弟子；第 2 幕解锁后可招人
   ok(s.disciples.length === 0, 'v2.3.4 新开局：门下无弟子');
@@ -778,6 +778,65 @@ const ok = (cond, msg) => {
       `v2.32 V32-07：分成随实际产出浮动（采购分成 ${(share.purchase ?? 0).toFixed(2)} = 成功次数 × 药材成本 × 5%）`);
     ok(Object.values(s.inventory).some(v => (v ?? 0) > 0),
       'v2.32 V32-07：托管采购有真实产出入库');
+  }
+
+
+  // ===== v2.33 V33-06：静修挂起 → 处理后自动续跑到期 =====
+  {
+    let s2 = reducer(initialGameState(), { type: 'NEW_GAME' });
+    s2 = reducer(s2, { type: 'START_PLAY' });
+    const day0 = s2.day;
+    // 注入「静修 10 天、走到第 3 天遇事中断」的运行期状态
+    s2 = reducer(s2, { type: 'DEBUG_SET', patch: {
+      day: day0 + 3,
+      flags: {
+        ...s2.flags,
+        restResume: { planned: 10, done: 3, toMonthEnd: false, startMonth: s2.month, startDay: day0 },
+        pendingJourney: true,
+      },
+    } });
+    ok(!!s2.flags.restResume, 'V33-06：静修挂起时剩余天数写回 restResume');
+    // 玩家处理完挂起 → reducer 自动续跑剩余 7 天
+    const cleared = reducer(s2, { type: 'DEBUG_SET', patch: { flags: {
+      ...s2.flags,
+      pendingEventId: '', pendingJourney: false, pendingJourneyResult: [],
+      pendingArrival: [], pendingRaid: false, pendingBlackMarket: '',
+      pendingSeasonLine: '', pendingAuditResult: '', pendingStage: false,
+      pendingStageHint: false, pendingBetrayal: false,
+    } } });
+    ok(!cleared.flags.restResume, 'V33-06：挂起清空后 restResume 被消费');
+    ok(String(cleared.flags.restSummary ?? '').includes('实过 10 日'),
+      `V33-06：静修续跑走到原定到期（${cleared.flags.restSummary}）`);
+    ok(!String(cleared.flags.restSummary ?? '').includes('因中途事件提前结束'),
+      'V33-06：最终到期按完整结束表述');
+    ok(cleared.day === day0 + 10,
+      `V33-06：续跑推进了剩余 7 天（day ${day0} → ${cleared.day}）`);
+  }
+
+  // ===== v2.33 V33-07：途中事件单弹窗二段式 =====
+  {
+    let s3 = reducer(initialGameState(), { type: 'NEW_GAME' });
+    s3 = reducer(s3, { type: 'START_PLAY' });
+    const journeyEv = {
+      id: 'ev_check', title: '路引稽查', text: '关卡要查路引。',
+      options: [
+        { id: 'show', label: '出示路引', effects: { days: 1 } },
+        { id: 'bribe', label: '塞点银子', effects: { clean: -5 } },
+      ],
+    };
+    s3.shipments = [{
+      id: 'S_V33', contractId: 'C_V33', courier: 'paper', route: 'short',
+      productIds: ['P01'], departDay: s3.day, totalDays: 3, elapsedDays: 0,
+      presetSuccess: true, pendingEvent: journeyEv,
+    }];
+    const after = reducer(s3, { type: 'RESOLVE_JOURNEY', choiceId: journeyEv.options[0].id });
+    ok(Array.isArray(after.flags.pendingJourneyResult) && after.flags.pendingJourneyResult.length > 0,
+      'V33-07：点选后结果写进 pendingJourneyResult（不再叠第二个模态）');
+    ok(!after.shipments.find(x => x.id === 'S_V33')?.pendingEvent,
+      'V33-07：点选后运单 pendingEvent 已清空');
+    const dismissed = reducer(after, { type: 'DISMISS_JOURNEY_RESULT' });
+    ok(!dismissed.flags.pendingJourneyResult?.length,
+      'V33-07：「继续」关闭后结果清空');
   }
 
   fs.unlinkSync(outfile);

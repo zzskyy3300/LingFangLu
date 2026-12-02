@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { Action, GameState, Heat, HerbSlot } from '../types/game';
 import {
   HERBS, HEATS, RECIPES, ODD_RECIPES, getHerb, getHeat, getProductDef,
-  weatherOf, qualityName, slotName, ASSISTANT
+  weatherOf, qualityName, slotName, ASSISTANT, monthLabel
 } from '../engine/data';
 import { findRecipe, findOddRecipe, missingHerbs, tastingLines, heatEstimateText } from '../engine/alchemy';
 import { herbImageName, weatherIconName } from '../engine/assetNames';
@@ -205,7 +205,7 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
             {(state.alchemyLog ?? []).length === 0 && <div className="muted">尚无炼丹记录。</div>}
             {[...(state.alchemyLog ?? [])].reverse().map(entry => (
               <div key={entry.id} className={`alchemy-log-line ${entry.success ? 'ok' : 'bad'}`}>
-                第{entry.month}月第{entry.day}天 · {entry.productName}
+                {monthLabel(entry.month)}第{entry.day}天 · {entry.productName}
                 {entry.success
                   ? ` · 炼成 · ${qualityName(entry.quality!)}${entry.isOdd ? ' · 奇方' : ''}`
                   : ` · 失败 · ${entry.reason ?? '未成丹'}`}

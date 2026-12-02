@@ -39,8 +39,11 @@ button {
   text-shadow: none; /* 按钮为浅色字+深色底，无需描边 */
   transition: background .15s, transform .1s;
 }
-button:hover:not(:disabled) { background: var(--teal); }
-button:active:not(:disabled) { transform: translateY(1px); }
+/* v2.33 V33-11：此处原有的 `button:hover:not(:disabled) { background: var(--teal); }` 已删除。
+   该规则特异性 (0,2,1)，会越过 grammar-v228.css 的 `button { background: var(--btn-face) }`（(0,0,1)），
+   导致悬停时全站按钮一律变成平铺 --teal，浅底族因字色不变而深底压深字
+   （实测 31 族中 11 族跌破 4.5:1，最差 1.01:1）。悬停底色改由 --btn-face 体系承担。 */
+button:active:not(:disabled) { translate: 0 1px; }
 button:disabled { opacity: .42; cursor: not-allowed; }
 button.ghost { background: transparent; color: var(--teal-dark); }
 button.ghost:hover:not(:disabled) { background: rgba(47,107,99,.1); }
@@ -165,6 +168,13 @@ button.small { padding: 5px 12px; font-size: 13px; }
 .tag.q3 { background: #e6eefa; color: #3b5f97; }
 .tag.q4 { background: #f5e9d8; color: #9a6b22; }
 .tag.q5 { background: #f6dfd8; color: #a33b32; }
+/* v2.33 V33-01：已过期契约标识（朱砂红字 + 红边） */
+.tag.due-expired {
+  background: rgba(163, 59, 50, .12);
+  color: var(--red);
+  border-color: rgba(163, 59, 50, .55);
+  font-weight: 600;
+}
 
 .formation-wrap { display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
 .formation-grid {
@@ -624,6 +634,21 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
 .dock-result-deal { color: var(--gold); }
 .dock-result-fail { color: #b8452f; }
 .dock-flash-body { font-size: 13px; color: var(--ink); line-height: 1.55; }
+/* v2.33 V33-08：提示卡手动关闭 ×
+   显式写 background: transparent —— V33-11 修法落地后全局 hover 不再强制底色，
+   但不写的话它会走 --btn-face（深墨绿渐变）+ 浅字，底色会突然变深。 */
+.dock-flash-close {
+  margin-left: auto;
+  flex: none;
+  padding: 0 5px;
+  font-size: 14px;
+  line-height: 1;
+  background: transparent;
+  border: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.dock-flash-close:hover:not(:disabled) { color: var(--red); background: transparent; }
 .dock-line-svg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 56; pointer-events: none; }
 .dock-line { stroke: #b8452f; stroke-width: 2; stroke-dasharray: 7 4; animation: dockDash .7s linear infinite; }
 @keyframes dockDash { to { stroke-dashoffset: -11; } }
@@ -942,16 +967,32 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
 .splash-screen img { width: 100%; height: 100%; object-fit: cover; }
 /* v2.14 CR-02：进入游戏按钮 */
 .splash-screen .splash-enter {
-  position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: 9%;
+  /* v2.33 V33-12：居中位移改用独立的 translate 属性。
+     全局 button:hover/active 用的是 translate，不再覆盖 transform；
+     但本元素自己仍要用 translate 承载 -50% 居中，所以
+     它的 hover/active 必须显式把 -50% 一起写上，否则又会跳。 */
+  translate: -50% 0;
   padding: 14px 46px; font-size: 20px; letter-spacing: .18em;
   background: var(--teal-dark); color: #f5f2e8;
   border: 2px solid var(--gold); border-radius: 4px;
   box-shadow: 0 6px 24px rgba(0,0,0,.3); text-shadow: none;
 }
-.splash-screen .splash-enter:hover:not(:disabled) { background: var(--teal); }
+/* v2.33 V33-12：hover/active 必须连 -50% 一起写，
+   否则全局 hover 的 `translate: 0 -1px`（(0,2,1)）会盖掉本元素的居中
+   （本规则 (0,4,1) 稳赢），按钮又会向右跳半个身位。 */
+.splash-screen .splash-enter:hover:not(:disabled) {
+  background: var(--teal);
+  translate: -50% -1px;
+}
+.splash-screen .splash-enter:active:not(:disabled) {
+  translate: -50% 3px;
+}
 /* v2.23 CR-01：资源就绪前的加载态 */
 .splash-screen .splash-enter:disabled { opacity: .72; cursor: wait; }
 .splash-screen .splash-loading {
+  /* 护栏：本元素用 transform 做居中定位。任何给祖先或自身加 button:hover
+     位移的规则，必须用 translate 属性，不得改写 transform。 */
   position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%);
   color: #f5f2e8; font-size: 14px; letter-spacing: .12em;
   text-shadow: 0 1px 5px rgba(0,0,0,.65); pointer-events: none;

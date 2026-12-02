@@ -275,3 +275,33 @@ export function endingImageById(id: string): string {
   if (id === 'wash' || id === 'market' || id === 'demon' || id === 'ascend') return endingImageName(id);
   return endingImageName('wash');
 }
+
+/* ---------------------------------------------------------------
+   v2.33 V33-04：阿墨情绪半身像 + 作揖动作帧
+   ---------------------------------------------------------------
+   素材集中定义在这里，组件内不得出现裸文件名（需求第 4 条）。
+   素材审计按「字面量文件名」识别引用 → 下面全部可被识别 ✓。 */
+
+/** v2.33 V33-04：阿墨情绪半身像（emoji 退场后按情绪切整张图） */
+export type AssistantMood = 'calm' | 'urgent' | 'happy' | 'tease';
+
+const ASSISTANT_MOOD_IMAGE: Record<AssistantMood, string> = {
+  calm: 'portrait_assistant_calm.png',
+  urgent: 'portrait_assistant_urgent.png',
+  happy: 'portrait_assistant_happy.png',
+  tease: 'portrait_assistant_tease.png',
+};
+
+export function assistantMoodImage(mood: AssistantMood): string {
+  return ASSISTANT_MOOD_IMAGE[mood] ?? ASSISTANT_MOOD_IMAGE.calm;
+}
+
+/** v2.33 V33-04：作揖动作帧序列（f0 起手 / f1 合十 / f2 复位） */
+export const ASSISTANT_BOW_FRAMES = [
+  'portrait_assistant_bow_f0.png',
+  'portrait_assistant_bow_f1.png',
+  'portrait_assistant_bow_f2.png',
+] as const;
+
+/** 静态兜底帧（多帧序列不可用时用） */
+export const ASSISTANT_BOW_FALLBACK = 'portrait_assistant_bow.png';

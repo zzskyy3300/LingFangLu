@@ -123,42 +123,9 @@
 
 /* ---------------------------------------------------------------
    3. V32-15 运单路线图（驿传页简版路线 + 移动标记）
-   --------------------------------------------------------------- */
-.ship-route {
-  position: relative;
-  height: 40px;
-  margin: 10px 0 2px;
-}
-.ship-route-line {
-  position: absolute;
-  left: 14%; right: 14%; top: 50%;
-  height: 2px;
-  background: var(--line);
-}
-.ship-route-node {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 19px;
-  line-height: 1;
-}
-.ship-route-node.start { left: 6%; }
-.ship-route-node.end { right: 6%; }
-.ship-route-walker {
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 17px;
-  line-height: 1;
-  transition: left 3.5s linear;
-}
-.ship-route-walker.paused { transition: none; animation: none; }
-/* 途中事件：图标停住闪烁 */
-.ship-route-walker.holding { animation: walkerHold .8s ease-in-out infinite; }
-@keyframes walkerHold {
-  0%, 100% { opacity: 1; }
-  50% { opacity: .32; }
-}
+   ---------------------------------------------------------------
+   v2.33 V33-03：简版路线图已撤（DOM + CSS 全删），恢复精细驿道底图。
+   JourneyProgress（.journey-route）继续使用 SCROLL_ROAD 精细底图。 */
 .dock-walker-paused { animation-play-state: paused; transition: none !important; }
 /* 抵达飘字（因果 +N，数值只取 FulfillResult.paid） */
 .dock-arrival-flash {
@@ -182,20 +149,13 @@
 
 /* ---------------------------------------------------------------
    4. V32-16 阿墨表情与打字机
-   --------------------------------------------------------------- */
-.assistant-mood {
-  position: absolute;
-  right: -6px;
-  bottom: -6px;
-  font-size: 17px;
-  line-height: 1;
-  background: rgba(251, 246, 232, .94);
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  padding: 2px;
-  pointer-events: none;
-}
+   ---------------------------------------------------------------
+   v2.33 V33-04：emoji 角标（.assistant-mood）已退场，
+   表情改由「整张半身像」承载，不再需要角标样式。 */
 .assistant-avatar-wrap { position: relative; display: inline-block; }
+/* v2.33 V33-04：作揖帧切换（多帧序列，180ms/帧）—— 防御性，
+   避免 assistant-shake 的 rotate 动画与作揖帧打架 */
+.assistant-avatar-wrap.is-bowing .assistant-avatar { animation: none; }
 .assistant-shake { animation: assistantShake .55s ease-in-out infinite; }
 @keyframes assistantShake {
   0%, 100% { transform: rotate(0deg); }
@@ -310,6 +270,33 @@
 }
 .audit-details[open] > summary { margin-bottom: 8px; }
 
+/* v2.33 V33-09：明细展开/收起的高度过渡。
+   用 grid-template-rows 0fr→1fr 方案（Chrome 107+ 支持），
+   避免直接给 details 的内容加 max-height（内容高度不定，会失真）。 */
+.audit-details > .audit-details-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows .28s var(--ease-out);
+}
+.audit-details[open] > .audit-details-body {
+  grid-template-rows: 1fr;
+}
+.audit-details > .audit-details-body > .audit-details-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* v2.33 V33-09：场景淡出（时长与演出时长无关，演出仍为 2.2 秒） */
+.audit-scenes.is-fading,
+.audit-assistant-summary.is-fading {
+  opacity: 0;
+  transition: opacity .32s var(--ease-out);
+}
+/* 淡出期间保留占位，避免「继续」按钮跳动 */
+.audit-scenes.is-fading {
+  min-height: 46px;
+}
+
 /* ---------------------------------------------------------------
    8. V32-20 统一降级
    ---------------------------------------------------------------
@@ -326,8 +313,6 @@
   .audit-scene {
     animation: none !important;
   }
-  .ship-route-walker { transition: none !important; }
-  .ship-route-walker.holding { animation: none !important; }
   .audit-scene { opacity: 1; transform: none; }
 }
 
@@ -342,7 +327,5 @@
   .audit-scene {
     animation: none !important;
   }
-  .ship-route-walker { transition: none !important; }
-  .ship-route-walker.holding { animation: none !important; }
   .audit-scene { opacity: 1; transform: none; }
 }

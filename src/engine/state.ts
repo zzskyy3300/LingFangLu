@@ -1,4 +1,4 @@
-import type { GameState, Action, Shipment, ContractFaction, ContactKey, SaveSlotInfo, EndingSnapshotInfo, EndingSnapshot } from '../types/game';
+import type { GameState, Action, Shipment, ContractFaction, ContactKey, SaveSlotInfo, EndingSnapshotInfo, EndingSnapshot, RestResume } from '../types/game';
 import {
   freshState, getMonthConfig, clamp, getEvent, getHerb, getProductDef, getStage,
   MERIT_ACTIONS, INITIAL_INVENTORY, HERBS, SLOT_LIMIT, qualityName, factionName,
@@ -482,7 +482,7 @@ export function migrate(raw: GameState): GameState {
   if (!Array.isArray((next.flags as Record<string, unknown>).knownClients)) {
     (next.flags as Record<string, unknown>).knownClients = [];
   }
-  next.version = '2.32';
+  next.version = '2.33';
   return next;
 }
 
@@ -933,10 +933,13 @@ function hasPendingDecision(s: GameState): boolean {
   return false;
 }
 
-/** v2.21 CR-05：静修逐日推进，复用现有时间管线，遇挂起状态即停 */
+/**
+ * v2.33 V33-06：静修逐日推进，遇挂起状态即挂起（**不丢弃剩余天数**）。
+ * 续跑由 reducer 在挂起清空后自动触发。
+ */
 function restForDays(state: GameState, days: number, toMonthEnd: boolean): GameState {
   if (state.phase !== 'playing') return state;
-  if (hasPendingDecision(state)) return state;
+  if (hasPendingDecision(state)) return state;   // 已有挂起时不接受新的静修请求
   let next = clone(state);
   const startMonth = next.month;
   const startDay = next.day;
@@ -965,18 +968,99 @@ function restForDays(state: GameState, days: number, toMonthEnd: boolean): GameS
     if (nowReady > startReady + matured) matured = nowReady - startReady;
     if (hasPendingDecision(next) || (toMonthEnd && next.month > startMonth && next.month !== beforeMonth)) {
       interrupted = true;
+      // v2.33 V33-06：挂起 —— 剩余天数写回状态，等玩家处理完自动续跑
+      next.flags.restResume = {
+        planned, done: actual, toMonthEnd,
+        startMonth, startDay,
+      };
       break;
     }
     if (toMonthEnd && next.month > startMonth) break;
   }
-  const summary = `静修 ${planned} 日（第${startMonth}月${startDay}天 → 第${next.month}月${next.day}天）：`
+  const summary = `静修 ${planned} 日（${monthLabel(startMonth)}${startDay}天 → ${monthLabel(next.month)}${next.day}天）：`
     + `实过 ${actual} 日，药圃成熟 ${matured} 块，运单抵达 ${arrivals} 单`
-    + (interrupted ? '，因中途事件提前结束' : '');
+    + (interrupted ? '，遇事暂歇，处理后续跑' : '');
   next.flags.restSummary = summary;
   log(next, summary);
   addMonthLog(next, '功课学问', '静修', summary);
   next.flags.seed = getSeed();
   saveGame(next);
+  return next;
+}
+
+/**
+ * v2.33 V33-06：静修续跑 —— 从中断点继续推进剩余天数，不重跑已推进的日子。
+ * 参数是 resume 对象整体（planned / done / toMonthEnd / startMonth / startDay）。
+ */
+function continueRest(state: GameState, resume: RestResume): GameState {
+  const planned = resume.planned;
+  const alreadyDone = resume.done;
+  const remain = planned - alreadyDone;
+  if (remain <= 0) {
+    const done = clone(state);
+    done.flags.restResume = null;
+    return done;
+  }
+  let next = clone(state);
+  const startReady = next.garden.filter(p => p.herbId && p.readyDay <= absoluteDay(next)).length;
+  let actual = 0;
+  let arrivals = 0;
+  let matured = 0;
+  let interrupted = false;
+  for (let i = 0; i < remain; i++) {
+    const t = spendDays(next, 1);
+    rollJourneyEvents(next);
+    collectArrivals(next, t.arrived);
+    arrivals += t.arrived.length;
+    if (next.day >= 26 && next.blackMarketNoticeDay !== next.month) {
+      next.blackMarketNoticeDay = next.month;
+      next.flags.pendingBlackMarket = true;
+    }
+    const beforeMonth = next.month;
+    if (t.monthEnd) next = doAudit(next, t.overflow);
+    rollVisitors(next);
+    actual += 1;
+    const nowReady = next.garden.filter(p => p.herbId && p.readyDay <= absoluteDay(next)).length;
+    if (nowReady > startReady + matured) matured = nowReady - startReady;
+    if (hasPendingDecision(next)) {
+      interrupted = true;
+      // 续跑途中又遇事 → 再次挂起，剩余天数继续写回
+      next.flags.restResume = {
+        planned, done: alreadyDone + actual, toMonthEnd: resume.toMonthEnd,
+        startMonth: resume.startMonth, startDay: resume.startDay,
+      };
+      break;
+    }
+    if (resume.toMonthEnd && next.month > resume.startMonth) break;
+  }
+  const summary = `静修 ${planned} 日（${monthLabel(resume.startMonth)}${resume.startDay}天 → ${monthLabel(next.month)}${next.day}天）：`
+    + `实过 ${alreadyDone + actual} 日，药圃成熟 ${matured} 块，运单抵达 ${arrivals} 单`
+    + (interrupted ? '，遇事暂歇，处理后续跑' : '');
+  next.flags.restSummary = summary;
+  log(next, summary);
+  addMonthLog(next, '功课学问', '静修', summary);
+  return next;
+}
+
+/**
+ * v2.33 V33-06：静修挂起后的自动续跑。
+ *
+ * 玩家处理完最后一个挂起事项后（此时 hasPendingDecision 为假），
+ * 自动把剩余天数接着走完，直到原定到期。
+ * —— 续跑走的是 restForDays 的同一套逐日推进逻辑，不会重跑已推进的日子。
+ *
+ * 单独抽成函数，是因为 reducer 有多处早退出口（RESOLVE_JOURNEY 的
+ * DISMISS_JOURNEY_RESULT、DEBUG_SET 等），必须每条路径都过这道钩子。
+ */
+function resumeRestIfPending(state: GameState): GameState {
+  if (!state.flags.restResume) return state;
+  if (hasPendingDecision(state)) return state;
+  const resume = state.flags.restResume as RestResume;
+  let next = state;
+  next.flags.restResume = null;
+  if (resume.planned - resume.done > 0) {
+    next = continueRest(next, resume);
+  }
   return next;
 }
 
@@ -988,8 +1072,11 @@ export function reducer(state: GameState, action: Action): GameState {
   }
   if (action.type === 'DEBUG_SET') {
     const next = { ...state, ...action.patch };
-    saveGame(next);
-    return next;
+    // v2.33 V33-06：App.tsx 关闭月末审计弹窗走的就是 DEBUG_SET（清 pendingAuditResult），
+    // 这里也要过续跑钩子，否则静修在月末挂起后无法续跑。
+    const resumed = resumeRestIfPending(next);
+    saveGame(resumed);
+    return resumed;
   }
   if (action.type === 'NEW_GAME') {
     const s = freshState();
@@ -1053,7 +1140,8 @@ export function reducer(state: GameState, action: Action): GameState {
   if (action.type === 'REST_DAYS') return restForDays(state, action.days, !!action.toMonthEnd);
   if (state.phase !== 'playing') return state;
 
-  const next = clone(state);
+  // v2.33 V33-06：需要能重新赋值（静修续跑会换掉整个 next）
+  let next = clone(state);
   let handled = true;
   // v2.3.3：接令本身不扣天，离开榜文墙时按一次扣。用覆盖值带入通用耗天流程。
   let costOverride: number | null = null;
@@ -1353,8 +1441,10 @@ export function reducer(state: GameState, action: Action): GameState {
     case 'DISMISS_JOURNEY_RESULT': {
       const next2 = clone(state);
       next2.flags.pendingJourneyResult = [];
-      saveGame(next2);
-      return next2;
+      // v2.33 V33-06：结果弹窗关闭后走续跑钩子（此处早退，绕过了 reducer 尾部）
+      const resumed = resumeRestIfPending(next2);
+      saveGame(resumed);
+      return resumed;
     }
     case 'REMOVE_FAILED_SHIPMENT': {
       const next2 = clone(state);
@@ -1455,6 +1545,9 @@ export function reducer(state: GameState, action: Action): GameState {
     if (t.monthEnd) return doAudit(next, t.overflow);
     rollVisitors(next);
   }
+
+  /* v2.33 V33-06：静修挂起后的自动续跑（见 resumeRestIfPending 注释）。 */
+  next = resumeRestIfPending(next);
 
   next.flags.seed = getSeed();
   saveGame(next);

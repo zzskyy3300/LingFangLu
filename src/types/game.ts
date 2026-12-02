@@ -202,6 +202,8 @@ export interface Shipment {
   presetSuccess: boolean;
   note?: string;
   pendingEvent?: JourneyEvent | null;
+  /** v2.33 V33-07：最近一次途中事件的标题（pendingEvent 清空后仍用于结果态显示） */
+  lastEventTitle?: string;
   haggled?: boolean;
   haggleFactor?: number;
   /** v2.0：高价值契约是否亲自押送 */
@@ -493,6 +495,19 @@ export interface ArrivalFlashPayload {
   status: 'success' | 'discount' | 'fail';
 }
 
+/** v2.33 V33-06：静修挂起续跑状态（运行期字段，不参与存档迁移，可丢） */
+export interface RestResume {
+  /** 计划总天数（静修 N 天 = N；到月底 = 按月推算的实际天数） */
+  planned: number;
+  /** 已完成天数 */
+  done: number;
+  /** 是否「到月底」模式 */
+  toMonthEnd: boolean;
+  /** 原计划的起始月/日，用于小结文案 */
+  startMonth: number;
+  startDay: number;
+}
+
 export interface GameState {
   version: string;
   month: number;
@@ -559,7 +574,7 @@ export interface GameState {
   evidence: string[];
   flags: Record<string, boolean | number | string | string[] | AuditFlagValue
     | Record<ContractFaction, boolean> | Record<TrusteeKind, number> | JourneyEvent
-    | ArrivalFlashPayload | null>;
+    | ArrivalFlashPayload | RestResume | null>;
   ending: string | null;
   log: string[];
   /** v2.5 CR-08：当前使用的存档槽位（1~3） */

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { GameState } from '../types/game';
 import {
   ASSISTANT, contractFactionName, factionName, getHeat, getHerb, getProductDef, getStage,
@@ -9,6 +9,9 @@ import { daysToReady } from '../engine/garden';
 import { reliefVisible } from '../engine/relief';
 import { sampleProgress } from '../engine/market';
 import { AssetImage } from './AssetImage';
+import {
+  assistantMoodImage, ASSISTANT_BOW_FRAMES, ASSISTANT_BOW_FALLBACK, type AssistantMood
+} from '../engine/assetNames';
 import { useAnim } from '../utils/prefs';
 
 interface Props {
@@ -21,17 +24,21 @@ interface Props {
 const PRIMARY_TOPICS = new Set(['tasks', 'ledger', 'contracts', 'alchemy']);
 const PRIMARY_LINKS = new Set(['contract', 'alchemy', 'inventory', 'garden', 'hub']);
 
-/** v2.32 V32-16：四种表情（emoji 角标，不新增生图、不改 portrait_assistant.png） */
-type Mood = 'calm' | 'urgent' | 'happy' | 'tease';
-const MOOD_ICON: Record<Mood, string> = { calm: '🙂', urgent: '😰', happy: '😄', tease: '😏' };
+/** v2.33 V33-04：表情改用精细半身像，emoji 角标退场 */
+type Mood = AssistantMood;
 
-/** 小童头像：final/placeholder 图片驱动，精细图同名覆盖 public/assets/final/ 即可 */
-function BoyAvatar({ mood, showMood, animClass }: { mood: Mood; showMood: boolean; animClass?: string }) {
+/** v2.33 V33-04：按情绪切整张半身像 + 可选作揖帧 */
+function BoyAvatar({ mood, animClass, bowFrame }: {
+  mood: Mood; animClass?: string; bowFrame?: number | null;
+}) {
   // v2.13：书童头像改为半身像（保留「阿墨」名字）
+  // v2.33 V33-04：作揖帧优先；序列不可用时回退到静态兜底帧
+  const src = bowFrame != null
+    ? (ASSISTANT_BOW_FRAMES[bowFrame] ?? ASSISTANT_BOW_FALLBACK)
+    : assistantMoodImage(mood);
   return (
-    <span className={`assistant-avatar-wrap${animClass ? ' ' + animClass : ''}`}>
-      <AssetImage name="portrait_assistant.png" className="assistant-avatar halfbody" alt="书童阿墨" />
-      {showMood && <span className="assistant-mood" aria-hidden="true">{MOOD_ICON[mood]}</span>}
+    <span className={`assistant-avatar-wrap${animClass ? ' ' + animClass : ''}${bowFrame != null ? ' is-bowing' : ''}`}>
+      <AssetImage name={src} className="assistant-avatar halfbody" alt="书童阿墨" />
     </span>
   );
 }
@@ -157,7 +164,7 @@ export function AssistantBoy({ state, onNavigate, notice }: Props) {
           return ['客卷上尚无已接榜文。', '到榜文墙接令后，阿墨替您记着交期。'];
         }
         return accepted.map(c =>
-          `${c.title}：${getProductDef(c.requiredProduct).name}×${c.quantity}，${qualityName(c.minQuality)}以上，第${c.dueMonth}月前交。`
+          `${c.title}：${getProductDef(c.requiredProduct).name}×${c.quantity}，${qualityName(c.minQuality)}以上，${monthLabel(c.dueMonth)}前交。`
         );
       }
       case 'alchemy': {
@@ -234,11 +241,31 @@ export function AssistantBoy({ state, onNavigate, notice }: Props) {
     setTopic(id);
   };
 
+  // v2.33 V33-04：作揖动作 —— 点击面板按钮时播放一次三帧序列
+  const [bowFrame, setBowFrame] = useState<number | null>(null);
+  const [bowLock, setBowLock] = useState(false);
+
+  const playBow = useCallback(() => {
+    if (!animOn || bowLock) return;
+    setBowLock(true);
+    setBowFrame(0);
+  }, [animOn, bowLock]);
+
+  useEffect(() => {
+    if (bowFrame === null) return;
+    if (bowFrame >= ASSISTANT_BOW_FRAMES.length - 1) {
+      const t = window.setTimeout(() => { setBowFrame(null); setBowLock(false); }, 180);
+      return () => window.clearTimeout(t);
+    }
+    const t = window.setTimeout(() => setBowFrame(bowFrame + 1), 180);
+    return () => window.clearTimeout(t);
+  }, [bowFrame]);
+
   if (collapsed) {
     return (
       <aside className="assistant assistant-collapsed">
         <button className="assistant-open" onClick={() => setCollapsed(false)} title="唤出书童阿墨">
-          <BoyAvatar mood={mood} showMood={false} />
+          <BoyAvatar mood={mood} />
           <span>小童</span>
         </button>
       </aside>
@@ -251,14 +278,14 @@ export function AssistantBoy({ state, onNavigate, notice }: Props) {
         {/* v2.32 V32-16：紧急抖动 / 闲聊歪头（受「界面动效」开关控制） */}
         <BoyAvatar
           mood={mood}
-          showMood={animOn}
+          bowFrame={bowFrame}
           animClass={animOn ? (mood === 'urgent' ? 'assistant-shake' : mood === 'tease' ? 'assistant-tilt' : '') : ''}
         />
         <div className="assistant-ident">
           <b>{ASSISTANT.name}</b>
           <span>{ASSISTANT.title}</span>
         </div>
-        <button className="assistant-fold" onClick={() => setCollapsed(true)} title="收起小童">—</button>
+        <button className="assistant-fold" onClick={() => { playBow(); setCollapsed(true); }} title="收起小童">—</button>
       </div>
 
       <div className={`assistant-bubble${mood === 'urgent' ? ' urgent' : ''}`}>
@@ -283,14 +310,16 @@ export function AssistantBoy({ state, onNavigate, notice }: Props) {
           <button
             key={t.id}
             className={`assistant-topic ${topic === t.id ? 'active' : ''}`}
-            onClick={() => chooseTopic(t.id)}
+            disabled={bowLock}
+            onClick={() => { playBow(); chooseTopic(t.id); }}
           >
             {t.label}
           </button>
         ))}
         <button className="assistant-more" data-testid="assistant-more-topics"
           aria-expanded={moreTopics}
-          onClick={() => setMoreTopics(v => !v)}>
+          disabled={bowLock}
+          onClick={() => { playBow(); setMoreTopics(v => !v); }}>
           {moreTopics ? '收起话题 ▴' : '更多话题 ▾'}
         </button>
       </div>
@@ -298,7 +327,8 @@ export function AssistantBoy({ state, onNavigate, notice }: Props) {
           {ASSISTANT.topics.filter(t => !PRIMARY_TOPICS.has(t.id)).map(t => (
             <button key={t.id}
               className={`assistant-topic ${topic === t.id ? 'active' : ''}`}
-              onClick={() => chooseTopic(t.id)}>{t.label}</button>
+              disabled={bowLock}
+              onClick={() => { playBow(); chooseTopic(t.id); }}>{t.label}</button>
           ))}
       </div>
       {topic && (
@@ -308,23 +338,24 @@ export function AssistantBoy({ state, onNavigate, notice }: Props) {
       {onNavigate && (
         <div className="assistant-quick">
           <span>阿墨引路：</span>
-          <button onClick={() => onNavigate('contract')}>去榜文墙</button>
-          <button onClick={() => onNavigate('alchemy')}>去炼丹台</button>
-          <button onClick={() => onNavigate('inventory')}>去交货</button>
-          <button onClick={() => onNavigate('garden')}>去药圃</button>
-          <button onClick={() => onNavigate('hub')}>回玄圃玉</button>
+          <button disabled={bowLock} onClick={() => { playBow(); onNavigate('contract'); }}>去榜文墙</button>
+          <button disabled={bowLock} onClick={() => { playBow(); onNavigate('alchemy'); }}>去炼丹台</button>
+          <button disabled={bowLock} onClick={() => { playBow(); onNavigate('inventory'); }}>去交货</button>
+          <button disabled={bowLock} onClick={() => { playBow(); onNavigate('garden'); }}>去药圃</button>
+          <button disabled={bowLock} onClick={() => { playBow(); onNavigate('hub'); }}>回玄圃玉</button>
           <button className="assistant-more" data-testid="assistant-more-links"
             aria-expanded={moreLinks}
-            onClick={() => setMoreLinks(v => !v)}>
+            disabled={bowLock}
+            onClick={() => { playBow(); setMoreLinks(v => !v); }}>
             {moreLinks ? '收起去处 ▴' : '其他去处 ▾'}
           </button>
         </div>
       )}
       {onNavigate && (
         <div className="assistant-more-row" hidden={!moreLinks}>
-          <button onClick={() => onNavigate('courier')}>去驿传</button>
-          <button onClick={() => onNavigate('market')}>去坊市</button>
-          <button onClick={() => onNavigate('visitor')}>去访客</button>
+          <button disabled={bowLock} onClick={() => { playBow(); onNavigate('courier'); }}>去驿传</button>
+          <button disabled={bowLock} onClick={() => { playBow(); onNavigate('market'); }}>去坊市</button>
+          <button disabled={bowLock} onClick={() => { playBow(); onNavigate('visitor'); }}>去访客</button>
         </div>
       )}
     </aside>

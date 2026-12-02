@@ -132,6 +132,7 @@ button {
     0 3px 0 var(--btn-depth),
     0 5px 10px rgba(20, 26, 24, .26);
   transition: transform var(--dur-fast) var(--ease-out),
+    translate var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out),
     filter var(--dur-fast) var(--ease-out);
@@ -148,7 +149,9 @@ button:hover:not(:disabled) {
   --btn-face: linear-gradient(180deg, #477169, #27554d);
   --btn-edge: var(--gold-pale);
   filter: brightness(1.04);
-  transform: translateY(-1px);
+  /* v2.33 V33-12：位移改用独立的 translate 属性，
+     不再覆盖 button 自身的 transform（居中 / 定位靠 transform）。 */
+  translate: 0 -1px;
   box-shadow:
     0 1px 0 rgba(255, 246, 222, .38) inset,
     0 -2px 0 rgba(0, 0, 0, .12) inset,
@@ -156,7 +159,7 @@ button:hover:not(:disabled) {
     0 8px 16px rgba(20, 26, 24, .30);
 }
 button:active:not(:disabled) {
-  transform: translateY(3px);
+  translate: 0 3px;
   box-shadow: 0 2px 5px rgba(20, 26, 24, .34) inset;
 }
 button:disabled {
@@ -209,6 +212,19 @@ button.small {
   letter-spacing: .02em;
 }
 
+/* v2.33 V33-10：顶栏 × 关闭按钮（方形 + 金边，与顶栏深底幽灵钮风格一致）
+   顶栏按钮走 .app-shell.in-game .gib-strip button 的深底幽灵规则，已有浅字 ✓ */
+.gib-close {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* 深底构件上的按钮：立体厚度收掉，只留金线幽灵钮 */
 .app-shell.in-game .gib-strip button,
 .app-shell.in-game .nav-rail button {
@@ -226,11 +242,11 @@ button.small {
   --btn-face: rgba(176, 139, 62, .14);
   --btn-edge: rgba(176, 139, 62, .38);
   color: #fbf6e8;
-  transform: none;
+  translate: none;
   box-shadow: none;
 }
 .app-shell.in-game .gib-strip button:active:not(:disabled),
-.app-shell.in-game .nav-rail button:active:not(:disabled) { transform: none; }
+.app-shell.in-game .nav-rail button:active:not(:disabled) { translate: none; }
 .app-shell.in-game .nav-rail button.active,
 .app-shell.in-game .nav-rail .tabs button.active {
   --btn-face: linear-gradient(90deg, rgba(176, 139, 62, .34), rgba(176, 139, 62, .04));
@@ -473,14 +489,16 @@ button.small {
   box-shadow: none;
 }
 .notice-close::after { display: none; }
-.notice-close:active:not(:disabled) { transform: none; box-shadow: none; }
-.notice-close:hover:not(:disabled) { color: #fbf6e8; transform: none; box-shadow: none; }
+.notice-close:active:not(:disabled) { translate: none; box-shadow: none; }
+.notice-close:hover:not(:disabled) { color: #fbf6e8; translate: none; box-shadow: none; }
 
 .res { position: relative; }
 .res-float {
   position: absolute;
   left: 50%;
   top: -4px;
+  /* 护栏：本元素用 transform 做居中定位。任何给祖先或自身加 button:hover
+     位移的规则，必须用 translate 属性，不得改写 transform。 */
   transform: translateX(-50%);
   font-size: var(--fs-micro);
   font-weight: var(--fw-display);
@@ -688,7 +706,7 @@ button.assistant-topic {
 button.assistant-topic:hover:not(:disabled) {
   --btn-edge: var(--gold-hair-strong);
   color: var(--ink);
-  transform: none;
+  translate: none;
   box-shadow: 0 2px 0 var(--btn-depth);
 }
 button.assistant-topic.active {
@@ -708,6 +726,46 @@ button.assistant-more {
   font-weight: var(--fw-body);
   border-radius: 2px;
   border-style: dashed;
+}
+
+/* ---------------------------------------------------------------
+   v2.33 V33-11：浅底族守住自己的底色 + 三处对比度补正
+   ---------------------------------------------------------------
+   背景：global.css 的 `button:hover:not(:disabled) { background: var(--teal) }` 已删除，
+        悬停底色改由 --btn-face 决定。但全局 button:hover 也会改 --btn-face（(0,2,1)），
+        会盖掉浅底族自己的族规则（(0,1,1)），所以浅底族必须自己声明
+        hover 态的 --btn-face（(0,3,1)）。
+   实测：v2.32 悬停不合格 11/31，本改法落地后 0/31。
+   --------------------------------------------------------------- */
+
+/* ① 阿墨「更多话题 / 其他去处」：底色靠 --btn-face 上，必须自己守住 */
+button.assistant-more:hover:not(:disabled) {
+  --btn-face: rgba(244, 239, 225, .82);
+}
+
+/* ② 阿墨二级纸条内的按钮：同上 */
+.assistant-more-row button:hover:not(:disabled) {
+  --btn-face: rgba(255, 253, 247, .86);
+}
+
+/* ③ 阿墨话题签选中态：恢复 grammar 层本来想要的深墨绿底
+      （原被 global.css 的 background: var(--gold) 压住，
+        金底浅字实测只有 2.81:1）。 */
+button.assistant-topic.active {
+  background: var(--btn-face);
+}
+
+/* ④ 同上，选中态被 hover 时字色要回浅色
+      （grammar-v228.css 的 button.assistant-topic:hover 把字色改成了
+        --ink，深底压深字实测 1.42:1）。 */
+button.assistant-topic.active:hover:not(:disabled) {
+  color: #f6f1e2;
+}
+
+/* ⑤ 朱砂按钮悬停底色压深一档
+      （原来的 #c95845 上档配近白字实测只有 3.85:1，降到 4.87:1）。 */
+button.seal:hover:not(:disabled) {
+  --btn-face: linear-gradient(180deg, #b5473a, #8e2f25);
 }
 .assistant-more-row[hidden] { display: none; }
 .assistant-more-row button {
@@ -759,7 +817,7 @@ button.assistant-more {
 .assistant-quick button::after { background: rgba(255, 255, 255, .5); }
 .assistant-quick button:hover:not(:disabled) {
   --btn-edge: var(--gold-hair-strong);
-  transform: none;
+  translate: none;
 }
 
 .workshop-view .section-head { margin-bottom: 9px; }
@@ -937,6 +995,11 @@ button.assistant-more {
 .journey-route[data-compact='true'] { height: 38px; }
 .journey-route[data-compact='true'] > img { bottom: 6px; width: 22px; height: 22px; }
 .journey-route[data-compact='true'] .journey-nodes { bottom: 3px; }
+/* v2.33：V33-03 撤掉简版路线图后，JourneyProgress 成为驿传页唯一的行程表达，
+   必须自己接住 V32-20 的「关界面动效」开关 —— 「运单移动」属于七类动效之一，
+   关掉后标记立刻落位，不再走 left 过渡。 */
+.journey-route.journey-static > img,
+img.journey-static { transition: none !important; }
 
 /* ---------------------------------------------------------------
    13. 开炉重量感（Supergiant）
@@ -996,5 +1059,5 @@ button.assistant-more {
   .res-float,
   .dock-card.dock-alert,
   .dock-walker-alert { animation: none; }
-  button:hover:not(:disabled) { transform: none; }
+  button:hover:not(:disabled) { translate: none; }
 }

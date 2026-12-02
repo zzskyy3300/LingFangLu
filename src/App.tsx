@@ -1,5 +1,5 @@
 import { useReducer, useEffect, useRef, useState } from 'react';
-import type { AlchemyResult, GameState, Heat, HerbSlot, Courier, Route, ContractFaction, TrusteeKind, SaveSlotInfo, EndingSnapshotInfo, StageId, ArrivalFlashPayload } from './types/game';
+import type { AlchemyResult, GameState, Heat, HerbSlot, Courier, Route, ContractFaction, TrusteeKind, SaveSlotInfo, EndingSnapshotInfo, StageId, ArrivalFlashPayload, Shipment } from './types/game';
 import type { AuditResult } from './engine/economy';
 import {
   reducer, initialGameState, saveGame, SAVE_KEY, migrateLegacySave, migrateSlotTimestamps,
@@ -34,7 +34,7 @@ import { MarketPanel } from './components/MarketPanel';
 import { CodexPage } from './components/CodexPage';
 import { ContactsPage } from './components/ContactsPage';
 import { StageModal, StageHintModal } from './components/StageModal';
-import { RaidModal, JourneyEventModal, JourneyResultModal, ArrivalModal, ShipmentModal, KarmaReminderModal, HearingConfirmModal } from './components/NewModals';
+import { RaidModal, JourneyEventModal, ArrivalModal, ShipmentModal, KarmaReminderModal, HearingConfirmModal, CloseConfirmModal } from './components/NewModals';
 import { WorkshopView } from './components/WorkshopView';
 import { VisitorPage } from './components/VisitorPage';
 import { ReputationPage } from './components/ReputationPage';
@@ -134,6 +134,8 @@ export default function App() {
   const [endingSnapshots, setEndingSnapshots] = useState<EndingSnapshotInfo[]>(() => listEndingSnapshots());
   const [lastSlotNum] = useState(() => lastSlot());
   const [hearingConfirm, setHearingConfirm] = useState(false);
+  // v2.33 V33-10：顶栏 × 关闭确认窗
+  const [closeConfirm, setCloseConfirm] = useState(false);
   const [showLore, setShowLore] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
   const [auditResult, setAuditResult] = useState<AuditResult | null>(null);
@@ -352,9 +354,22 @@ export default function App() {
     setActIntro(state.stage);
   }, [state.stage, playing]);
 
+  // v2.33 V33-10：关闭确认窗支持 Esc 关闭
+  useEffect(() => {
+    if (!closeConfirm) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCloseConfirm(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [closeConfirm]);
+
   // 弹窗队列：途中事件 → 抵达 → 天衡突袭 → 月底结算 → 阶段 → 提示 → 叛门 → 普通事件
   const journeyShipment = state.shipments.find(s => s.pendingEvent);
   const journeyResult = state.flags.pendingJourneyResult as unknown as string[] | undefined;
+  // v2.33 V33-07：pendingEvent 点选后即被清空，用 ref 记住「刚刚处理的那个运单」，
+  // 结果态与运单仍在同一弹窗里显示，不再叠第二个模态。
+  const lastJourneyShipmentRef = useRef<Shipment | null>(null);
+  if (journeyShipment) lastJourneyShipmentRef.current = journeyShipment;
+  const lastJourneyShipment = lastJourneyShipmentRef.current;
   const pendingArrival = state.flags.pendingArrival as unknown as string[] | undefined;
   const arrivalShipment = pendingArrival?.length
     ? state.shipments.find(s => s.id === pendingArrival[0]) : undefined;
@@ -424,6 +439,7 @@ export default function App() {
       )}
 
       {showInfoBar && <GlobalInfoBar state={state} onHearing={() => setHearingConfirm(true)}
+        onClose={() => setCloseConfirm(true)}
         notice={assistantNotice} />}
 
       {playing && (
@@ -527,13 +543,12 @@ export default function App() {
       )}
 
       {/* 弹窗队列（严格优先级） */}
-      {playing && journeyShipment && (
-        <JourneyEventModal shipment={journeyShipment} state={state}
-          onChoose={choiceId => dispatch({ type: 'RESOLVE_JOURNEY', choiceId })} />
-      )}
-      {playing && !journeyShipment && !!journeyResult?.length && (
-        <JourneyResultModal lines={journeyResult}
-          onClose={() => dispatch({ type: 'DISMISS_JOURNEY_RESULT' })} />
+      {/* v2.33 V33-07：途中事件改为单弹窗二段式 —— 选项态与结果态在同一弹窗内切换 */}
+      {playing && (journeyShipment || journeyResult?.length) && (journeyShipment ?? lastJourneyShipment) && (
+        <JourneyEventModal shipment={(journeyShipment ?? lastJourneyShipment)!} state={state}
+          resultLines={journeyResult}
+          onChoose={choiceId => dispatch({ type: 'RESOLVE_JOURNEY', choiceId })}
+          onResultClose={() => dispatch({ type: 'DISMISS_JOURNEY_RESULT' })} />
       )}
       {playing && !journeyShipment && !journeyResult?.length && arrivalShipment && (
         <ArrivalModal state={state} shipment={arrivalShipment}
@@ -573,6 +588,14 @@ export default function App() {
         <HearingConfirmModal state={state}
           onCancel={() => setHearingConfirm(false)}
           onConfirm={() => { setHearingConfirm(false); dispatch({ type: 'REQUEST_HEARING' }); }} />
+      )}
+
+      {/* v2.33 V33-10：× 关闭确认窗（回到主界面 / 退出游戏 / 取消） */}
+      {closeConfirm && !showTitle && (
+        <CloseConfirmModal
+          onHome={() => { setCloseConfirm(false); goHomeFromSettings(); }}
+          onQuit={() => { setCloseConfirm(false); quitFromSettings(); }}
+          onCancel={() => setCloseConfirm(false)} />
       )}
 
       {!showTitle && alchemyResult && state.phase === 'playing' && (

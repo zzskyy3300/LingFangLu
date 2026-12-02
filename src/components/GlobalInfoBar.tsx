@@ -21,9 +21,11 @@ type ResFloat = { key: number; text: string; up: boolean };
 /** v2.32 V32-13：资源变化方向（用于挂 res-up / res-down 弹跳 class） */
 type ResDir = 'res-up' | 'res-down';
 
-export function GlobalInfoBar({ state, onHearing, notice }: {
+export function GlobalInfoBar({ state, onHearing, onClose, notice }: {
   state: GameState;
   onHearing: () => void;
+  /** v2.33 V33-10：× 关闭按钮回调 */
+  onClose: () => void;
   notice?: string;
 }) {
   // v2.32 V32-13/20：资源弹跳 + 飘字，纯只读展示（本组件不 dispatch、不写 state）
@@ -116,11 +118,16 @@ export function GlobalInfoBar({ state, onHearing, notice }: {
         {isBlackMarketDay(state.day) && <span className="res black-market-badge">黑市暗涌期</span>}
       </div>
 
-      {/* 行4：证据计数 + 仙盟听证 */}
+      {/* 行4：证据计数 + 仙盟听证 + 关闭 */}
       <div className="gib-strip" data-testid="gib-strip">
         <span className="muted">证据 {state.evidence.length}/3</span>
         <span className="muted" data-testid="stage-progress" style={{ marginLeft: 12 }}>{stageProgressText(state)}</span>
-        <button className="small" style={{ marginLeft: 'auto' }}
+        {/* v2.33 V33-10：× 关闭按钮，在「仙盟听证」左侧 */}
+        <button className="gib-close" style={{ marginLeft: 'auto' }}
+          title="关闭游戏" aria-label="关闭游戏"
+          data-testid="gib-close"
+          onClick={onClose}>×</button>
+        <button className="small"
           disabled={!canHear}
           title={canHear ? '查看结局要求后申请仙盟听证' : '至少需 2 份证据'}
           data-testid="hearing-open"
