@@ -142,9 +142,12 @@ Electron 启动须清环境变量：`env -u ELECTRON_RUN_AS_NODE ./release/LingF
 - PENDING 白名单里的图算「待接线」，非空即代表图片体系没收口，接线完必须清空。
 - 模板前缀引用（如 `ending_${id}.webp`）无法穷举 → 在 `EXPAND` 表里补展开函数才能移出 PENDING。
 - 当前展开表已有：effect_ / quality_ / quality_frame_ / odd_p / faction_ / visitor_ / servant_ /
-  product_p0 / garden_ / **ending_ / seal_**（v2.29 补）。
-- 仍无法穷举：`portrait_npc_`（v2.31 补了 `act_`/`ui_weather_`/`ui_quality_` 展开函数）。
-- 统计口径：在用 229 / 待接线 19 / 零引用 0 / 规格合规 248（v2.31）。
+  product_p0 / garden_ / **ending_ / seal_**（v2.29 补）/ act_ / ui_weather_ / ui_quality_（v2.31 补）。
+- **v2.33 V33-13：PENDING 已清空（零豁免）**，`portrait_npc_` 模板前缀随三位固定 NPC 立绘撤除一并消失
+  —— 现在没有任何「无法穷举的模板前缀」。此后任何新入仓但未被引用的图都会让审计直接失败。
+- 统计口径：在用 251 / 待接线 0 / 零引用 0 / 规格合规 251（v2.33 V33-13）。
+- ⚠ 断言写法坑：取 PENDING 数组体要用**正则整体匹配** `/const PENDING = \[([\s\S]*?)\];/`，
+  不能逐行找 `];` —— 空数组 `[];` 是单行，逐行找会一路越过后面的 EXPAND 表，把无关内容圈进断言范围。
 
 ## 当前版本状态
 
@@ -178,7 +181,11 @@ Electron 启动须清环境变量：`env -u ELECTRON_RUN_AS_NODE ./release/LingF
   交付 `release/LingFang_v2.30/`；文档 `docs/WorkBuddy交付_{需求,开发}文档_流程验证版_v2.30.md` + `docs/WorkBuddy交付_变更说明_v2.30.md`；
   实拍 `docs/v2.30_左栏对齐/`。
   验证：selfcheck 548 PASS / e2e 138 PASS / ui-audit 0 个 ❌ / 打包产物冒烟通过。
-- 下一轮候选（待决策）：`portrait_npc_*`(3 张) 要定 NPC 登场位。
+- 下一轮候选（已了结，v2.33 V33-13）：`portrait_npc_*`(3 张) **已撤除**（final+placeholder 共 6 张），
+  理由是 CR-30 规划的「三位固定 NPC」从未安排登场位、`PortraitSlot` 的 `npc` 属性全库零调用点，
+  且与 v2.27 起的人脉立绘路线（20 位具名人物 + 访客）功能重叠；
+  同批撤除 `portrait_assistant.png`（旧版阿墨半身像，V33-04 后零引用）。
+  `NpcKey` / `npcPortraitName` 两个导出与 `PortraitSlot` 的 `npc` prop 一并清除，无悬空接口。
 - ⚠ `FormationGrid` + `engine/formation.ts`（347 行）是**零 import 死代码**，阵材玩法从未上线，接线它等于新增玩法模块。
 
 ## v2.32 沉淀的坑位

@@ -21,20 +21,17 @@ const IMG_EXT = /\.(png|webp)$/i;
  * 接线期临时豁免：这些图已入仓但组件尚未接线（A13/CR-28 的待办）。
  * 接线完成后必须清空本数组——PENDING 非空即代表图片体系还没收口。
  * 清空后脚本回到"零豁免"状态，此后任何新入仓但未引用的图都会让审计失败。
+ *
+ * v2.33 V33-13：已清空。
+ *   · 三位固定 NPC 立绘（portrait_npc_steward / demon / assistant）——
+ *     CR-30（v2.27）规划但从未安排登场位，PortraitSlot 的 npc 属性也无任何调用点，
+ *     全库零引用；且与 v2.27 起的人脉立绘路线（20 位具名人物 + 访客）功能重叠。
+ *     2026-12-02 连同 final/placeholder 两侧共 6 张一并撤除。
+ *   · portrait_assistant.png —— V33-04 把阿墨换成四张情绪半身像后零引用。
+ *     它并非"降级兜底"：AssetImage 的 onError 走的是同名 placeholder 双胞胎，
+ *     assistantMoodImage() 另有 calm 兜底，没有任何代码路径会加载这一张。
  */
-const PENDING = [
-  // v2.31：ui_*（40 张）与 component_*（7 张）已全部接线并从白名单移除；
-  // act_*（5 张）由 EXPAND 展开表穷举，同步移出。
-  // v2.32 V32-21：contact_05~20 已随 18 位具名客户接入 CONTACT_IDS（20 键一对一），从白名单移除。
-  // 剩余一项是"内容未定"而非"接线未做"：三位固定 NPC 立绘待确定登场位。
-  // CR-30（v2.27）：三位固定 NPC 立绘，待确定出场位（PortraitSlot 已支持 npc 属性，但无调用点）
-  ...['portrait_npc_steward', 'portrait_npc_demon', 'portrait_npc_assistant'].map(n => `${n}.png`),
-  // v2.33 V33-04：阿墨情绪半身像 8 张已于阶段 4 §6.1 接入 src/engine/assetNames.ts
-  // （字面量文件名 → 审计可识别），已从白名单移除。
-  // v2.33 V33-04：原 portrait_assistant.png（无情绪的旧半身像）随 emoji 退场而零引用，
-  // 保留作降级兜底（旧存档 / 老缓存命中时仍有图可取），故留在白名单。
-  'portrait_assistant.png',
-];
+const PENDING = [];
 
 // ---------- 1. 收集源码 ----------
 function walk(dir, out = []) {
@@ -185,7 +182,6 @@ const EXPECT = [
   { re: /^component_/, w: 256, h: 256, alpha: true, label: 'component_* 阵材' },
   { re: /^bg_/, w: 1920, h: 1080, alpha: false, label: 'bg_* 场景底图（v2.27 起 1920x1080）' },
   { re: /^(act_|ending_)/, w: 1920, h: 1080, alpha: false, label: 'act_/ending_ 大图' },
-  { re: /^portrait_npc_/, w: 900, h: 1350, alpha: true, label: 'portrait_npc_* 立绘' },
   { re: /^seal_/, w: 512, h: 512, alpha: true, label: 'seal_* 朱印' },
   { re: /^tile_paper/, w: 512, h: 512, alpha: false, label: 'tile_paper 纸纹' },
 ];

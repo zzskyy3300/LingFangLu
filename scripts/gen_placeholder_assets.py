@@ -65,27 +65,6 @@ def banner(name, title, base, accent):
     return im
 
 
-def assistant():
-    w, h = 512, 640
-    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    d.ellipse([46, 60, 466, 480], fill=(246, 239, 217, 255), outline=(176, 139, 62, 255), width=6)
-    # 简笔书童：发髻、脸、身子
-    d.ellipse([196, 60, 316, 180], fill=(58, 47, 40, 255))
-    d.ellipse([150, 150, 362, 362], fill=(244, 211, 174, 255), outline=(201, 165, 125, 255), width=4)
-    d.arc([190, 230, 226, 270], 10, 170, fill=(43, 51, 48, 255), width=5)
-    d.arc([286, 230, 322, 270], 10, 170, fill=(43, 51, 48, 255), width=5)
-    d.arc([228, 280, 284, 310], 20, 160, fill=(163, 59, 50, 255), width=5)
-    d.polygon([(256, 380), (150, 480), (362, 480)], fill=(47, 107, 99, 255), outline=(31, 74, 68, 255))
-    f = font(34, True)
-    bb = d.textbbox((0, 0), "阿墨", font=f)
-    d.text(((w - (bb[2] - bb[0])) / 2, 540), "阿墨", font=f, fill=(58, 47, 40, 255))
-    f2 = font(18)
-    bb2 = d.textbbox((0, 0), "占位图 · 待替换", font=f2)
-    d.text(((w - (bb2[2] - bb2[0])) / 2, 592), "占位图 · 待替换", font=f2, fill=(120, 100, 70, 255))
-    return im
-
-
 def transport_icon(ch, accent):
     w = h = 128
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -110,7 +89,7 @@ def save_all(name, img):
 
 for n, (t, a, b) in BANNERS.items():
     save_all(n, banner(n, t, a, b))
-save_all("portrait_assistant.png", assistant())
+# v2.33 V33-13：旧版 portrait_assistant.png 已随阿墨情绪化撤除，不再生成。
 for n, (ch, c) in TRANSPORT.items():
     save_all(n, transport_icon(ch, c))
 print("DONE: %d banners + 1 portrait + %d icons = %d files x %d dirs" %

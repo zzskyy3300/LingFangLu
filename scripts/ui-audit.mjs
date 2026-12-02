@@ -44,6 +44,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // 实测：同一份代码，hidden 时 3 项误报失败，visible 时 123 项 0 失败。
 // 因此这里直接报错退出，而不是让断言在假红里误导排查方向。
 {
+  // 先用 CDP 把页面「假装成可见且有焦点」——焦点模拟是 per-session 的，
+  // 必须在本脚本自己的连接里开（另开一个脚本设置不会继承到这里）。
+  // 这样即使 Electron 窗口被遮挡，巡检仍跑在可渲染的上下文里。
+  try { await send('Emulation.setFocusEmulationEnabled', { enabled: true }); } catch {}
+  try { await send('Page.setWebLifecycleState', { state: 'active' }); } catch {}
   const vis = await evaluate(`document.visibilityState`);
   if (vis !== 'visible') {
     console.error(`[ui-audit] 窗口不可见（visibilityState=${vis}）：rAF 会被停掉，巡检结果不可信。`);
@@ -1232,9 +1237,7 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
 // 可见性自检在文件开头（:46-53）—— hidden 时 rAF 被停掉，hover 实测会被节流到分钟级。
 // ============================================================================
 {
-  // 悬停实测需要「窗口可见 + 有焦点」，否则 CDP 的 mouseMoved 会被渲染器节流
-  try { await send('Emulation.setFocusEmulationEnabled', { enabled: true }); } catch {}
-  try { await send('Page.setWebLifecycleState', { state: 'active' }); } catch {}
+  // 焦点模拟已在文件开头的可见性自检里开启（同一 session），此处无需重复。
 
   const injectV33 = async (mutate) => {
     ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));

@@ -13,10 +13,11 @@ names = sorted(
     if f.endswith(".png") and (
         f.startswith(("herb_", "garden_empty", "servant_", "contact_", "odd_p",
                       "merit_", "relief_", "aid_", "faction_", "transit_", "setting_"))
-        or f in ("bg_splash.webp", "portrait_assistant.png")
+        or f == "bg_splash.webp"
     )
 )
-assert len(names) == 70, len(names)
+# v2.33 V33-13：旧版 portrait_assistant.png 已撤除，预览张数 70 → 69
+assert len(names) == 69, len(names)
 
 cols = 7
 cell_w, cell_h = 150, 130

@@ -2556,6 +2556,51 @@ function contrast(a, b) { const l1 = lum(a), l2 = lum(b); const hi = Math.max(l1
 - [x] `asset-audit` 通过
 - [x] 打包 exe 冒烟 + 打包版巡检
 
+### V33-13 素材白名单收口与死资源清理（追加项，2026-12-02 下午）
+
+本项不在原 V33-01~12 范围内，是 v2.33 收官后的素材体系收口，
+经用户确认方案 A 后执行：**撤除 4 张零引用图 + 清空 PENDING 白名单**。
+
+**撤除清单**
+
+| 文件 | 数量 | 理由 |
+|---|---|---|
+| `portrait_npc_{steward,demon,assistant}.png` | final+placeholder 共 6 张 | CR-30（v2.27）规划但从未安排登场位；`PortraitSlot` 的 `npc` 属性全库零调用点；与 v2.27 起的人脉立绘路线（20 位具名人物 + 访客）功能重叠 |
+| `portrait_assistant.png` | final+placeholder 共 2 张 | V33-04 阿墨情绪化后零引用。**不是**降级兜底——`AssetImage` 的 `onError` 走同名 placeholder 双胞胎，`assistantMoodImage()` 另有 `calm` 兜底，没有任何代码路径会加载这一张 |
+
+两侧素材数 255 → **251**，final / placeholder 仍一一对应。
+
+**代码清理（不留悬空接口）**
+
+- [x] `src/engine/assetNames.ts`：删 `NpcKey` 类型 + `npcPortraitName` 函数
+- [x] `src/components/PortraitSlot.tsx`：删 `npc` prop（`big` 原本恒为 null，`portrait-slot--fallback` 恒生效 → 现改为无条件唯一分支，**视觉零变化**）
+- [x] `scripts/asset-audit.mjs`：`PENDING` 清空；删 `EXPECT` 表里的 `portrait_npc_` 尺寸规则
+- [x] `portrait_npc_` 模板前缀随之消失 → **「无法穷举的模板前缀」清零**
+- [x] 4 个占位图生成脚本同步清理（否则重跑会重新生成已删的图）：`gen_v227_placeholder.py` / `gen_mod3_placeholder_assets.py` / `gen_placeholder_assets.py` / `make_mod3_preview.py`
+
+**断言升级**
+
+- [x] 旧断言「PENDING 剩 3 张」改为「白名单为空」——比数张数更强，以后任何新条目插进白名单都会立刻失败
+- [x] 取数组体改用正则整体匹配 `/const PENDING = \[([\s\S]*?)\];/`
+      （逐行找 `];` 会越过空数组、圈进后面 EXPAND 表的 `act_01` 注释，把 CR-63 断言搞红）
+- [x] 新增 3 条 V33-13 断言：白名单为空 / 4 张图两侧均已删除 / 源码无 `NpcKey`·`npcPortraitName`·`portrait_npc_` 残留
+
+**顺带修掉的一处巡检脚本缺陷**
+
+`ui-audit.mjs` 开头的可见性自检在焦点模拟**之前**执行，而焦点模拟原本写在文件末尾
+→ 窗口被遮挡时直接 exit 2，且退出前的 3 项断言全是 rAF 节流造成的**假红**。
+已把 `Emulation.setFocusEmulationEnabled` + `Page.setWebLifecycleState('active')` 提到自检**之前**。
+关键点：焦点模拟是 **per-session** 的，另开脚本设置不会继承，必须在巡检脚本自己的连接里开。
+
+**结果**
+
+- [x] selfcheck **709 PASS / 0 FAIL**（基线 707）
+- [x] e2e **151 PASS / 0 FAIL**
+- [x] ui-audit **163 项 / 0 个 ❌**（窗口在后台也能跑出全绿）
+- [x] asset-audit 通过：**在用 251 / 待接线 0 / 零引用 0 / 规格合规 251**
+- [x] `npm run build` 通过（tsc 干净 / 144 modules）
+- [x] 访客页实拍确认：右侧立绘位正常显示访客立绘，无破图无空白
+
 ---
 
 ## 附录 C：悬停对比度实测探针（`scripts/hover-contrast-probe.mjs`）

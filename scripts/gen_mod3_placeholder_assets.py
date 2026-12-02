@@ -109,7 +109,9 @@ def build():
         out[f"faction_{['sect','guild','ghost'][i]}.png"] = round_icon(96, name, PALETTE[(i + 8) % len(PALETTE)], (70, 84, 74, 255))
     for i, name in enumerate(TRANSIT):
         out[f"transit_{['near','far','escort','trustee','fail','black'][i]}.png"] = round_icon(64, name, (110, 132, 116, 255), (70, 84, 74, 255))
-    out["portrait_assistant.png"] = portrait((120, 144), "阿墨", (90, 118, 124, 255))
+    # v2.33 V33-13：旧版 portrait_assistant.png（无情绪半身像）已随阿墨情绪化撤除，
+    # 阿墨现由 portrait_assistant_{calm|urgent|happy|tease}.png + 作揖帧系列承担，
+    # 占位图由 scripts/v233_cutout.py 一并产出，故此处不再生成。
     for i, name in enumerate(SETTINGS):
         out[f"setting_{['voice','anim','dock','lore'][i]}.png"] = round_icon(64, name, (108, 112, 100, 255), (70, 84, 74, 255))
     out["bg_splash.webp"] = splash()

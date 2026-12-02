@@ -29,12 +29,6 @@ SCENES = {
     "ending_ascend": ("结局 · 登仙", (236, 238, 240), (94, 98, 110)),
 }
 
-PORTRAITS = {
-    "portrait_npc_steward": "仙盟执事",
-    "portrait_npc_demon": "魔门使者",
-    "portrait_npc_assistant": "助手少年",
-}
-
 SEALS = {
     "seal_lingfang": "灵坊",
     "seal_xianmeng": "仙盟",
@@ -57,27 +51,6 @@ def scene(path, title, bg_color, line_color):
     d.text((cx, cy - 24), title, font=font(72), fill=line_color, anchor="mm")
     d.text((cx, cy + 56), SUB, font=font(30), fill=line_color, anchor="mm")
     im.save(path, "WEBP", quality=90, method=6)
-
-
-def portrait(path, name):
-    """900x1350 透明底，画一个半身剪影，缩略时不至于只剩一行字。"""
-    W, H = 900, 1350
-    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    tone = (120, 128, 124, 46)
-
-    cx = W // 2
-    head_r = 96
-    head_cy = 300
-    d.ellipse([cx - head_r, head_cy - head_r, cx + head_r, head_cy + head_r], fill=tone)
-    # 颈与肩胸：梯形近似，底部渐隐由矩形叠加模拟
-    d.polygon([(cx - 46, head_cy + head_r - 12), (cx + 46, head_cy + head_r - 12),
-               (cx + 70, 470), (cx - 70, 470)], fill=tone)
-    d.polygon([(cx - 250, 1180), (cx - 120, 450), (cx + 120, 450), (cx + 250, 1180)], fill=tone)
-
-    d.text((cx, 1240), name, font=font(46), fill=(120, 128, 124, 150), anchor="mm")
-    d.text((cx, 1300), SUB, font=font(24), fill=(120, 128, 124, 110), anchor="mm")
-    im.save(path, optimize=True)
 
 
 def seal(path, text):
@@ -107,9 +80,6 @@ def main():
     n = 0
     for name, (title, bg, line) in SCENES.items():
         scene(os.path.join(PH, name + ".webp"), title, bg, line)
-        n += 1
-    for name, cn in PORTRAITS.items():
-        portrait(os.path.join(PH, name + ".png"), cn)
         n += 1
     for name, txt in SEALS.items():
         seal(os.path.join(PH, name + ".png"), txt)

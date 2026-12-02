@@ -2089,8 +2089,10 @@ console.log('\n11) v2.27 视觉体系');
     'v2.27 CR-29：页面已无 92px 页首横幅');
   ok(/\.paper-tex\s*\{[^}]*mix-blend-mode:\s*multiply/.test(t),
     'v2.27 CR-29：纸纹层以 multiply 压在内容之上');
-  ok(portraitSrc.includes('portrait-slot--fallback') && t.includes('.portrait-slot--fallback'),
-    'v2.27 CR-32：立绘缺图降级路径存在');
+  // v2.33 V33-13：三位固定 NPC 立绘撤除后，立绘位只剩「头像放大 + 轻微模糊」一档，
+  // --fallback 由「无立绘时的例外分支」变成「唯一分支」，必须无条件挂上。
+  ok(/portrait-slot portrait-slot--fallback/.test(portraitSrc) && t.includes('.portrait-slot--fallback'),
+    'v2.27 CR-32 / V33-13：立绘位统一走头像放大降级路径（--fallback 无条件生效）');
   ok(/\.portrait-slot\s*\{[^}]*mask-image/.test(t),
     'v2.27 CR-32：立绘底部用 mask 淡出（不压纸色补丁）');
   const reduceCount = (t.match(/prefers-reduced-motion/g) || []).length;
@@ -2365,25 +2367,31 @@ console.log('\n15) v2.31 资源接线（52 张）');
   ok(/'act_':/.test(audit) && /'ui_weather_':/.test(audit) && /'ui_quality_':/.test(audit),
     'v2.31 CR-61：审计展开表含 act_/ui_weather_/ui_quality_（不再误判待接线）');
 
-  // V32-21：PENDING 白名单只剩 3 张（内容待定的三位 NPC 立绘）
-  // 直接数白名单的「条目数」而不是 png 字面量：
-  // contact 是 Array.from({length:16}) 展开的、portrait 是模板串，都不是字面量。
-  const auditLines = audit.split('\n');
-  const pendStart = auditLines.findIndex(l => l.includes('const PENDING = ['));
-  let pendEnd = pendStart;
-  for (let i = pendStart; i < auditLines.length; i++) {
-    if (/^\];/.test(auditLines[i])) { pendEnd = i; break; }
-  }
-  const pendText = auditLines.slice(pendStart, pendEnd + 1).join('\n');
-  const contactCount = (pendText.match(/length:\s*(\d+)/) || [0, 0])[1];
-  const portraitCount = (pendText.match(/'portrait_npc_\w+'/g) || []).length;
-  const pendTotal = Number(contactCount) + portraitCount;
-  ok(pendTotal === 3,
-    `V32-21：PENDING 白名单剩 3 张（实际 ${pendTotal} = contact ${contactCount} + portrait ${portraitCount}）`);
+  // V33-13：PENDING 白名单已清空 —— 素材体系彻底收口，回到"零豁免"状态。
+  // 断言的是「数组为空」这一事实本身（不再数条目），比数张数更强：
+  // 以后任何新条目插进白名单都会立刻失败，审计不得再靠人工数数。
+  // 取数组体用正则整体匹配，而不是逐行找 "];" —— 空数组 `[];` 是单行，
+  // 逐行找会一路越过后面的 EXPAND 表，把无关注释圈进来。
+  const pendMatch = audit.match(/const PENDING = \[([\s\S]*?)\];/);
+  ok(!!pendMatch && pendMatch[1].trim() === '',
+    'V33-13：素材审计 PENDING 白名单已清空（零豁免）');
+  // 白名单清空后，三位 NPC 立绘与旧版阿墨半身像必须真的从两侧目录消失
+  const deadGone = ['portrait_npc_steward.png', 'portrait_npc_demon.png', 'portrait_npc_assistant.png',
+    'portrait_assistant.png'].every(n =>
+    !existsSync(join(root, 'public/assets/final', n)) && !existsSync(join(root, 'public/assets/placeholder', n)));
+  ok(deadGone, 'V33-13：已撤除的 4 张图在 final/placeholder 两侧均已删除');
+  // 撤除后不留悬空接口：NpcKey / npcPortraitName 必须从源码消失
+  // （names = src/engine/assetNames.ts；组件全量扫一遍防止漏掉别处的残留引用）
+  const allComponents = readdirSync('src/components')
+    .filter(f => f.endsWith('.tsx') || f.endsWith('.ts'))
+    .map(f => readFileSync(join('src/components', f), 'utf8'))
+    .join('\n');
+  ok(!/NpcKey|npcPortraitName|portrait_npc_/.test(allComponents + names),
+    'V33-13：源码中不再有 NpcKey / npcPortraitName / portrait_npc_ 残留');
 
   // CR-63：已接线的 ui_* / component_* / act_* 不得留在白名单里
-  ok(!/ui_res_causal/.test(pendText) && !/ui_nav_hub/.test(pendText)
-    && !/component_furnace/.test(pendText) && !/act_01/.test(pendText),
+  ok(!pendMatch || (!/ui_res_causal/.test(pendMatch[1]) && !/ui_nav_hub/.test(pendMatch[1])
+    && !/component_furnace/.test(pendMatch[1]) && !/act_01/.test(pendMatch[1])),
     'v2.31 CR-63：已接线的图组已从 PENDING 白名单移除');
 }
 

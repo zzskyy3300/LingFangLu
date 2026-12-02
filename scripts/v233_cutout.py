@@ -24,14 +24,16 @@ from PIL import Image
 
 # ---------------------------------------------------------------- 参数
 
-# 既有素材 portrait_assistant.png 的头部占位（作为对齐基准）
+# 旧版阿墨半身像的头部占位（作为对齐基准）
+# v2.33 V33-13：原 portrait_assistant.png 已随阿墨情绪化撤除，
+#   但下面的实测常数（TOP_Y / FACE_REF_HEIGHT）是当时量出来的基准值，仍作为新图的归一化锚点保留。
 # 归一化基准：所有新图按「脸部肤色密度峰」定位脸，
 # 统一缩放到同一脸高、同一脸心 y → 四种表情切换时头部不忽大忽小（需求 §3.2 核心约束）。
 TARGET_W, TARGET_H = 120, 144
 TARGET_TOP_Y = 18            # 归一化后「头顶」落在画幅的 y
-                            # （= portrait_assistant.png 实测：内容 bbox 上界 y=7，
+                            # （= 旧版半身像实测：内容 bbox 上界 y=7，
                             #   但新图是纯半身像、无旧图的椭圆光晕底，取 18 让头部留白接近旧图观感）
-FACE_REF_HEIGHT = 31        # 基准脸高（= portrait_assistant.png 实测值），用于折算统一 scale
+FACE_REF_HEIGHT = 31        # 基准脸高（= 旧版半身像实测值），用于折算统一 scale
 
 # 棋盘格基础周期（1024 宽图上实测 32px）
 GRID_CELL = 32

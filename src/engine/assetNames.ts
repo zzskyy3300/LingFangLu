@@ -154,10 +154,6 @@ export const hasScene = (page: string): boolean => page in SCENE_MAP;
 export const actImageName = (act: number): string =>
   `act_${String(Math.min(5, Math.max(1, act))).padStart(2, '0')}.webp`;
 
-/** 三名固定 NPC 的立绘（透明底 PNG） */
-export type NpcKey = 'steward' | 'demon' | 'assistant';
-export const npcPortraitName = (id: NpcKey): string => `portrait_npc_${id}.png`;
-
 /** 结局插画 */
 export const endingImageName = (id: 'wash' | 'market' | 'demon' | 'ascend'): string => `ending_${id}.webp`;
 
