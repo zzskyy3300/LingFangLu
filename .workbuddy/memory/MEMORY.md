@@ -242,3 +242,24 @@ Electron 启动须清环境变量：`env -u ELECTRON_RUN_AS_NODE ./release/LingF
   （§〇 对照表 / §2.9 正文 / §4.1 验收 / §4.2 红线 / §六 红线 / §八 确认记录 / 附录 A）。
   v2.33 需求文档因此加了「二次修订」抬头 + 第 9 项追记。
 
+- **⚠ CSS 层叠：`var()` 替换发生在特异性决胜「之后」**（v2.33 实测定案）：
+  一条 `(0,2,1)` 的 `button:hover { background: var(--teal) }` 会**越过** `(0,0,1)` 的
+  `button { background: var(--btn-face) }` → 悬停时 `--btn-face` 根本没被读进去。
+  **变量改了没人读，等于没改** —— grammar 层那几条改 `--btn-face` 的 hover 规则全在空转。
+  → 排查"某个 hover 底色不对"时，**先查所有声明 `background`（而不是 `--btn-face`）的规则，按特异性排序**，
+  再去看变量声明。特别注意 `:not(X)` 取参数 `X` 的特异性（`:not(:disabled)` = (0,1,0)），
+  `button:hover:not(:disabled)` 是 **(0,2,1)** 不是 (0,1,1)。
+- **⚠ 层叠推演极容易推错，必须实测兜底**（v2.33 教训）：
+  同一个问题我先后推错两轮（先怪 `grammar-v228.css:147`，再怪「同特异性比加载顺序」）。
+  最终靠**真实 Chromium + CDP `Input.dispatchMouseEvent` 实测**才定案。
+  → 涉及 CSS 层叠的结论，**一律要有一条可复现的实测数据**支撑，不能只写推演。
+- **⚠ 悬停对比度实测探针的三条硬规则**（`scripts/hover-contrast-probe.mjs` 已固化）：
+  ① 背景链从 `el.parentElement` 起，**不要**把按钮自己算进去（半透明族会被二次合成，对比度算低一大截）；
+  ② 祖先底色要**同时**看 `backgroundColor` 与 `backgroundImage`（`.nav-rail` / `.notice-bar` 是用背景**图**画的深色渐变）；
+  ③ 窗口 `visibilityState === 'hidden'` 时 `Input.dispatchMouseEvent` 被渲染器节流，
+     单次派发要等好几秒（31 个按钮跑 2 分多钟）→ 先 `Emulation.setFocusEmulationEnabled` +
+     `Page.setWebLifecycleState('active')`，立刻回落到毫秒级。
+- **⚠ 启动 Electron 必须 `unset ELECTRON_RUN_AS_NODE`**：
+  该环境变量一旦为 1，`electron .` 会退化成普通 node 跑，
+  报错 `Cannot read properties of undefined (reading 'handle')`（`ipcMain` 为 undefined），现象很像"Electron 坏了"。
+  另一个坑：直接 `npx electron .` 在本机会失败，要用 `./node_modules/electron/dist/electron.exe .`。
