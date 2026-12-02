@@ -339,6 +339,8 @@ export function migrate(raw: GameState): GameState {
     contractIds: s.contractIds ?? (s.contractId ? [s.contractId] : []),
     elapsedDays: s.elapsedDays ?? 0,
     presetSuccess: s.presetSuccess ?? true,
+    // v2.35 V35-02：老档没有该字段就留空，抵达弹窗不显示成功率那一行
+    presetRate: typeof s.presetRate === 'number' ? s.presetRate : undefined,
     note: s.note ?? '',
     // v2.3.3 BUGFIX：保留运单上已挂起的途中事件。
     // 旧实现在这里强制 pendingEvent: null，导致玩家在事件弹窗前关掉游戏，
@@ -482,7 +484,7 @@ export function migrate(raw: GameState): GameState {
   if (!Array.isArray((next.flags as Record<string, unknown>).knownClients)) {
     (next.flags as Record<string, unknown>).knownClients = [];
   }
-  next.version = '2.34';
+  next.version = '2.35';
   return next;
 }
 
@@ -919,18 +921,46 @@ function collectArrivals(state: GameState, arrivedIds: string[]) {
 }
 
 /** v2.21 CR-05：是否需要玩家决策的挂起状态（静修遇此即停） */
+const PENDING_KEYS = [
+  'pendingEventId', 'pendingJourney', 'pendingJourneyResult', 'pendingArrival',
+  'pendingRaid', 'pendingAuditResult', 'pendingStage', 'pendingStageHint',
+  'pendingBetrayal', 'pendingBlackMarket', 'pendingSeasonLine'
+] as const;
+
 function hasPendingDecision(s: GameState): boolean {
   const f = s.flags;
-  const keys = [
-    'pendingEventId', 'pendingJourney', 'pendingJourneyResult', 'pendingArrival',
-    'pendingRaid', 'pendingAuditResult', 'pendingStage', 'pendingStageHint',
-    'pendingBetrayal', 'pendingBlackMarket', 'pendingSeasonLine'
-  ];
-  for (const k of keys) {
+  for (const k of PENDING_KEYS) {
     const v = f[k];
     if (Array.isArray(v) ? v.length > 0 : !!v) return true;
   }
   return false;
+}
+
+/**
+ * v2.35 V35-04：把「静默吞点击」的挂起原因翻成中文，供 UI 提示。
+ * 与 hasPendingDecision 共用同一组标志，**不新增任何判定**，避免两边口径漂移。
+ */
+const PENDING_LABELS: Record<string, string> = {
+  pendingEventId: '月度事件待决',
+  pendingJourney: '途中事件待决',
+  pendingJourneyResult: '途中事件结果待确认',
+  pendingArrival: '运单抵达待结算',
+  pendingRaid: '山匪劫掠待决',
+  pendingAuditResult: '月末账期待确认',
+  pendingStage: '阶段晋升待确认',
+  pendingStageHint: '阶段提示待确认',
+  pendingBetrayal: '弟子背叛待决',
+  pendingBlackMarket: '黑市窗口待确认',
+  pendingSeasonLine: '时令事件待确认',
+};
+
+export function pendingDecisionLabel(s: GameState): string | null {
+  const f = s.flags;
+  for (const k of PENDING_KEYS) {
+    const v = f[k];
+    if (Array.isArray(v) ? v.length > 0 : !!v) return PENDING_LABELS[k] ?? '未处理事项';
+  }
+  return null;
 }
 
 /**

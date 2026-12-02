@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { GameState } from '../types/game';
 import { AssetImage } from './AssetImage';
 import { ProductIcon } from './ProductIcon';
@@ -7,6 +8,7 @@ import {
   RECIPES, monthLabel, evidenceName, weatherOf
 } from '../engine/data';
 import { displayName } from '../engine/codex';
+import { pendingDecisionLabel } from '../engine/state';
 
 interface Props {
   state: GameState;
@@ -27,6 +29,18 @@ export function AccountRoom({ state, onNavigate, tab, onTab, onRest }: Props) {
   const recentLogs = state.log.slice(-5).reverse();
   // v2.33 V33-06：解除 pendingKey 禁用 —— 静修遇事弹窗，处理后自动续跑（需求第 2 条）
   const restDisabled = state.phase !== 'playing' || !onRest;
+  // v2.35 V35-04：reducer 遇 pending 会静默 return state；这里先拦下并说明原因，
+  // 避免玩家点了四个按钮都"没反应"。判定与引擎共用 pendingDecisionLabel，不新增口径。
+  const [restHint, setRestHint] = useState('');
+  const doRest = (days: number, toMonthEnd = false) => {
+    const reason = pendingDecisionLabel(state);
+    if (reason) {
+      setRestHint(`当前有未处理事项：${reason}，处理后再静修。`);
+      return;
+    }
+    setRestHint('');
+    onRest?.(days, toMonthEnd);
+  };
 
   return (
     <div>
@@ -163,12 +177,13 @@ export function AccountRoom({ state, onNavigate, tab, onTab, onRest }: Props) {
             <div className="meta">
               无事可做时可静修数日，让药圃成熟、运单在途推进。期间若遇需决断之事会弹出窗口。静修不消耗香火，也不额外回复状态。
               {String(state.flags.restSummary ?? '') && <><br /><b>{String(state.flags.restSummary)}</b></>}
+              {restHint && <p className="rest-block-hint" data-testid="rest-block-hint">{restHint}</p>}
             </div>
             <div className="actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button className="small" data-testid="rest-1" disabled={restDisabled} onClick={() => onRest?.(1)}>静修 1 天</button>
-              <button className="small" data-testid="rest-3" disabled={restDisabled} onClick={() => onRest?.(3)}>静修 3 天</button>
-              <button className="small" data-testid="rest-10" disabled={restDisabled} onClick={() => onRest?.(10)}>静修 10 天</button>
-              <button className="small ghost" data-testid="rest-end" disabled={restDisabled} onClick={() => onRest?.(0, true)}>到月底</button>
+              <button className="small" data-testid="rest-1" disabled={restDisabled} onClick={() => doRest(1)}>静修 1 天</button>
+              <button className="small" data-testid="rest-3" disabled={restDisabled} onClick={() => doRest(3)}>静修 3 天</button>
+              <button className="small" data-testid="rest-10" disabled={restDisabled} onClick={() => doRest(10)}>静修 10 天</button>
+              <button className="small ghost" data-testid="rest-end" disabled={restDisabled} onClick={() => doRest(0, true)}>到月底</button>
             </div>
           </div>
       </div>

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { GameState } from '../types/game';
 import type { AuditResult } from '../engine/economy';
 import { monthLabel, getStage, ASSISTANT } from '../engine/data';
-import { MODAL_ART, modalArtVar } from '../engine/newAssets';
+import { assetUrl, MODAL_ART, modalArtVar } from '../engine/newAssets';
 import { useAnim } from '../utils/prefs';
 
 interface Props {
@@ -27,11 +27,13 @@ export function AuditModal({ state, result, onClose }: Props) {
   const brewing = (state.alchemyLog ?? []).filter(e => e.month === auditMonth).length;
   const planting = (state.garden ?? []).filter(p => p.herbId).length;
   const inTransit = (state.shipments ?? []).filter(s => !s.failed).length;
+  // v2.35 V35-01：emoji 换成水墨小插画（原来写死在代码里的 emoji 被当成"表情包"）。
+  // 注意：--d = i * 0.5s 与 auditScenePop .7s 一行未动，整段演出仍是 2.2 秒。
   const scenes = [
-    { icon: '🌾', label: '灵田', text: `${planting} 块在种` },
-    { icon: '🔥', label: '丹炉', text: `炼 ${brewing} 炉` },
-    { icon: '📦', label: '货架', text: `在途 ${inTransit} 批` },
-    { icon: '🧮', label: '账房', text: `评分 ${result.score}` },
+    { img: 'audit_scene_01.png', label: '灵田', text: `${planting} 块在种` },
+    { img: 'audit_scene_02.png', label: '丹炉', text: `炼 ${brewing} 炉` },
+    { img: 'audit_scene_03.png', label: '货架', text: `在途 ${inTransit} 批` },
+    { img: 'audit_scene_04.png', label: '账房', text: `评分 ${result.score}` },
   ];
 
   return (
@@ -41,15 +43,18 @@ export function AuditModal({ state, result, onClose }: Props) {
         <h2>{monthLabel(auditMonth)} · 月末账期</h2>
         {/* v2.32 V32-19：坊内四区场景依次跳动（约 2~3 秒） */}
         {showScene && (
-          <div className={`audit-scenes${fading ? ' is-fading' : ''}`} data-testid="audit-scenes">
-            {scenes.map((sc, i) => (
-              <div key={sc.label} className="audit-scene"
-                style={{ ['--d' as string]: `${i * 0.5}s` } as React.CSSProperties}>
-                {sc.icon}
-                <span className="audit-scene-text">{sc.label} {sc.text}</span>
-              </div>
-            ))}
-          </div>
+          <>
+            <p className={`audit-scenes-caption${fading ? ' is-fading' : ''}`}>本月坊内四区概况</p>
+            <div className={`audit-scenes${fading ? ' is-fading' : ''}`} data-testid="audit-scenes">
+              {scenes.map((sc, i) => (
+                <div key={sc.label} className="audit-scene"
+                  style={{ ['--d' as string]: `${i * 0.5}s` } as React.CSSProperties}>
+                  <img className="audit-scene-icon" src={assetUrl(sc.img)} alt="" />
+                  <span className="audit-scene-text">{sc.label} {sc.text}</span>
+                </div>
+              ))}
+            </div>
+          </>
         )}
         <div style={{ textAlign: 'center' }}>
           <div className="score-badge">{result.score}</div>

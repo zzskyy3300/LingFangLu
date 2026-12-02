@@ -1,6 +1,6 @@
 import type { GameState, Shipment, JourneyEvent } from '../types/game';
 import { getEvent, getShipmentMethod, getProductDef, HEAT_CONFIG } from '../engine/data';
-import { contractLabel, isContractInTransit, previewArrival, checkDispatch } from '../engine/contracts';
+import { contractLabel, isContractInTransit, previewArrival, checkDispatch, effectiveRate } from '../engine/contracts';
 import { haggleAnchor } from '../engine/contacts';
 import { NPC_OF } from '../engine/market';
 import { endingRules } from '../engine/endings';
@@ -142,12 +142,18 @@ export function ArrivalModal({
           {ct ? contractLabel(ct) : '在途运单'} 已在第 {shipment.departDay + shipment.totalDays} 天抵达。
           {shipment.note ? `途中：${shipment.note}。` : '一路无事。'}
         </p>
+        {/* v2.35 V35-02：成败在发货瞬间按成功率判定，途中事件只改见闻/天数——这里讲清楚 */}
+        {typeof shipment.presetRate === 'number' && (
+          <p className="muted" style={{ marginTop: -6, fontSize: 12 }}>
+            本次成功率 {Math.round(shipment.presetRate * 100)}%（发货时已判定，途中事件不改成败）
+          </p>
+        )}
         <div className={`arrival-badge ${badge.cls}`} data-testid="arrival-status">{badge.text}</div>
         <div className="arrival-detail">
           <b>结算明细预览</b>
           {preview.detailLines.map((line, i) => <div key={i} className="detail-line">· {line}</div>)}
           {preview.status === 'fail' && (
-            <p className="warn-text">失败原因：货物在途中损失或逾期过久，无酬劳入账。</p>
+            <p className="warn-text">失败原因：押运未成——发货时已按成功率判定，本次未成，货物损失、无酬劳入账。</p>
           )}
         </div>
         <p className="muted" style={{ fontSize: 12 }}>以上为预演数值；点「确认结算并关闭」后方才正式入账。</p>
@@ -287,6 +293,14 @@ export function ShipmentModal({
     const long = d.daysLong[0] === d.daysLong[1] ? `${d.daysLong[0]}` : `${d.daysLong[0]}–${d.daysLong[1]}`;
     return { ...m, rate: Math.round(d.baseRate * 100), batch: d.batch, days: `近 ${short} / 远 ${long}` };
   });
+  // v2.35 V35-02：展示「本次有效成功率」，与引擎 computeRate 同源，不复制公式、不改判定
+  const faction = state.contracts.find(c => c.id === contractIds[0])?.faction ?? 'sect';
+  const rateMods = [
+    route === 'short' ? '近路 −10%' : '',
+    state.factions.tianTiao >= 70 && route === 'short' ? '天条≥70 −10%' : '',
+    state.resources.merit >= 70 && route === 'short' ? '功绩≥70 +5%' : '',
+    faction === 'ghost' ? '鬼市 −5%' : '',
+  ].filter(Boolean).join(' · ') || '无修正';
   const fd = HEAT_CONFIG.factionDistance;
   const chosen = methods.find(m => m.id === courier)!;
   // v2.24 CR-04：与引擎同源的发货预检，库存不足直接给出缺口说明
@@ -311,10 +325,13 @@ export function ShipmentModal({
           {methods.map(m => (
             <button key={m.id} className={`ending-card ${courier === m.id ? 'active' : ''}`} onClick={() => onCourier(m.id)}>
               <b>{m.name}</b>
-              <span className="muted">成功率约 {m.rate}% · {m.cost} · 一次最多 {m.batch} 份 · {m.days} 天</span>
+              <span className="muted">本次有效成功率 {Math.round(effectiveRate(state, m.id, route, faction) * 100)}% · {m.cost} · 一次最多 {m.batch} 份 · {m.days} 天</span>
             </button>
           ))}
         </div>
+        <p className="muted" style={{ marginTop: 6 }}>
+          成功率修正：{rateMods}（基础率 {chosen.rate}%）
+        </p>
         <div className="divider-line" />
         <h3>路线</h3>
         <div className="actions" style={{ justifyContent: 'flex-start' }}>
@@ -324,15 +341,27 @@ export function ShipmentModal({
         <p className="muted" style={{ marginTop: 8 }}>
           买家远近会影响实际天数：宗门 ×{fd.sect.toFixed(1)} / 商会 ×{fd.guild.toFixed(1)} / 鬼市 ×{fd.ghost.toFixed(1)}（近路最低 3 天，意外延误最高 12 天）
         </p>
-        {contractIds.length === 1 && state.contracts.find(c => c.id === contractIds[0])?.highValue && (
-          <>
-            <h3>押送方式</h3>
-            <div className="actions" style={{ justifyContent: 'flex-start' }}>
-              <button className={escort ? 'ghost' : ''} onClick={() => onEscort(false)}>普通在途</button>
-              <button className={escort ? '' : 'ghost'} onClick={() => onEscort(true)}>亲自押送（途中事件概率 ×0.6，硬闯 +10%）</button>
-            </div>
-          </>
-        )}
+        {/* v2.35 V35-05：押送区常驻；不满足条件时置灰并写明原因，不再整块隐藏 */}
+        {(() => {
+          const canEscort = contractIds.length === 1
+            && !!state.contracts.find(c => c.id === contractIds[0])?.highValue;
+          return (
+            <>
+              <h3>押送方式</h3>
+              <div className="actions" style={{ justifyContent: 'flex-start' }}>
+                <button className={escort ? 'ghost' : ''} onClick={() => onEscort(false)}>普通在途</button>
+                <button className={escort ? '' : 'ghost'} disabled={!canEscort}
+                  title={canEscort ? undefined : '仅单份高价值契约可亲自押送'}
+                  onClick={() => onEscort(true)}>亲自押送</button>
+              </div>
+              <p className="muted" style={{ marginTop: 6 }}>
+                {canEscort
+                  ? '途中事件概率降为六成；遇事硬闯成功率 +10%。抵达仍可议价、涨交情。'
+                  : '仅单份高价值契约可亲自押送；当前不满足条件。'}
+              </p>
+            </>
+          );
+        })()}
         <div className="actions">
           <button className="ghost" onClick={onClose}>取消</button>
           <button className="seal" disabled={disabled} onClick={onDispatch}>发出运单</button>

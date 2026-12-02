@@ -810,7 +810,7 @@ const p02After = await evaluate(readP02Qty);
 report.push(`[v2.3.1 发货扣货] ${picked && dispatchClicked && p02Before === 3 && p02After === 2 ? '✅ 发货 1 单成品 3→2，仅扣一次（双重扣货已修复）' : '⚠ 发货前=' + p02Before + ' 发货后=' + p02After + '（期望 3→2；picked=' + picked + ' dispatch=' + dispatchClicked + '）'}`);
 // 版本一致性
 const versionOk = await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('sanxiu_flow_slot_1')||'{}');return s.version;})()`);
-report.push(`[版本号] ${versionOk === '2.34' ? '✅ 存档版本 2.34' : '⚠ 存档版本=' + versionOk}`);
+report.push(`[版本号] ${versionOk === '2.35' ? '✅ 存档版本 2.35' : '⚠ 存档版本=' + versionOk}`);
 
 // ===== v2.5 新增 UI 巡检项 =====
 // 先回到账房（发货流程结束后停在驿传页）
@@ -1421,7 +1421,110 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   report.push(`[v2.33 途中事件收尾] ${v233Ev3 === 0 ? '✅ 点「继续」后弹窗关闭（不再需要点完还要再点一次）' : '❌ 仍剩 ' + v233Ev3 + ' 个模态'}`);
 }
 
-const summary = `自动 UI 巡检报告 v2.34\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
+// ============================================================================
+// v2.35 五条新断言：月末水墨图标 / 概率文案 / 18 张逐买家画像 / 静修反馈 / 押送可见性
+// ============================================================================
+{
+  const injectV35 = async (mutate) => {
+    ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
+    await sleep(1800);
+    await waitBootReady();
+    await evaluate(`(()=>{const k='sanxiu_flow_slot_1';const s=JSON.parse(localStorage.getItem(k));(${mutate})(s);const d=JSON.stringify(s);localStorage.setItem(k,d);localStorage.setItem('sanxiu_flow_save_v1',d);localStorage.setItem('sanxiu_flow_last_slot','1');return true;})()`);
+    ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
+    await sleep(2200);
+    await waitBootReady();
+    await clickText('进入游戏', false);
+    await sleep(400);
+    await clickText('继续上次进度', false);
+    await sleep(800);
+  };
+
+  // ===== V35-01：月末四区换成水墨小插画，2.2 秒演出一行不动 =====
+  await injectV35(`s=>{s.phase='playing';s.month=3;s.day=28;s.flags={...s.flags,pendingAuditResult:{score:72,rating:'良',details:['测试明细一'],ledger:[],chronicle:[],eventId:null}};}`);
+  const v235Scenes = await evaluate(`(()=>{
+    const imgs=[...document.querySelectorAll('.audit-scene img.audit-scene-icon')];
+    const rows=[...document.querySelectorAll('.audit-scene')];
+    const cap=document.querySelector('.audit-scenes-caption');
+    const txt=rows.map(r=>r.textContent).join('|');
+    return {n:imgs.length, loaded:imgs.filter(i=>i.complete&&i.naturalWidth>=96).length,
+      srcs:imgs.map(i=>(i.getAttribute('src')||'').split('/').pop()),
+      delays:rows.map(r=>r.style.getPropertyValue('--d')).join('/'),
+      caption:cap?cap.textContent.trim():'', emoji:/[\\u{1F300}-\\u{1FAFF}]/u.test(txt)};
+  })()`);
+  const v235ScenesOk = v235Scenes && v235Scenes.n === 4 && v235Scenes.loaded === 4
+    && v235Scenes.delays === '0s/0.5s/1s/1.5s'
+    && v235Scenes.caption === '本月坊内四区概况' && !v235Scenes.emoji;
+  report.push(`[v2.35 月末水墨图标] ${v235ScenesOk ? '✅ 四区均为水墨小插画（' + v235Scenes.srcs.join('、') + '），无 emoji，说明文案在位，错峰仍 0/0.5/1/1.5s（整段 2.2s）' : '❌ ' + JSON.stringify(v235Scenes)}`);
+
+  // ===== V35-02：概率展示与失败文案（源码门禁，判定数值不动）=====
+  const v235RateSrc = {
+    modal: fs.readFileSync('src/components/NewModals.tsx', 'utf8'),
+    engine: fs.readFileSync('src/engine/contracts.ts', 'utf8'),
+    types: fs.readFileSync('src/types/game.ts', 'utf8'),
+  };
+  const v235RateOk = v235RateSrc.modal.includes('本次有效成功率')
+    && v235RateSrc.modal.includes('发货时已判定')
+    && v235RateSrc.modal.includes('仅单份高价值契约可亲自押送')
+    && !v235RateSrc.modal.includes('货物在途中损失或逾期过久')
+    && v235RateSrc.engine.includes('presetRate: rate')
+    && /export function effectiveRate[\s\S]{0,200}computeRate\(/.test(v235RateSrc.engine)
+    && v235RateSrc.types.includes('presetRate?: number');
+  report.push(`[v2.35 概率与失败文案] ${v235RateOk ? '✅ 发货显示有效成功率、抵达显示「发货时已判定」，失败文案不再归因逾期；presetRate 入运单，effectiveRate 直调 computeRate（判定未动）' : '❌ 源码门禁未通过'}`);
+
+  // ===== V35-03：18 张逐买家画像按 clientId 命中 =====
+  await injectV35(`s=>{s.phase='playing';s.contracts=[
+    {id:'cP1',title:'青云宗·周明求购夜明丹',faction:'sect',clientId:'zhouMing',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:5,rewardTainted:129,karmaGain:0,requiredRank:1,status:'available',preferredEffects:[]},
+    {id:'cP2',title:'鬼市·夜娘求购清心丹',faction:'ghost',clientId:'guiYeNiang',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:5,rewardTainted:142,karmaGain:0,requiredRank:1,status:'available',preferredEffects:[]}
+  ];s.flags={...s.flags,pendingAuditResult:null,pendingArrival:null};}`);
+  await clickText('榜文墙', false);
+  await sleep(500);
+  const v235Portrait = await evaluate(`(()=>{
+    const cards=[...document.querySelectorAll('.contract-card-with-portrait')];
+    const imgs=cards.map(c=>c.querySelector('img.buyer-portrait')).filter(Boolean);
+    return {cards:cards.length,imgs:imgs.length,
+      loaded:imgs.filter(i=>i.complete&&i.naturalWidth>=420).length,
+      names:imgs.map(i=>(i.getAttribute('src')||'').split('/').pop()),
+      overlap:imgs.some(i=>{const p=i.closest('.contract-card-portrait');const t=i.closest('.card')?.querySelector('.contract-card-text');if(!p||!t)return false;const a=p.getBoundingClientRect(),b=t.getBoundingClientRect();return a.left<b.right-1;})};
+  })()`);
+  const v235PortraitOk = v235Portrait && v235Portrait.cards >= 2
+    && v235Portrait.imgs === v235Portrait.cards
+    && v235Portrait.loaded === v235Portrait.imgs
+    && v235Portrait.names.includes('buyer_portrait_zhouMing.png')
+    && !v235Portrait.overlap;
+  report.push(`[v2.35 逐买家画像] ${v235PortraitOk ? '✅ 求购卡按 clientId 命中 ' + v235Portrait.names.join('、') + '（420×560 实图），文字与画像不重叠' : '❌ ' + JSON.stringify(v235Portrait)}`);
+
+  // 18 张文件本体（PNG IHDR 直接读宽高，不引第三方库）
+  const v235PortraitFiles = (() => {
+    const clients = JSON.parse(fs.readFileSync('src/data/clients.json', 'utf8'));
+    const bad = [];
+    for (const c of clients) {
+      const p = `dist/assets/final/buyer_portrait_${c.id}.png`;
+      if (!fs.existsSync(p)) { bad.push(c.id + ':missing'); continue; }
+      const b = fs.readFileSync(p);
+      const w = b.readUInt32BE(16), h = b.readUInt32BE(20);
+      if (w !== 420 || h !== 560) bad.push(c.id + ':' + w + 'x' + h);
+    }
+    return { total: clients.length, bad };
+  })();
+  report.push(`[v2.35 画像素材齐全] ${v235PortraitFiles.total === 18 && v235PortraitFiles.bad.length === 0 ? '✅ 18 张逐买家画像均为 420×560 PNG' : '❌ ' + JSON.stringify(v235PortraitFiles)}`);
+
+  // ===== V35-04：静修遇 pending 给出中文原因 =====
+  await injectV35(`s=>{s.phase='playing';s.flags={...s.flags,pendingAuditResult:null,pendingArrival:['SH_TEST'],pendingEventId:null};}`);
+  await evaluate(`(()=>{const b=document.querySelector('[data-testid=rest-1]');if(b)b.click();return !!b;})()`);
+  await sleep(250);
+  const v235Rest = await evaluate(`(()=>{const h=document.querySelector('[data-testid=rest-block-hint]');const s=JSON.parse(localStorage.getItem('sanxiu_flow_save_v1')||'{}');return {hint:h?h.textContent.trim():'',day:s.day};})()`);
+  const v235RestOk = v235Rest.hint.includes('运单抵达待结算') && /处理后再静修/.test(v235Rest.hint);
+  report.push(`[v2.35 静修反馈] ${v235RestOk ? '✅ 有挂起时点静修显示「' + v235Rest.hint + '」，不再静默无反应' : '❌ ' + JSON.stringify(v235Rest)}`);
+
+  // ===== V35-05：押送区常驻 + 置灰原因（源码门禁）=====
+  const v235EscortSrc = fs.readFileSync('src/components/NewModals.tsx', 'utf8');
+  const v235EscortOk = v235EscortSrc.includes('disabled={!canEscort}')
+    && v235EscortSrc.includes('当前不满足条件')
+    && !/contractIds\.length === 1[\s\S]{0,120}&& \([\s\S]{0,120}highValue[\s\S]{0,240}<h3>押送方式/.test(v235EscortSrc);
+  report.push(`[v2.35 押送可见性] ${v235EscortOk ? '✅ 押送区常驻，条件不足时按钮置灰并写明「仅单份高价值契约」；效果文案改为人话' : '❌ 源码门禁未通过'}`);
+}
+
+const summary = `自动 UI 巡检报告 v2.35\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
 fs.writeFileSync(OUT + '/巡检报告.txt', summary, 'utf8');
 console.log(summary);
 console.log('截图目录:', OUT + '/shots');

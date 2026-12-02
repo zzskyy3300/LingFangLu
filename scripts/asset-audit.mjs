@@ -114,6 +114,10 @@ const EXPAND = {
   ].map((_, i) => `ui_weather_${String(i + 1).padStart(2, '0')}.png`),
   // v2.31：品质图标 1~6。
   'ui_quality_': () => [1, 2, 3, 4, 5, 6].map(q => `ui_quality_${q}.png`),
+  // v2.35：18 张逐买家画像按 clientId 拼名，4 张月末水墨小插画按序号拼名。
+  // 不补这两条 EXPAND 就会判成"无法穷举模板前缀"，22 张图永远算待接线。
+  'buyer_portrait_': () => readJson('clients.json').map(c => `buyer_portrait_${c.id}.png`),
+  'audit_scene_': () => [1, 2, 3, 4].map(i => `audit_scene_0${i}.png`),
 };
 
 const expanded = new Set();

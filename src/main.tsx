@@ -13,6 +13,8 @@ import './styles/grammar-v229.css';
 // v2.32 界面动效层：资源弹跳/开炉光效/运单移动/阿墨表情/坊内视图/事件图标/月末场景；
 // 删掉本行即回滚 v2.31（文字、数字、明细、按钮不受影响）
 import './styles/anim-v232.css';
+// v2.35 视觉语法层：月末水墨图标 / 求购卡买家画像 / 静修挂起提示；删掉本行即回滚 v2.34
+import './styles/grammar-v235.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

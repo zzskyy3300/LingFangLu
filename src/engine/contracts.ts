@@ -385,6 +385,17 @@ export function computeRate(
 }
 
 /**
+ * v2.35 V35-02：只用于**展示**的有效成功率。
+ * 直接调用 computeRate，绝不复制公式——避免展示值与真正的判定值漂移。
+ * 判定仍走 dispatch() 里的 computeRate + rng()，本函数不参与任何结算。
+ */
+export function effectiveRate(
+  state: GameState, courier: Courier, route: Route, faction: ContractFaction
+): number {
+  return computeRate(state, courier, route, faction);
+}
+
+/**
  * v2.24 CR-01：单份契约的履约分配。
  * 口径：契约写「品质≥N」，则所有品质 ≥ N 的同 ID 成品都可用，允许跨堆、跨品质凑数；
  * 扣货优先扣高品级，剩余高品级留在库存。
@@ -473,6 +484,7 @@ export function dispatch(
     totalDays: days,
     elapsedDays: 0,
     presetSuccess: success,
+    presetRate: rate, // v2.35 V35-02：抵达弹窗据此说明「发货时已判定」的本次成功率
     pendingEvent: null,
     escort: options?.escort ?? false,
     trusteed: options?.trusteed ?? false,

@@ -6,6 +6,7 @@ import {
   estimateReward, premiumRate, qualityPremiumRate
 } from '../engine/contracts';
 import { buyerBudget, NPC_OF } from '../engine/market';
+import { buyerPortraitName } from '../engine/assetNames';
 import { useStagger } from '../hooks/useStagger';
 
 interface Props {
@@ -93,40 +94,46 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
                 const wordPart = Math.round(base * premiumRate(c, perfect));
                 const qualityPart = Math.round(base * qualityPremiumRate(6));
                 return (
-                  <div className={`card enter ${i < ready ? 'in' : ''}`} key={c.id}>
-                    <div className="title">
-                      {c.title}
-                      {c.loyal && <span className="tag q4" style={{ marginLeft: 6 }}>熟客</span>}
+                  <div className={`card contract-card-with-portrait enter ${i < ready ? 'in' : ''}`} key={c.id}>
+                    <div className="contract-card-text">
+                      <div className="title">
+                        {c.title}
+                        {c.loyal && <span className="tag q4" style={{ marginLeft: 6 }}>熟客</span>}
+                      </div>
+                      <div className="meta">
+                        需求：<b>{product.name}</b> · 品质 ≥{qualityName(c.minQuality)} · 数量 {c.quantity}<br />
+                        酬劳：<span className="reward-line"><b>{c.rewardTainted}</b>因果灵石</span>
+                        {c.preferredEffects.length > 0 && (
+                          <>
+                            <br />偏好词条：<span style={{ color: 'var(--gold)' }}>{c.preferredEffects.map(effectName).join('、')}</span>
+                            <span className="muted">（命中 1 个 +15%，2 个 +30%）</span>
+                          </>
+                        )}
+                        <br />需求身份：{c.requiredRank}<br />
+                        交期：{monthLabel(c.dueMonth)}
+                      </div>
+                      <div className="meta" style={{ marginTop: 6 }}>
+                        基础酬劳：<b>{base}</b><br />
+                        托管交付：<b>{base}</b>（无溢价、不涨交情）<br />
+                        亲手交付：{base} + 词条溢价 {wordPart} + 品质溢价 {qualityPart} = <b>{hand}</b>（涨交情）
+                      </div>
+                      <div className="actions">
+                        <button
+                          className="small seal"
+                          disabled={full || hardFull || !canAccept(state, c)}
+                          onClick={() => onAccept(c.id)}
+                        >
+                          {!canAccept(state, c)
+                            ? `需坊市身份 ${c.requiredRank}${c.faction === 'ghost' ? ' 或魔门≥40' : ''}`
+                            : hardFull ? '在途过多'
+                            : full ? '待发已满'
+                            : '接令'}
+                        </button>
+                      </div>
                     </div>
-                    <div className="meta">
-                      需求：<b>{product.name}</b> · 品质 ≥{qualityName(c.minQuality)} · 数量 {c.quantity}<br />
-                      酬劳：<span className="reward-line"><b>{c.rewardTainted}</b>因果灵石</span>
-                      {c.preferredEffects.length > 0 && (
-                        <>
-                          <br />偏好词条：<span style={{ color: 'var(--gold)' }}>{c.preferredEffects.map(effectName).join('、')}</span>
-                          <span className="muted">（命中 1 个 +15%，2 个 +30%）</span>
-                        </>
-                      )}
-                      <br />需求身份：{c.requiredRank}<br />
-                      交期：{monthLabel(c.dueMonth)}
-                    </div>
-                    <div className="meta" style={{ marginTop: 6 }}>
-                      基础酬劳：<b>{base}</b><br />
-                      托管交付：<b>{base}</b>（无溢价、不涨交情）<br />
-                      亲手交付：{base} + 词条溢价 {wordPart} + 品质溢价 {qualityPart} = <b>{hand}</b>（涨交情）
-                    </div>
-                    <div className="actions">
-                      <button
-                        className="small seal"
-                        disabled={full || hardFull || !canAccept(state, c)}
-                        onClick={() => onAccept(c.id)}
-                      >
-                        {!canAccept(state, c)
-                          ? `需坊市身份 ${c.requiredRank}${c.faction === 'ghost' ? ' 或魔门≥40' : ''}`
-                          : hardFull ? '在途过多'
-                          : full ? '待发已满'
-                          : '接令'}
-                      </button>
+                    {/* v2.35 V35-03：18 张逐买家画像，按 clientId 命中；老档按势力兜底 */}
+                    <div className="contract-card-portrait">
+                      <AssetImage name={buyerPortraitName(c.clientId, c.faction)} className="buyer-portrait" alt={c.title} />
                     </div>
                   </div>
                 );

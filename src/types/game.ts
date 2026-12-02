@@ -200,6 +200,8 @@ export interface Shipment {
   totalDays: number;
   elapsedDays: number;
   presetSuccess: boolean;
+  /** v2.35 V35-02：发货瞬间记录的有效成功率（含路线/势力修正），只用于抵达弹窗展示 */
+  presetRate?: number;
   note?: string;
   pendingEvent?: JourneyEvent | null;
   /** v2.33 V33-07：最近一次途中事件的标题（pendingEvent 清空后仍用于结果态显示） */

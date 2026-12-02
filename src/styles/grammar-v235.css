@@ -1,0 +1,60 @@
+/* v2.35 视觉语法层：月末四区水墨图标、求购卡买家画像、静修被挂起提示。
+   排在 anim-v232.css 之后加载；只加新类，不改 v2.28~v2.34 的任何既有规则。 */
+
+/* ---- V35-01：月末四区说明与水墨小插画 ---- */
+.audit-scenes-caption {
+  margin: 0 0 6px;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--ink-soft);
+}
+.audit-scenes-caption.is-fading {
+  opacity: 0;
+  transition: opacity .32s var(--ease-out);
+}
+.audit-scene-icon {
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: 0 auto 3px;
+  object-fit: contain;
+  image-rendering: auto;
+}
+
+/* ---- V35-03：求购卡左文右图 ---- */
+.contract-card-with-portrait {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px;
+  gap: 12px;
+}
+.contract-card-text {
+  min-width: 0; /* 允许收缩，避免把右侧画像挤出卡片 */
+}
+.contract-card-portrait {
+  width: 210px;
+  height: 280px;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.buyer-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+/* ---- V35-04：静修被挂起时的原因提示 ---- */
+.rest-block-hint {
+  margin: 6px 0 0;
+  color: var(--seal);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .contract-card-with-portrait { grid-template-columns: 1fr; }
+  .contract-card-portrait { display: none; } /* 文字优先，绝不遮挡 */
+}

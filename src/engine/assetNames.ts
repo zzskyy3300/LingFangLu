@@ -1,7 +1,7 @@
 import type { ContractFaction, GameState, GardenPlot } from '../types/game';
 import { getHerb } from './data';
 import { daysToReady } from './garden';
-import { VISITOR_NAMES, RECRUIT_NAMES } from './data';
+import { VISITOR_NAMES, RECRUIT_NAMES, CLIENTS } from './data';
 
 /** 丹药 id → 正式图文件名（自创名只影响显示，不改变 id） */
 export function productImageName(productId: string): string {
@@ -14,6 +14,16 @@ export function buyerImageName(faction: ContractFaction): string {
   if (faction === 'sect') return 'buyer_sect.png';
   if (faction === 'ghost') return 'buyer_ghost.png';
   return 'buyer_guild.png';
+}
+
+/**
+ * v2.35 V35-03：18 张逐买家画像，按 clientId 精确命中。
+ * 老档没有 clientId 时按势力取该势力第一位买家兜底（**不能用 NPC_OF**，
+ * 那是 sectElder/official/magicPatron 关系人物 key，不是 clients.json 的 id）。
+ */
+export function buyerPortraitName(clientId?: string, faction: ContractFaction = 'sect'): string {
+  const id = clientId || CLIENTS.find(c => c.faction === faction)?.id || 'zhouMing';
+  return `buyer_portrait_${id}.png`;
 }
 
 /** 访客头像：按 visitorNames.json 顺序固定映射，未知名兜底第一张 */
