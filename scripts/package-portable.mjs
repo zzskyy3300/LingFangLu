@@ -1,6 +1,7 @@
-import { readFileSync, writeFileSync, mkdirSync, cpSync, renameSync, existsSync, rmSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { readFileSync, writeFileSync, mkdirSync, cpSync, renameSync, existsSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 /**
  * 手动组装 Windows portable（绕开 electron-builder 需要符号链接权限的签名步骤）。
@@ -25,6 +26,39 @@ cpSync(electronDist, outDir, { recursive: true, force: true });
 mkdirSync(appDir, { recursive: true });
 rmSync(join(appDir, 'dist'), { recursive: true, force: true });
 cpSync(webDist, join(appDir, 'dist'), { recursive: true, force: true });
+
+// 2b. 校验包内 dist 与源 dist 一致（v2.36 新增）
+// 背景：Windows 下若打包时游戏仍在运行，exe 会锁住 resources/app/dist，
+// 上面 rmSync + cpSync 不报错但**不生效**，包内会残留上一版的旧 CSS/JS，
+// 表现为「代码改了、实机没变」。这里逐文件比对哈希，不一致直接失败。
+function listFiles(dir, base = dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) out.push(...listFiles(full, base));
+    else out.push(relative(base, full).replace(/\\/g, '/'));
+  }
+  return out.sort();
+}
+function hashOf(p) {
+  return createHash('md5').update(readFileSync(p)).digest('hex');
+}
+const srcFiles = listFiles(webDist);
+const pkgFiles = listFiles(join(appDir, 'dist'));
+const missing = srcFiles.filter(f => !pkgFiles.includes(f));
+const extra = pkgFiles.filter(f => !srcFiles.includes(f));
+const diffHash = srcFiles
+  .filter(f => pkgFiles.includes(f))
+  .filter(f => hashOf(join(webDist, f)) !== hashOf(join(appDir, 'dist', f)));
+if (missing.length || extra.length || diffHash.length) {
+  console.error('✗ 包内 dist 与源 dist 不一致（多半是游戏实例未关闭，文件被占用）：');
+  if (missing.length) console.error('  缺失:', missing.slice(0, 5).join(', '));
+  if (extra.length) console.error('  多余:', extra.slice(0, 5).join(', '));
+  if (diffHash.length) console.error('  内容不同:', diffHash.slice(0, 5).join(', '));
+  console.error('  请先关闭运行中的 LingFang_v*.exe 再打包。');
+  process.exit(1);
+}
+console.log(`包内 dist 校验通过：${srcFiles.length} 个文件逐一比对一致`);
 
 // 3. package.json（改 main 指向我们的 main.cjs）
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8'));

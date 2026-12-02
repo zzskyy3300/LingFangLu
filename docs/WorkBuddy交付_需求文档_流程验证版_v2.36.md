@@ -71,11 +71,15 @@
 
 **方案（默认）**
 
-1. 新增 `button:hover:not(:disabled)::after` 全幅半透明水墨纹（`position:absolute; inset:0; z-index:1; background-image:...`），作为**所有按钮共用**的悬停底纹；把原有 1px 高光移到 `::before`，避免互相覆盖。
-2. `button.seal:hover` 的 `--btn-face` **保持 v2.34 压深值不动**（那一档是为 WCAG 4.5:1 刻意压深的，提亮会让对比度回退到 3.85:1 并触发既有断言）；悬停反馈改由 `::before` 斜纹底纹提供。给 `button.danger` 补专属 hover 重声明（只换边框/深度），防止被全局青绿覆盖。
-3. 阿墨话题钮 `assistant-topic` / `assistant-more` / `assistant-quick` 用同一底纹变量，保证截图中的按钮 hover 有反馈。
-4. 禁用态给**轻反馈**（`cursor:not-allowed` + `title` 原因保留），不做底纹动画，避免误导为可点。
-5. 新增 ui-audit 断言：对 `button.seal` 与 `.assistant-topic` 分别读取 hover 前后 `getComputedStyle(el,'::after').backgroundImage` 与 `backgroundColor`，断言不同；禁用态断言 hover 不变且 `cursor==='not-allowed'`。
+1. **不使用斜纹底纹**（用户 2026-12-02 22:23 明确要求去掉）：改为**悬停时底色压深一档 + 文字转纯白**，一眼可见且不遮字。
+   - 深底按钮（默认青绿 / 朱砂 seal / danger）：hover 的 `--btn-face` 换成同色系更深一档，字色 `color:#ffffff`；
+   - 浅底小按钮（阿墨 `assistant-topic` / `assistant-more` / `assistant-quick`）：hover 底色变深青绿 `#24554e` + 白字；
+   - `ghost` 维持浅底风格，但底色压深到 `#efe9d8/#e7e1cf`、字色取最深的墨。
+2. **朱砂按钮不再压深到底**：`button.seal:hover` 由 v2.34 的 `#b5473a/#8e2f25` 改为 `#a33a2f/#75231b` 并配纯白字，浅端对比度 **6.56:1**（门槛 4.5:1），既比原来明显更深，又比「提亮」方案更安全。
+3. **`background` 必须显式写**：全局 `button.ghost{background:transparent}`、`button.assistant-topic{background:#fff}` 等简写会绕过 `--btn-face`，因此各 hover 规则一律显式声明 `background`，否则改了变量也没有视觉变化。
+4. `danger` 补专属 hover 重声明（底色压深 + 白字），防止被全局青绿覆盖。
+5. 禁用态给**轻反馈**（`cursor:not-allowed` + 悬停轻微压暗），不做可点暗示；`title` 原因保留。
+6. 新增 ui-audit 断言：校验无 `button::before` 斜纹、seal/danger/assistant-topic/ghost 均有专属 hover 且含 `color:#ffffff`。
 
 **验收**：实机鼠标悬停「交货」可用态与阿墨话题钮，底纹可见且不遮字；`danger` 按钮不发青；对比度断言不回退（朱砂 hover 底色不得提亮）；新增断言全绿。
 
@@ -302,7 +306,7 @@
 | 编号 | 验收点 | 手段 |
 |---|---|---|
 | **V36-01** | 13 个访客名 → 13 个不同头像文件；鬼市牙人与游方郎中肉眼不同 | CDP + 截图 + `asset-audit` |
-| **V36-02** | 可用按钮 hover 前后底纹不同；禁用按钮有明确不可点反馈；danger 不发青 | CDP computed style |
+| **V36-02** | 可用按钮 hover 前后底色变深、字色转白；禁用按钮有明确不可点反馈；danger 不发青 | CDP computed style |
 | **V36-03** | 三类托管的**实际动作次数 N 与构成**、费用公式、分成、失误后果、职位维持费可见；「月费 16」不再出现 | CDP + 截图 |
 | **V36-04** | 9 个已发现特性的解释均非重复名称；未发现仍显示「尚未发现」 | CDP + 断言 |
 | **V36-05** | 炼出 3 品后「中品」格解锁；1~6 品均可写入 | reducer 断言 + CDP |

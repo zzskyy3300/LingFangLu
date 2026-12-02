@@ -66,23 +66,32 @@
 ### 3.2 V36-02 · hover 底纹
 
 ```css
-/* grammar-v228.css —— button::after 的 1px 高光保持不动 */
-button::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background-image: linear-gradient(135deg, rgba(255,247,224,.16) 25%, transparent 25%,
-                    transparent 50%, rgba(255,247,224,.14) 50%, rgba(255,247,224,.14) 75%, transparent 75%);
-  background-size: 8px 8px;
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-out);
+/* grammar-v228.css —— 不叠斜纹底纹，改为「底色压深 + 文字转白」 */
+button:hover:not(:disabled) {
+  --btn-face: linear-gradient(180deg, #2d5149, #17332e);
+  background: var(--btn-face);        /* 必须显式写：background 简写会绕过 --btn-face */
+  color: #ffffff;
 }
-button:hover:not(:disabled)::before { opacity: 1; }
-/* seal 的 --btn-face 保持 v2.34 压深值 #b5473a/#8e2f25，不动 */
-button.danger:hover:not(:disabled) { --btn-edge: var(--gold-pale); --btn-depth: #5c1e18; }
+button.seal:hover:not(:disabled) {
+  --btn-face: linear-gradient(180deg, #a33a2f, #75231b);   /* 浅端配纯白 6.56:1 */
+  background: var(--btn-face);
+  color: #ffffff;
+}
+button.danger:hover:not(:disabled) {
+  --btn-face: linear-gradient(180deg, #98382d, #70211a);
+  background: var(--btn-face);
+  color: #ffffff;
+}
+button.ghost:hover:not(:disabled) {
+  --btn-face: linear-gradient(180deg, #efe9d8, #e7e1cf);
+  background: var(--btn-face);
+  color: var(--ink);
+}
+button.assistant-topic:hover:not(:disabled) { --btn-face: #24554e; background: #24554e; color: #ffffff; }
+button.assistant-more:hover:not(:disabled)   { --btn-face: #24554e; background: #24554e; color: #ffffff; }
+.assistant-quick button:hover:not(:disabled) { --btn-face: #24554e; background: #24554e; color: #ffffff; }
 button:disabled { cursor: not-allowed; }
+button:disabled:hover { filter: saturate(.55) brightness(.93); }   /* 禁用态轻反馈 */
 ```
 
 - 对比度须 ≥4.5:1，改动后用 `ui-audit.mjs` 原有 WCAG 断言复核。
@@ -149,7 +158,7 @@ button:disabled { cursor: not-allowed; }
 | # | 断言 | 位置 |
 |---|---|---|
 | 1 | 13 个访客名映射唯一；`visitor_13.png` 存在且 600×900 | `ui-audit.mjs` |
-| 2 | `button.seal` / `.assistant-topic` hover 前后 `::before.opacity` 不同；禁用态 `cursor==='not-allowed'` | `ui-audit.mjs` |
+| 2 | 无 `button::before` 斜纹；seal/danger/assistant-topic/ghost 均有专属 hover 且含 `color:#ffffff`；禁用态 cursor 明确 | `ui-audit.mjs` |
 | 3 | 托管说明含「不额外花香火」「月初扣除」「职位维持费」；N 与公式一致；无旧 salary | `ui-audit.mjs` |
 | 4 | 2 条特性 tooltip 生效且不等于名称 | `ui-audit.mjs` |
 | 5 | `alchemy.ts` 无 `finalQuality === 6` 硬编码；`codexRewards.json` 含 Q_1~Q_5 | `ui-audit.mjs` |
@@ -167,8 +176,8 @@ button:disabled { cursor: not-allowed; }
 
 | 风险 | 对策 |
 |---|---|
-| 按钮 hover 底纹破坏 WCAG 对比度 | 用半透明斜纹 `::before` 不改字色；跑既有对比度断言复核 |
-| `button::before` 与既有伪元素冲突 | 保留 `::after` 高光不动，只新增 `::before`；检查 `.assistant-typing::after` 不受影响 |
+| 悬停改色破坏 WCAG 对比度 | 底色一律「压深」不「提亮」，字色转纯白，实测 6.5~8.8:1；跑既有悬停对比度断言复核 |
+| `background` 简写绕过 `--btn-face` | 全局 `button.ghost{background:transparent}`、`button.assistant-topic{background:#fff}` 会覆盖变量；各 hover 规则一律显式写 `background` |
 | 访客名单加人导致前 12 张错位 | 只在**末尾**追加；`asset-audit` 按名单长度展开，数量不符即红 |
 | 品质 Q_1~Q_5 奖励造成资源膨胀 | 奖励取极低值（merit 1~5 / clean 2~10），一次性首炼奖励 |
 | 托管说明与实际公式漂移 | `trusteeActionsFor()` 单一来源，UI 与执行器共用 |
@@ -221,4 +230,31 @@ button:disabled { cursor: not-allowed; }
 6. **代码事实抽查通过**：`CodexPage.tsx:75-90` 奇方格 / `:59-73` 品质格插入点、`AlchemyTable.tsx:263-270` 奇方传闻区、`AlchemyResultModal.tsx:38` 丹药图标、`DisciplesPanel.tsx:38-39,66,71` 托管文案、`getHerb/getHeat` 可从 `data.ts` 直接导入、`button::after` 在 `grammar-v228.css:140-147` —— 与开发文档描述一致。
 7. **需求/开发文档映射一致**：8 条需求 ↔ 8 组实现 ↔ 10 条断言 ↔ 4 个批次，无遗漏、无多余；§八 5 项全部按默认，无备选落地。
 8. **朱砂按钮 hover 提亮会破坏对比度（施工中更正）**：`grammar-v228.css:803-807` 的 `button.seal:hover` 在 v2.34 被刻意压深到 `#b5473a/#8e2f25`（注释写明原 `#c95845` 配近白字仅 3.85:1，压深后 4.87:1），而 `ui-audit.mjs` 的悬停对比度断言门槛为 4.5:1。若按需求原方案提亮会假红。实现改为**保持压深底色不动**，悬停反馈完全由 `::before` 斜纹底纹 + `danger` 的边框/深度变化提供；需求 §2.2 与开发 §3.2 已同步更正。
-9. **实测基线**：打包版 `NO_SHOTS=1` 全量巡检 **158 条 / 0 ❌**（148 基线 + 10 新断言）；`selfcheck 709/0`、`e2e 151/0`、`asset-audit 294 在用/0/0`；标题页读出 `V2.36`。CDP 截图仍受 v2.35 已记录的 Windows 桌面窗口状态影响，按既有开关跳过，不影响 DOM/源码断言。
+9. **实测基线（首轮）**：打包版 `NO_SHOTS=1` 全量巡检 **158 条 / 0 ❌**（148 基线 + 10 新断言）；`selfcheck 709/0`、`e2e 151/0`、`asset-audit 294 在用/0/0`；标题页读出 `V2.36`。CDP 截图仍受 v2.35 已记录的 Windows 桌面窗口状态影响，按既有开关跳过，不影响 DOM/源码断言。
+
+
+### 9.2 第二轮修正（2026-12-02 22:23 用户意见：不要斜纹底纹）
+
+用户原话：「斜纹底纹是这次新加的吗？能否不要用，看不清字体可以在底纹变深的时候把文字颜色改成浅色的就可以了」。
+
+1. **斜纹底纹是 v2.36 新加的，已按要求删除**。改为「**悬停时底色压深一档 + 文字转纯白**」：
+   - 深底按钮：默认青绿 `#2d5149/#17332e`、朱砂 `seal` `#a33a2f/#75231b`、`danger` `#98382d/#70211a`，字色 `#ffffff`；
+   - 浅底小按钮：阿墨 `assistant-topic` / `assistant-more` / `assistant-quick` hover 变 `#24554e` + 白字；
+   - `ghost`：维持浅底风格，底色压到 `#efe9d8/#e7e1cf`、字色取 `--ink`；
+   - 禁用按钮：`cursor:not-allowed` + 悬停轻微压暗（`brightness(.93)`），不暗示可点。
+2. **`background` 简写会绕过 `--btn-face`（实机发现）**：`global.css` 的 `button.ghost{background:transparent}`、`button.assistant-topic{background:#fff}`、`.assistant-quick button{background:#fff}` 特异性高于 `button{background:var(--btn-face)}`，导致「改了变量却毫无变化」。所有 hover 规则一律**显式写 `background`**。这是本轮最隐蔽的一个坑。
+3. **全局 `color:#ffffff` 会误伤浅底族（巡检发现）**：首轮把白字加在全局 `button:hover` 上，导致炼丹台 `herb-name` 等浅底按钮变成「白字压浅底」，`[v2.33 悬停对比度·炼丹台]` 12 项红（1.11:1）。修法：**全局 hover 不设字色**，只有深底族（seal / danger / 阿墨话题）显式转白。
+4. **打包前必须先关闭运行中的实例**：Windows 下运行中的 exe 会锁住 `release/.../resources/app/dist`，`package-portable.mjs` 的清空+复制不生效，导致包内仍是旧 CSS（实测包内 `index-C4aLLCov.css` 而 dist 已是 `index-C11A4RgI.css`）。本轮因此出现「代码改了、实机没变」的假象，重新打包并核对包内 CSS 后才复验通过。
+5. **实机验证**（打包版 + CDP 探针）：可用「交货」按钮 hover 底色 `rgb(188,76,60)→rgb(163,58,47)`、字色 `rgb(253,243,230)→rgb(255,255,255)`；阿墨话题钮 hover 底色 `rgb(255,255,255)→rgb(36,85,78)`、字色转纯白；禁用「交货」按钮 hover 无可点暗示，仅轻微压暗。
+
+### 9.3 第三轮收尾（清理冗余 + 最终实机复验）
+
+1. **删除两处遗留死代码**：
+   - `button:disabled:hover` 在 `grammar-v228.css` 中重复定义了两次（同一段注释下），删除其一；
+   - `button.seal:hover` 存在**两条**规则：`:217` 行的旧值 `#c95845/#9b3529`（v2.34 遗留的提亮值）与 `:842` 行的新值 `#a33a2f/#75231b` + 白字。两者特异性相同 `(0,3,1)`，后置规则生效，因此旧值实际未生效，但它是**用户明确质疑过的那个提亮色**，留着会误导后续维护。已删除 `:217` 行的旧规则块，现在 `seal:hover` 全项目唯一。
+2. **打包脚本加固**：`package-portable.mjs` 新增「包内 dist 与源 dist 逐文件 md5 校验」，599 个文件逐一比对，不一致直接 `process.exit(1)` 并提示关闭运行中的 exe。从根上杜绝「包内是旧产物」的静默失败。
+3. **最终实机复验**（本轮最后一次）：`npm run build` → 关闭运行中实例 → `npm run package`（输出「包内 dist 校验通过：599 个文件逐一比对一致」）→ 启动打包版带 `--remote-debugging-port=9224` → `NO_SHOTS=1 AUDIT_PORT=9224 node scripts/ui-audit.mjs`：
+   - **UI 巡检 158 条 / 0 ❌**（含 v2.36 新增 10 条）；
+   - `[v2.33 悬停对比度·账房] ✅ 常态 39/39、悬停 39/39`、`[v2.33 悬停对比度·履约与封装] ✅ 39/39`、`[v2.33 悬停对比度·炼丹台] ✅ 57/57` —— 三组全部达标；
+   - `[v2.36 悬停底纹] ✅ 无斜纹底纹；悬停统一「底色压深 + 文字转白」，seal/danger/阿墨话题/ghost 均有专属 hover，禁用态 cursor 明确`；
+   - `selfcheck 709 PASS / 0 FAIL`、`e2e 151 PASS / 0 FAIL`、图片审计 294 在用 / 0 待接线 / 0 零引用 / 294 张规格合规。

@@ -305,6 +305,11 @@ button.brew-chip:hover { border-color: var(--red); color: var(--red); }
 .heat-options { display: flex; flex-direction: column; gap: 6px; }
 button.heat-option { display: flex; align-items: baseline; gap: 10px; text-align: left; background: transparent; color: var(--ink); border: 1px solid var(--line); }
 button.heat-option.selected { border-color: var(--gold); background: #fbf6e8; color: var(--teal-dark); }
+/* v2.36 V36-02：火候选项悬停补一个浅底反馈（深底会与浅色字撞出 1.07:1） */
+button.heat-option:not(.selected):hover:not(:disabled) {
+  background: #eef3ea;
+  color: var(--ink);
+}
 button.heat-option .muted { font-size: 12px; }
 .mnemonic { margin-top: 12px; color: var(--gold); font-size: 14px; letter-spacing: 1px; }
 .recipe-list { display: flex; flex-direction: column; gap: 6px; }

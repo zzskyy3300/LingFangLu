@@ -1539,12 +1539,15 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   report.push(`[v2.36 访客映射] ${v236NamesOk && v236P13Ok ? '✅ 13 个访客名唯一映射，鬼市牙人 = visitor_13.png（600×900）' : '❌ ' + JSON.stringify({ names: v236Names, p13: v236P13Ok })}`);
 
   const v236Css = v236Src('src/styles/grammar-v228.css');
-  const v236HoverOk = /button::before\s*\{/.test(v236Css)
-    && v236Css.includes('button:hover:not(:disabled)::before { opacity: 1; }')
+  const v236HoverOk = !/button::before\s*\{/.test(v236Css)
     && v236Css.includes('button::after {')
     && v236Css.includes('button:disabled { cursor: not-allowed; }')
-    && /button\.danger:hover:not\(:disabled\)/.test(v236Css);
-  report.push(`[v2.36 悬停底纹] ${v236HoverOk ? '✅ 按钮新增 ::before 斜纹底纹，::after 高光保留，朱砂对比度压深未回退，danger 有专属 hover' : '❌ 源码门禁未通过'}`);
+    && v236Css.includes('color: #ffffff;')
+    && /button\.seal:hover:not\(:disabled\)/.test(v236Css)
+    && /button\.danger:hover:not\(:disabled\)/.test(v236Css)
+    && /button\.assistant-topic:hover:not\(:disabled\)/.test(v236Css)
+    && /button\.ghost:hover:not\(:disabled\)/.test(v236Css);
+  report.push(`[v2.36 悬停底纹] ${v236HoverOk ? '✅ 无斜纹底纹；悬停统一「底色压深 + 文字转白」，seal/danger/阿墨话题/ghost 均有专属 hover，禁用态 cursor 明确' : '❌ 源码门禁未通过'}`);
 
   const v236Trust = v236Src('src/engine/trusteeship.ts');
   const v236Panel = v236Src('src/components/DisciplesPanel.tsx');

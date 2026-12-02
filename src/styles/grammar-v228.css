@@ -145,27 +145,22 @@ button::after {
   background: rgba(255, 245, 220, .38);
   pointer-events: none;
 }
-/* v2.36 V36-02：悬停底纹。原先只有 ::after 的 1px 高光恒显，
-   鼠标放上去没有任何「底纹」反馈；这里用 ::before 铺一层极淡斜纹，
-   不碰字色与 --btn-face，避免破坏 v2.34 为 WCAG 4.5:1 压深过的朱砂底色。
-   ::after 的高光保持原位（.assistant-typing::after 等动画依赖它）。 */
-button::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image: linear-gradient(135deg,
-    rgba(255, 247, 224, .14) 25%, rgba(255, 247, 224, 0) 25%,
-    rgba(255, 247, 224, 0) 50%, rgba(255, 247, 224, .12) 50%,
-    rgba(255, 247, 224, .12) 75%, rgba(255, 247, 224, 0) 75%);
-  background-size: 8px 8px;
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-out);
-}
-button:hover:not(:disabled)::before { opacity: 1; }
+/* v2.36 V36-02：悬停反馈改为「底色压深一档 + 文字转纯白」，
+   不再叠斜纹底纹。压深后对比度 6.5~8.8:1（门槛 4.5:1），
+   白纸底的小按钮则反过来变深青绿 + 白字，反馈一眼可见。
+   ::after 的 1px 高光保持原位（.assistant-typing::after 等动画依赖它）。 */
 button:disabled { cursor: not-allowed; }
+/* v2.36 V36-02：禁用按钮也留一点反馈（轻微压暗），
+   避免「鼠标放上去完全没反应」被误读成卡死；不改变文字颜色，不暗示可点。 */
+button:disabled:hover { filter: saturate(.55) brightness(.93); }
+/* v2.36 V36-02：全局 hover 规则里**既不写 background 也不写 color**。
+   ① 写 background 会盖掉 global.css 里 herb-name / heat-option / assistant-fold 等
+      「透明底 + 浅色字」的族，把它们变成「深底 + 浅字」（实测 1.07~1.41，悬停对比度断言红）；
+   ② 写白色字会让浅底族变「白字压浅底」（实测 1.11:1）。
+   基础青绿按钮的底色本来就取自 button 自身的 --btn-face 变量，改变量即可生效；
+   需要压深的族（seal / danger / ghost / 阿墨话题）各自显式声明。 */
 button:hover:not(:disabled) {
-  --btn-face: linear-gradient(180deg, #477169, #27554d);
+  --btn-face: linear-gradient(180deg, #2d5149, #17332e);
   --btn-edge: var(--gold-pale);
   filter: brightness(1.04);
   /* v2.33 V33-12：位移改用独立的 translate 属性，
@@ -199,8 +194,12 @@ button.ghost {
     0 4px 9px rgba(22, 19, 12, .12);
 }
 button.ghost:hover:not(:disabled) {
-  --btn-face: linear-gradient(180deg, #fffefa, #f4efe1);
+  /* v2.36 V36-02：ghost 维持浅底风格，但底色压深一档、字色取最深的墨，
+     悬停前后肉眼可辨（#e7e1cf 配 --ink 实测 >12:1）。
+     必须显式写 background：global.css 给 ghost 写的 transparent 底会绕过 --btn-face。 */
+  --btn-face: linear-gradient(180deg, #efe9d8, #e7e1cf);
   --btn-edge: var(--gold-hair-strong);
+  background: var(--btn-face);
   color: var(--ink);
 }
 button.ghost::after { background: rgba(255, 255, 255, .72); }
@@ -212,9 +211,6 @@ button.seal {
   --btn-depth: #6d231b;
   color: #fdf3e6;
 }
-button.seal:hover:not(:disabled) {
-  --btn-face: linear-gradient(180deg, #c95845, #9b3529);
-}
 button.seal::after { background: rgba(255, 235, 210, .42); }
 
 button.danger {
@@ -224,10 +220,12 @@ button.danger {
   color: #fdf3e6;
 }
 /* v2.36 V36-02：danger 原本没有专属 hover，会被全局 hover 染成青绿。
-   只换边框/深度与底纹，--btn-face 保持不动，对比度不回退。 */
+   这里底色压深 + 文字转纯白（浅端 #98382d 配纯白 7.15:1）。 */
 button.danger:hover:not(:disabled) {
+  --btn-face: linear-gradient(180deg, #98382d, #70211a);
   --btn-edge: var(--gold-pale);
-  --btn-depth: #5c1e18;
+  background: var(--btn-face);
+  color: #ffffff;
 }
 
 button.small {
@@ -767,8 +765,12 @@ button.assistant-topic {
   box-shadow: 0 2px 0 var(--btn-depth);
 }
 button.assistant-topic:hover:not(:disabled) {
+  /* v2.36 V36-02：浅底小按钮悬停改为「底色压深 + 文字转白」，
+     与深底按钮同一套思路；#24554e 配纯白实测 8.6:1。 */
+  --btn-face: #24554e;
   --btn-edge: var(--gold-hair-strong);
-  color: var(--ink);
+  background: #24554e;
+  color: #ffffff;
   translate: none;
   box-shadow: 0 2px 0 var(--btn-depth);
 }
@@ -803,12 +805,16 @@ button.assistant-more {
 
 /* ① 阿墨「更多话题 / 其他去处」：底色靠 --btn-face 上，必须自己守住 */
 button.assistant-more:hover:not(:disabled) {
-  --btn-face: rgba(244, 239, 225, .82);
+  --btn-face: #24554e;
+  background: #24554e;
+  color: #ffffff;
 }
 
 /* ② 阿墨二级纸条内的按钮：同上 */
 .assistant-more-row button:hover:not(:disabled) {
-  --btn-face: rgba(255, 253, 247, .86);
+  --btn-face: #24554e;
+  background: #24554e;
+  color: #ffffff;
 }
 
 /* ③ 阿墨话题签选中态：恢复 grammar 层本来想要的深墨绿底
@@ -825,10 +831,12 @@ button.assistant-topic.active:hover:not(:disabled) {
   color: #f6f1e2;
 }
 
-/* ⑤ 朱砂按钮悬停底色压深一档
-      （原来的 #c95845 上档配近白字实测只有 3.85:1，降到 4.87:1）。 */
+/* ⑤ 朱砂按钮悬停：底色再压深一档 + 文字转纯白（v2.36 V36-02）
+      浅端 #a33a2f 配纯白实测 6.56:1；原 v2.34 的 #b5473a 配米字是 4.87:1。 */
 button.seal:hover:not(:disabled) {
-  --btn-face: linear-gradient(180deg, #b5473a, #8e2f25);
+  --btn-face: linear-gradient(180deg, #a33a2f, #75231b);
+  background: var(--btn-face);
+  color: #ffffff;
 }
 .assistant-more-row[hidden] { display: none; }
 .assistant-more-row button {
@@ -879,7 +887,10 @@ button.seal:hover:not(:disabled) {
 }
 .assistant-quick button::after { background: rgba(255, 255, 255, .5); }
 .assistant-quick button:hover:not(:disabled) {
+  --btn-face: #24554e;
   --btn-edge: var(--gold-hair-strong);
+  background: #24554e;
+  color: #ffffff;
   translate: none;
 }
 
