@@ -21,3 +21,11 @@ Desktop.ini
 # backup 是历史快照垃圾；memory 保留（换机时恢复项目约定用）
 .workbuddy/backup/
 .workbuddy/tmp*
+
+# ===== AI 出图原始大图（中间产物，17MB+）=====
+# 最终成品已入 public/assets/final|placeholder；原始 1024×1536 大图不入库
+docs/v2.33_素材生成/raw/
+docs/v2.33_素材生成/raw2/
+docs/v2.33_素材生成/raw3/
+# 处理过程与对比图（一次性验证产物）
+docs/v2.33_素材生成/test/

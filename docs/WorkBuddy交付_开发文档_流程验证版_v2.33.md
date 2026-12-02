@@ -34,8 +34,11 @@
 
 | 阶段 | 文件 | 改动摘要 | V33 条目 |
 |---|---|---|---|
-| 0 | `public/assets/final/portrait_assistant_{calm,urgent,happy,tease,bow}.png`（**新增 5 张**） | 本地 MiniMax 生成；一致性校验后入库 | V33-04 |
-| 0 | `public/assets/final/portrait_assistant_bow_f{0,1,2}.png`（**新增 3 张**） | 作揖三帧序列（降级兜底用） | V33-04 |
+| 0 | `public/assets/final/portrait_assistant_{calm,urgent,happy,tease,bow}.png`（**新增 5 张**） | 本地 MiniMax 生成；一致性校验后入库 ✅**已完成** | V33-04 |
+| 0 | `public/assets/final/portrait_assistant_bow_f{0,1,2}.png`（**新增 3 张**） | 作揖三帧序列（降级兜底用） ✅**已完成** | V33-04 |
+| 0 | `public/assets/placeholder/portrait_assistant_*.png`（**新增 8 张**） | 与 final 同尺寸占位，两侧数量必须一致 | V33-04 |
+| 0 | `scripts/v233_cutout.py`（**新增**） | 抠图（棋盘格/纯白底 → RGBA）+ 归一化（统一 scale + 头顶锚点） | V33-04 |
+| 0 | `scripts/asset-audit.mjs:31` | PENDING 白名单加 8 张新素材（阶段 4 接线后必须移除） | V33-04 |
 | 1 | `src/engine/data.ts:171-179` | `monthLabel()` 修边界（10/11/12/20 全部正确） | V33-02 |
 | 1 | `src/components/AssistantBoy.tsx:160` | `第${c.dueMonth}月前交` → `monthLabel(c.dueMonth)` | V33-02 |
 | 1 | `src/components/ReliefPage.tsx:42` | `第 {n} 月到期` → `monthLabel(n)` | V33-02 |
@@ -148,6 +151,71 @@
 - 生成结果放 `public/assets/final/`，**同时**放一份到 `public/assets/placeholder/`（同尺寸占位，避免 final 缺失时回退到不同尺寸的图）。
 - `asset-audit.mjs` 要求 `final` 与 `placeholder` **数量一致**（当前各 248 张）—— 新增 8 张，两边各加 8 张，**必须同步**，否则审计报"引用但缺文件"。
 - 现有 `portrait_assistant.png` **保留不动**（降级兜底 + 旧引用不破）。
+
+### 2.5 ✅ 阶段 0 执行结果（2026-12-02 已完成）
+
+**产出**：8 张素材已入库 `public/assets/final/` 与 `public/assets/placeholder/`（256 张 = 248 + 8，两侧一致）。
+`asset-audit.mjs` **通过**：在用 245 / 零引用 0 / 规格合规 256 张已校验。
+
+| 素材 | 头顶 y | 内容宽 | PNG 规格 |
+|---|---|---|---|
+| `portrait_assistant_calm.png` | 18 | 86 | 120×144 colorType=6 |
+| `portrait_assistant_urgent.png` | 18 | 89 | 120×144 colorType=6 |
+| `portrait_assistant_happy.png` | 18 | 91 | 120×144 colorType=6 |
+| `portrait_assistant_tease.png` | 18 | 94 | 120×144 colorType=6 |
+| `portrait_assistant_bow_f0.png` | 18 | 91 | 120×144 colorType=6 |
+| `portrait_assistant_bow_f1.png` | 18 | 90 | 120×144 colorType=6 |
+| `portrait_assistant_bow_f2.png` | 18 | 84 | 120×144 colorType=6 |
+| `portrait_assistant_bow.png` | 18 | 90 | 120×144 colorType=6 |
+
+**新增工具**：`scripts/v233_cutout.py`（抠图 + 归一化，详见 §2.6）。
+
+### 2.6 ⚠ 出图实操的四个坑（**改脚本前必读**）
+
+#### 坑 1：AI 的「透明背景」是**假透明**，且会把棋盘格**画进人物脸里**
+
+第一次用 `background: "transparent"` 出图，拿到的是**白/浅灰 32px 交替的棋盘格**（PNG 头却是 `colorType=2` 无 alpha）。
+更致命的是：**棋盘格纹理被画到了人物脸部** —— 实测脸部区域 31% 的像素是纯棋盘格色（17053 纯白 + 14779 纯灰 / 101500 像素），
+抠图后脸上出现一堆"挖空"的方块。**这不是抠图算法的问题，是原图本身就是坏的。**
+
+> **正解**：出图改用 `background: "opaque"` + 提示词里写死「背景为纯白色（#FFFFFF）平涂，纯白无任何图案、无网格、无棋盘格、无纹理、无渐变、无阴影投射到背景」，
+> 并在负面词里加「网格、棋盘格、背景图案」。这样背景是**单一纯色**，不会有格子混进人物。
+
+#### 坑 2：泛洪抠图**不能用「膨胀后求交」近似**，会爬进人物内部
+
+纯白背景的抠图思路是「与图像边缘连通的近白像素 = 背景」。但用 3×3 膨胀近似 BFS 时，
+**膨胀会穿透 1 像素的障碍物** → 泛洪顺着人物身上的高光缝隙爬进内部，把脸部白色高光挖空（实测脸部出现品红方块）。
+
+> **正解**：用**真正的 4 邻接逐层扩展**（每轮 `grown = shift4(reach) & cand`），严格限制在候选掩膜内。
+> 1024×1536 图约 2.4 秒，可接受。人物**内部**的白色因不与边缘连通而自动保留。
+
+#### 坑 3：归一化**锚点必须用「头顶」，且 8 张共用同一 scale**
+
+初版按各图**自己的脸高**缩放 → 各图脸高本身有 ±10% 波动（260~296），
+切换表情时人物**忽大忽小**；作揖序列帧之间人物大小更不一致（f1 明显偏小），动画会「跳」。
+
+> **正解**：8 张**共用同一个 scale**（由基准图 calm 的脸高折算），锚点用**内容 bbox 的上边界（头顶）**
+> —— 头顶是人物在画幅里的绝对上界，最稳定；脸心会随表情（皱眉/低头）飘，不能当锚点。
+> 改完 8 张头顶全部落在 y=17~18，内容宽 84~94（±5%）。
+
+#### 坑 4：作揖兜底帧的语义是「**合十定格**」，不是「随便一张」
+
+初版 `portrait_assistant_bow.png` 生成了持笔姿态，与"作揖定格（双手合十前倾）"的语义不符。
+序列不可用时会回退到这张帧，若它不做作揖 → 动画直接消失。
+
+> **正解**：`bow` 兜底帧与 `bow_f1` 用**同一张参考图**出图，提示词写「定格在最恭敬的一瞬：双手在胸前紧紧合十作揖，上身前倾到最大角度」。
+
+#### 附：一致性校验的实际处置（**3 张重出，不是 8 张全过**）
+
+| 素材 | 首轮问题 | 处置 |
+|---|---|---|
+| `_happy` | 手部有一块涂抹白痕（AI 画手部崩坏） | 重出 1 次，仍有问题 → **重出第 2 次**，改为「双手空着不握物」才解决 |
+| `_happy` | 第 2 次重出丢了笔、外袍变浅 | **重出第 3 次**，以 `portrait_assistant.png` 为参考并写死「必须手持毛笔与白色纸卷、同样深青灰色」→ 达标 |
+| `_bow_f2` | 与 calm 几乎无区别，看不出"复位中" | 重出 1 次，提示词写「双手仍在胸前合十但已开始向下分开、上身抬起回正」→ 达标 |
+| `_bow`（兜底帧） | 是持笔姿态，不是合十作揖 | 重出 1 次 → 达标 |
+
+> **成本实测**：8 张一次过是运气，实际出图 **11 次**（约 55~110 credits）。
+> 提示词里把「参考图一致性」和「负面词」写足，能显著降低重出率。
 
 ---
 
@@ -2334,15 +2402,24 @@ function contrast(a, b) { const l1 = lum(a), l2 = lum(b); const hi = Math.max(l1
 
 ### V33-04 阿墨素材
 
-- [ ] 8 张图已生成（5 表情 + 3 序列帧）+ `bow.png` 兜底
-- [ ] 全部 **120×144 / RGBA（colorType=6）**
-- [ ] 四表情一致性校验通过（服装/发型/配饰/头部比例）
-- [ ] final 与 placeholder **各 8 张**，数量一致
+**阶段 0（素材生成）✅ 已完成 2026-12-02**
+
+- [x] 8 张图已生成（4 表情 + 3 序列帧 + 1 兜底）
+- [x] 全部 **120×144 / RGBA（colorType=6）**
+- [x] 四表情一致性校验通过（服装/发型/配饰/头部比例）；`_happy` / `_bow_f2` / `_bow` 各重出 1~2 次
+- [x] final 与 placeholder **各 8 张**，数量一致（256 = 248 + 8）
+- [x] `asset-audit.mjs` 通过（在用 245 / 零引用 0 / 规格合规 256）
+- [x] `scripts/v233_cutout.py` 抠图 + 归一化脚本固化
+- [x] `asset-audit.mjs` PENDING 白名单加 8 张
+
+**阶段 4（接线）⬜ 待做**
+
 - [ ] `assetNames.ts` 有 `assistantMoodImage` + `ASSISTANT_BOW_FRAMES`
 - [ ] `MOOD_ICON` / `assistant-mood` / `.assistant-mood` CSS 全删
 - [ ] `BoyAvatar` 按情绪切整图；作揖三帧 180ms/帧
 - [ ] 作揖期间按钮禁用；关动效不做揖
 - [ ] 组件内**无裸文件名**
+- [ ] **接线完成后从 `asset-audit.mjs` 的 PENDING 白名单移除这 8 张**
 
 ### V33-05 访客立绘
 

@@ -29,6 +29,14 @@ const PENDING = [
   // 剩余一项是"内容未定"而非"接线未做"：三位固定 NPC 立绘待确定登场位。
   // CR-30（v2.27）：三位固定 NPC 立绘，待确定出场位（PortraitSlot 已支持 npc 属性，但无调用点）
   ...['portrait_npc_steward', 'portrait_npc_demon', 'portrait_npc_assistant'].map(n => `${n}.png`),
+  // v2.33 V33-04：阿墨情绪半身像 8 张（阶段 0 已生成入库，阶段 4 §6.1 才接线到
+  // src/engine/assetNames.ts）。接线完成后必须从本白名单移除。
+  ...[
+    'portrait_assistant_calm', 'portrait_assistant_urgent',
+    'portrait_assistant_happy', 'portrait_assistant_tease',
+    'portrait_assistant_bow', 'portrait_assistant_bow_f0',
+    'portrait_assistant_bow_f1', 'portrait_assistant_bow_f2',
+  ].map(n => `${n}.png`),
 ];
 
 // ---------- 1. 收集源码 ----------

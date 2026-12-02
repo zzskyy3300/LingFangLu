@@ -263,3 +263,13 @@ Electron 启动须清环境变量：`env -u ELECTRON_RUN_AS_NODE ./release/LingF
   该环境变量一旦为 1，`electron .` 会退化成普通 node 跑，
   报错 `Cannot read properties of undefined (reading 'handle')`（`ipcMain` 为 undefined），现象很像"Electron 坏了"。
   另一个坑：直接 `npx electron .` 在本机会失败，要用 `./node_modules/electron/dist/electron.exe .`。
+- **⚠ AI 出图的「透明背景」不可信**（v2.33 血泪）：
+  ① `background:"transparent"` 返回的往往是**白/浅灰棋盘格**，PNG 头却是 `colorType=2`（无 alpha）；
+     更糟的是**棋盘格纹理会被画进人物脸里**（实测脸部 31% 像素是纯格色），抠图后脸上一堆方块。
+     → 一律用 `background:"opaque"` + 提示词写死「纯白平涂、无网格无棋盘格无纹理」+ 负面词加「网格、棋盘格」。
+  ② 抠图（纯白底）必须用**真正的 4 邻接 BFS**，不能用「膨胀后求交」近似 ——
+     3×3 膨胀会穿透 1 像素障碍物，泛洪会顺着人物高光缝隙爬进内部挖空脸部。
+  ③ 多图归一化到同一画幅时：**统一 scale + 锚点用「头顶」（bbox 上边界）**。
+     各按自己脸高缩放会忽大忽小；脸心会随表情飘，也不能当锚点。
+  ④ 「序列帧/兜底帧」是**有语义的**，兜底帧必须体现该动作（例：作揖兜底帧必须是合十前倾，不是持笔站立）。
+  → 工具已固化在 `scripts/v233_cutout.py`（纯白底 + 棋盘格双模式，改脚本前先读注释）。
