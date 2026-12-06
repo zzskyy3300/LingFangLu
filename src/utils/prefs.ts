@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
  * 用 useSyncExternalStore 而不是「App 里读一次」——
  * 设置页改了开关，场景层与纸纹层要立刻响应，不该等到切页才生效。
  */
-export type PrefKey = 'sanxiu_motion' | 'sanxiu_paper' | 'sanxiu_anim' | 'sanxiu_dock' | 'sanxiu_notice';
+export type PrefKey = 'sanxiu_motion' | 'sanxiu_paper' | 'sanxiu_anim' | 'sanxiu_dock' | 'sanxiu_notice' | 'sanxiu_opening_anim';
 
 const listeners = new Set<() => void>();
 const cache = new Map<string, boolean>();
@@ -57,4 +57,16 @@ export function animOn(): boolean {
 /** v2.32 V32-20：React 订阅版，设置页改开关即时生效 */
 export function useAnim(): boolean {
   return usePref('sanxiu_anim');
+}
+
+/**
+ * v2.38 V38-10：开炉演出展示开关（默认 on，读法沿用 !== 'off'）。
+ * 独立于 sanxiu_anim：只决定炉上开炉演出是否播，不动弹窗内 reveal-* 动画。
+ * 全局动效关闭 / 窄窗 / reduced-motion 时仍由 animOn() 与 CSS 降级优先跳过。
+ */
+export function useOpeningAnim(): boolean {
+  return usePref('sanxiu_opening_anim');
+}
+export function openingAnimOn(): boolean {
+  return getPref('sanxiu_opening_anim');
 }

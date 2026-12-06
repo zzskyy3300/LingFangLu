@@ -101,3 +101,43 @@
 
 /* ---- v2.38 V38-03：灵墟旧梦回看折叠 ---- */
 .card details > summary { cursor: pointer; color: var(--gold-ink, inherit); }
+
+/* ---- v2.38 V38-05：「详细说明」弹窗 ---- */
+.info-modal { position: relative; max-width: 660px; }
+.info-modal-close {
+  position: absolute; top: 8px; right: 10px;
+  width: 28px; height: 28px; padding: 0; line-height: 1;
+  font-size: 20px; font-family: var(--font);
+  background: transparent; border: none; border-radius: 3px;
+  color: var(--ink-soft); cursor: pointer;
+}
+.info-modal-close:hover { background: rgba(30, 60, 55, .10); color: var(--ink); }
+.info-modal-body { line-height: 1.9; color: var(--ink-soft); font-size: 15px; }
+.info-modal-body p { margin: 0 0 10px; }
+.info-modal-body p:last-child { margin-bottom: 0; }
+.info-modal-body .title { margin-bottom: 6px; }
+
+/* ---- v2.38 V38-06：配方速查 / 奇方传闻折叠按钮 ---- */
+.fold-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 4px; margin: 0; background: transparent; border: none;
+  font: inherit; font-size: 16px; font-weight: 700;
+  color: var(--teal-dark, var(--ink)); cursor: pointer;
+}
+.fold-toggle:hover { color: var(--gold-ink, var(--gold)); }
+.fold-caret {
+  display: inline-block; font-size: 12px; line-height: 1;
+  transition: transform .18s ease; transform: rotate(-90deg);
+  color: var(--gold-hair-strong, var(--gold));
+}
+.fold-caret.open { transform: rotate(0deg); }
+@media (prefers-reduced-motion: reduce) {
+  .fold-caret { transition: none; }
+}
+
+/* ---- v2.38 V38-10：结算窗「展示开炉动画」勾选框 ---- */
+.opening-anim-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin: 6px 0 2px; font-size: 13px; color: var(--ink-soft); cursor: pointer;
+}
+.opening-anim-toggle input { accent-color: var(--teal, #2f6f63); cursor: pointer; }

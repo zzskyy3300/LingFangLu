@@ -55,6 +55,20 @@
   border-radius: 3px;
   border: 1px solid var(--line);
   line-height: 0;
+  /* v2.38 V38-07：炉体 150 → 450px；三列栅格列宽不动（global.css:291），同列下方顺延 */
+  height: 450px;
+}
+/* v2.38 V38-07：炉体三层——底图满铺，body/lid 抠底透明叠加且对齐炉口 */
+.alchemy-furnace .furnace-layer {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center bottom;
+}
+.alchemy-furnace .furnace-base { z-index: 1; }
+.alchemy-furnace .furnace-body { z-index: 2; object-fit: contain; height: 62%; top: auto; bottom: 4%; }
+.alchemy-furnace .furnace-lid {
+  z-index: 3; object-fit: contain; width: 46%; height: auto;
+  left: 27%; top: 8%; right: auto; bottom: auto;
+  transition: transform .6s ease; transform-origin: 30% 80%;
 }
 .alchemy-furnace .flame {
   position: absolute;
@@ -81,6 +95,16 @@
   from { transform: scaleY(.92) scaleX(1.02); }
   to { transform: scaleY(1.08) scaleX(.97); }
 }
+/* v2.38 V38-09：炉体三档明暗随火候，平滑过渡；只读 data-heat，不改火焰配色（相冲红仍由 .flame-clash 决定） */
+.alchemy-furnace .furnace-layer,
+.alchemy-furnace > img:first-child { transition: filter .35s ease; }
+.alchemy-furnace[data-heat="mild"]   .furnace-layer,
+.alchemy-furnace[data-heat="mild"]   > img:first-child { filter: brightness(.88); }
+.alchemy-furnace[data-heat="medium"] .furnace-layer,
+.alchemy-furnace[data-heat="medium"] > img:first-child { filter: brightness(1); }
+.alchemy-furnace[data-heat="fierce"] .furnace-layer,
+.alchemy-furnace[data-heat="fierce"] > img:first-child { filter: brightness(1.12) saturate(1.08); }
+
 /* 投料位移：药材图标从药材架飞向炉口 */
 .herb-flying {
   position: fixed;
@@ -361,4 +385,43 @@
 }
 @media (max-width: 900px) {
   .reveal-spin { animation: none !important; }
+}
+
+/* ---------------------------------------------------------------
+   10. v2.38 V38-10：开炉演出（静场 → 掀盖 → 出炉），只作用于炉上，
+       不改结算窗内 reveal-* 动画。降级由 §8 统一 @media 覆盖。
+   --------------------------------------------------------------- */
+.alchemy-furnace.stage-quiet .flame,
+.alchemy-furnace.stage-open .flame,
+.alchemy-furnace.stage-rise .flame { opacity: .18; filter: grayscale(.6); }
+/* 掀盖：炉盖层上抬后仰 30°（V38-08 投料小开 + V38-10 开炉大开） */
+.alchemy-furnace.stage-open .furnace-lid,
+.alchemy-furnace.stage-rise .furnace-lid { transform: translateY(-26px) rotate(-30deg) scale(1.02); }
+.alchemy-furnace.lid-open .furnace-lid { transform: translateY(-14px) rotate(-14deg); }
+.opening-reveal {
+  position: absolute; left: 50%; top: 38%;
+  width: 30px; height: 30px; margin-left: -15px; border-radius: 50%;
+  pointer-events: none; z-index: 4;
+  animation: openingRise .9s ease-out both;
+}
+.opening-reveal.q1, .opening-reveal.q2 { background: radial-gradient(circle, #cbd0cc 0%, rgba(160,165,160,0) 72%); }
+.opening-reveal.q3, .opening-reveal.q4 { background: radial-gradient(circle, #fff7e2 0%, rgba(230,220,180,0) 72%); box-shadow: 0 0 16px rgba(255,240,200,.6); }
+.opening-reveal.q5 { background: radial-gradient(circle, #ffe9a8 0%, rgba(240,200,90,0) 74%); box-shadow: 0 0 26px rgba(255,215,110,.85); }
+.opening-reveal.q6 { background: radial-gradient(circle, #fff3c4 0%, rgba(255,220,120,0) 76%); box-shadow: 0 0 36px rgba(255,225,140,1); }
+.opening-reveal.opening-fail { background: radial-gradient(circle, #9a9a94 0%, rgba(120,120,115,0) 72%); }
+@keyframes openingRise {
+  from { opacity: 0; transform: translateY(24px) scale(.6); }
+  to   { opacity: 1; transform: translateY(-60px) scale(1.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .opening-reveal { animation: none !important; }
+  .alchemy-furnace.stage-open .furnace-lid,
+  .alchemy-furnace.stage-rise .furnace-lid,
+  .alchemy-furnace.lid-open .furnace-lid { transform: none !important; }
+}
+@media (max-width: 900px) {
+  .opening-reveal { animation: none !important; }
+  .alchemy-furnace.stage-open .furnace-lid,
+  .alchemy-furnace.stage-rise .furnace-lid,
+  .alchemy-furnace.lid-open .furnace-lid { transform: none !important; }
 }

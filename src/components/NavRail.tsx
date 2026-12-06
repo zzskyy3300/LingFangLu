@@ -42,7 +42,9 @@ const LINKS: { page: string; label: string; count?: boolean }[] = [
   { page: 'settings', label: '设置' }
 ];
 
-/** v2.31：菜单图标（ui_nav_*）。图标键与 assetNames 的 NAV_ICON_IDS 对应 */
+/** v2.31：菜单图标（ui_nav_*）。图标键与 assetNames 的 NAV_ICON_IDS 对应
+ *  v2.38 修正：库房原写 'storage'，而 NAV_ICON_IDS 的键是 'inventory'，
+ *  navIconName('storage') 返回 null → 左栏「库房」一行没有图标。改为 'inventory'。 */
 const ICON_FOR_PAGE: Record<string, string> = {
   hub: 'hub',
   customer: 'customer',
@@ -51,7 +53,7 @@ const ICON_FOR_PAGE: Record<string, string> = {
   alchemy: 'alchemy',
   codex: 'codex',
   herbShop: 'garden',
-  inventory: 'storage',
+  inventory: 'inventory',
   disciples: 'disciples',
   merit: 'merit',
   contract: 'contract',

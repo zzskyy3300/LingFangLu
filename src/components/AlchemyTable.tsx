@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import type { Action, GameState, Heat, HerbSlot } from '../types/game';
+import { useEffect, useRef, useState } from 'react';
+import type { Action, AlchemyResult, GameState, Heat, HerbSlot } from '../types/game';
 import {
   HERBS, HEATS, RECIPES, ODD_RECIPES, getHerb, getHeat, getProductDef,
   weatherOf, qualityName, slotName, ASSISTANT, monthLabel
@@ -9,11 +9,15 @@ import { herbImageName, weatherIconName } from '../engine/assetNames';
 import { AssetImage } from './AssetImage';
 import { RecipeQuickBar } from './RecipeQuickBar';
 import { ProductIcon } from './ProductIcon';
-import { useAnim } from '../utils/prefs';
+import { InfoModal } from './InfoModal';
+import { useAnim, openingAnimOn } from '../utils/prefs';
 
 interface Props {
   state: GameState;
   dispatch: React.Dispatch<Action>;
+  /** v2.38 V38-10：开炉结果先落这里，炉上演出播完再回调弹窗 */
+  pendingResult?: AlchemyResult | null;
+  onResultReady?: (r: AlchemyResult) => void;
   onAdd: (herbId: string, slot: HerbSlot) => void;
   onRemove: (herbId: string, slot: HerbSlot) => void;
   onHeat: (heat: Heat) => void;
@@ -28,12 +32,24 @@ const ZONES: { slot: HerbSlot; label: string; limit: number }[] = [
   { slot: 'lead', label: '药引（改变异）', limit: 1 }
 ];
 
-export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft, onNavigateShop, onBack }: Props) {
+// v2.38 V38-08：投料飞行 1.5s；开盖/合盖单独计时，与飞行分开定义（§5.8 第 4 项）
+const FLY_MS = 1500;
+const LID_MS = 300;
+
+export function AlchemyTable({ state, dispatch, pendingResult, onResultReady, onAdd, onRemove, onHeat, onCraft, onNavigateShop, onBack }: Props) {
   const [expanded, setExpanded] = useState<string | null>(null);
   // v2.32 V32-14/20：炉火与投料位移（只读展示，不改任何数值判定）
   const animOn = useAnim();
   const furnaceRef = useRef<HTMLDivElement | null>(null);
   const [flying, setFlying] = useState<{ id: string; x: number; y: number; fx: number; fy: number } | null>(null);
+  // v2.38 V38-08：投料时炉盖开→飞入→合盖（纯视觉，不改判定）
+  const [lidOpen, setLidOpen] = useState(false);
+  // v2.38 V38-10：开炉演出阶段 idle→quiet→open→rise→回调；只演炉上，不改结算
+  const [showStage, setShowStage] = useState<'idle' | 'quiet' | 'open' | 'rise'>('idle');
+  // v2.38 V38-05：炼丹规则长文收进「详细说明」弹窗
+  const [infoOpen, setInfoOpen] = useState(false);
+  // v2.38 V38-06：配方速查 / 奇方传闻两块折叠，默认收起；不写 localStorage（§5.8 第 2 项）
+  const [listOpen, setListOpen] = useState({ recipe: false, odd: false });
   const inputs = state.brew.inputs;
   const recipe = findRecipe(inputs);
   const odd = findOddRecipe(inputs);
@@ -53,19 +69,45 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
       ? `丹房 · ${weather}（炉温 -10%，成丹率 -5%）`
       : `丹房 · ${weather}（炉温持平）`;
 
+  // v2.38 V38-10：开炉演出门控。降级或关开关 → 立即回调弹窗；否则 quiet→open→rise 约 1.7s 后回调。
+  // 演出只改炉上 class，不碰 reducer 结算；切页卸载时清 timer，由 App 的 3s 兜底接手。
+  useEffect(() => {
+    if (!pendingResult || !onResultReady) return;
+    const reduced = typeof window !== 'undefined' && window.matchMedia
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const small = typeof window !== 'undefined' && window.innerWidth <= 900;
+    const shouldPlay = openingAnimOn() && animOn && !reduced && !small;
+    const timers: number[] = [];
+    if (!shouldPlay) {
+      onResultReady(pendingResult);
+      return;
+    }
+    setShowStage('quiet');
+    timers.push(window.setTimeout(() => setShowStage('open'), 200));    // ① 静场 0.2s
+    timers.push(window.setTimeout(() => setShowStage('rise'), 800));    // ② 掀盖 0.6s
+    timers.push(window.setTimeout(() => {                               // ③ 出炉 0.9s
+      setShowStage('idle');
+      onResultReady(pendingResult);
+    }, 1700));
+    return () => timers.forEach(t => window.clearTimeout(t));
+  }, [pendingResult]);
+
   const addHerb = (herbId: string, slot: HerbSlot, srcEl?: HTMLElement | null) => {
-    // v2.32 V32-14：药材图标从药材架位移到炉口（约 450ms），纯视觉
+    // v2.32 V32-14 / v2.38 V38-08：开盖 → 慢飞 1.5s → 合盖，纯视觉；一键配料无 srcEl 不走飞入
     if (animOn && srcEl && furnaceRef.current) {
       const from = srcEl.getBoundingClientRect();
       const to = furnaceRef.current.getBoundingClientRect();
-      setFlying({
-        id: herbId,
-        x: from.left + from.width / 2 - 14,
-        y: from.top + from.height / 2 - 14,
-        fx: (to.left + to.width / 2) - (from.left + from.width / 2),
-        fy: (to.top + to.height / 2) - (from.top + from.height / 2),
-      });
-      window.setTimeout(() => setFlying(null), 470);
+      setLidOpen(true);
+      window.setTimeout(() => {
+        setFlying({
+          id: herbId,
+          x: from.left + from.width / 2 - 14,
+          y: from.top + from.height / 2 - 14,
+          fx: (to.left + to.width / 2) - (from.left + from.width / 2),
+          fy: (to.top + to.height / 2) - (from.top + from.height / 2),
+        });
+        window.setTimeout(() => { setFlying(null); setLidOpen(false); }, FLY_MS);
+      }, LID_MS);
     }
     onAdd(herbId, slot);
     setExpanded(null);
@@ -79,6 +121,9 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
           <AssetImage name={weatherIconName(weather, state.month)} className="inline-weather-icon" alt="" />
           {weatherTag}
         </span>
+        {/* v2.38 V38-05：奇方规则 / 成丹率 / 演出 / 品质档位收进弹窗 */}
+        <button className="ghost small" data-testid="alchemy-info-btn"
+          onClick={() => setInfoOpen(true)}>详细说明</button>
         <span style={{ flex: 1 }} />
         <button className="ghost small" onClick={onNavigateShop}>前往药材园</button>
         <button className="ghost small" onClick={onBack}>← 返回玄圃玉</button>
@@ -218,20 +263,26 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
         <div>
           {/* v2.32 V32-14：炉火层（相合橙 / 相冲红 / 中性常规），高度只读火候三档 */}
           <div
-            className="alchemy-furnace"
+            className={`alchemy-furnace${showStage !== 'idle' ? ` stage-${showStage}` : ''}${lidOpen ? ' lid-open' : ''}`}
             data-testid="alchemy-furnace"
+            data-heat={state.brew.heat}
+            data-stage={showStage}
             ref={furnaceRef}
             style={{ '--flame-h': `${flameH}px` } as React.CSSProperties}
           >
-            <AssetImage
-              name="bg_alchemy.webp"
-              alt="炼丹台丹炉"
-              style={{ width: '100%', height: 150, objectFit: 'cover' }}
-            />
+            {/* v2.38 V38-07：炉体三层（底图/炉身/炉盖）——底图 1920×1080 场景，body/lid 抠底透明叠加 */}
+            <AssetImage name="bg_alchemy_base.webp" className="furnace-layer furnace-base" alt="炼丹台丹炉" />
+            <AssetImage name="furnace_body.png" className="furnace-layer furnace-body" alt="" />
+            <AssetImage name="furnace_lid.png" className="furnace-layer furnace-lid" alt="" />
             {animOn
               ? <i className={`flame flame-${taste}`} aria-hidden="true" />
               // v2.36 V36-08：关闭动效时给静态炉火图示，不再是一片空白
               : <i className="flame-static" data-testid="flame-static" aria-hidden="true" />}
+            {/* v2.38 V38-10：出炉演出——静场熄灭炉火，掀盖后丹药升起（失败冒灰烟） */}
+            {showStage !== 'idle' && pendingResult && (
+              <span className={`opening-reveal ${pendingResult.success ? `q${pendingResult.quality}` : 'opening-fail'}`}
+                data-testid="opening-reveal" aria-hidden="true" />
+            )}
           </div>
           {/* v2.32 V32-14：投料位移（药材图标飞向炉口） */}
           {animOn && flying && (
@@ -246,8 +297,15 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
               } as React.CSSProperties}
             />
           )}
-          <h3 style={{ marginTop: 12 }}>配方速查</h3>
-          <div className="recipe-list">
+          {/* v2.38 V38-06：点标题或三角均可展开/收起，默认收起；展开内容一字不改 */}
+          <h3 style={{ marginTop: 12 }}>
+            <button className="fold-toggle" data-testid="fold-recipe"
+              aria-expanded={listOpen.recipe}
+              onClick={() => setListOpen(o => ({ ...o, recipe: !o.recipe }))}>
+              <span className={`fold-caret ${listOpen.recipe ? 'open' : ''}`} aria-hidden="true">▾</span> 配方速查
+            </button>
+          </h3>
+          {listOpen.recipe && <div className="recipe-list">
             {RECIPES.map(r => {
               const fmt = (group: Record<string, number>) =>
                 Object.entries(group).map(([id, n]) => `${getHerb(id).name}×${n}`).join('、') || '不放';
@@ -262,9 +320,15 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
                 </div>
               );
             })}
-          </div>
-          <h3 style={{ marginTop: 12 }}>奇方传闻（8）</h3>
-          <div className="recipe-list">
+          </div>}
+          <h3 style={{ marginTop: 12 }}>
+            <button className="fold-toggle" data-testid="fold-odd"
+              aria-expanded={listOpen.odd}
+              onClick={() => setListOpen(o => ({ ...o, odd: !o.odd }))}>
+              <span className={`fold-caret ${listOpen.odd ? 'open' : ''}`} aria-hidden="true">▾</span> 奇方传闻（8）
+            </button>
+          </h3>
+          {listOpen.odd && <div className="recipe-list">
             {ODD_RECIPES.map(o => {
               // v2.36 V36-07：已解锁才显示精确丹方与火候，未解锁只给线索
               const found = state.codex.includes(`O_${o.id}`);
@@ -278,23 +342,29 @@ export function AlchemyTable({ state, dispatch, onAdd, onRemove, onHeat, onCraft
                 </div>
               );
             })}
-          </div>
-          <p className="muted" style={{ marginTop: 8 }}>
+          </div>}
+        </div>
+      </div>
+
+      {/* v2.38 V38-05：炼丹规则全文（原常驻四段，现收进弹窗；文案一字未改） */}
+      {infoOpen && (
+        <InfoModal title="炼丹台 · 详细说明" testId="alchemy-info" onClose={() => setInfoOpen(false)}>
+          <p>
             奇方须主药、辅药、引药与火候三项完全一致才算奇方；不成方也可能炼出普通丹或残丹，但不会记成奇方。<br />
             系统不会记住上次用的差方；「配方速查」列的是所有已炼成入册的丹方，不是上一次的配方。<br />
             成丹即入册（首次炼成解锁图鉴），之后重复炼制不会改变已入册的丹方。
           </p>
-          <p className="muted" style={{ marginTop: 8 }}>
+          <p>
             在岗灵仆最高阶位提供成丹率加成：外门 +0 / 内门 +3% / 执事 +6%。当前 +{state.disciples.filter(d => d.hired).reduce((m, d) => Math.max(m, d.rank), 0) >= 3 ? 6 : state.disciples.filter(d => d.hired).reduce((m, d) => Math.max(m, d.rank), 0) === 2 ? 3 : 0}%。
           </p>
-          <p className="muted">
+          <p>
             炼丹演出：炉火常亮、点药材投料飞入（一键配料不走飞入）、按品质分级的开炉光效、绝品微震、丹药旋转入场；小屏或系统减少动态效果时停动画，炉火改为静态图示，数字文字照常。
           </p>
-          <p className="muted">
+          <p>
             品质档位：{qualityName(1)} / {qualityName(2)} / {qualityName(3)} / {qualityName(4)} / {qualityName(5)} / {qualityName(6)}。
           </p>
-        </div>
-      </div>
+        </InfoModal>
+      )}
     </div>
   );
 }

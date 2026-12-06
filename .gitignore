@@ -9,6 +9,11 @@ scripts/.tmp-*
 *.log
 *.tmp
 
+# ===== v2.38 游戏存档（运行时生成，exe 同级/项目根，不入库）=====
+sav/
+# AI 出图原始大图（MiniMax 2688×1504，中间产物，成品已入 final/placeholder）
+public/assets/gen/
+
 # 生成的音频试听页（自包含 base64，单页 4MB+，属一次性验证产物，不入库）
 docs/*_试听.html
 

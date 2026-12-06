@@ -13,3 +13,21 @@ contextBridge.exposeInMainWorld('desktopApp', {
   quit: () => ipcRenderer.invoke('app:quit'),
   saveAndQuit: () => ipcRenderer.invoke('app:save-and-quit')
 });
+
+/**
+ * v2.38 V38-11~16：游戏存档桥。
+ * 读写走 sendSync（保持 state.ts 同步函数签名），返回值即主进程 event.returnValue。
+ * 浏览器预览（无 Electron）时此桥不存在，state.ts 回退 localStorage。
+ */
+contextBridge.exposeInMainWorld('gameSaves', {
+  dir: () => ipcRenderer.sendSync('game-saves:dir'),
+  openFolder: () => ipcRenderer.sendSync('game-saves:open-folder'),
+  readSlot: (n) => ipcRenderer.sendSync('game-saves:read-slot', n),
+  writeSlot: (n, text) => ipcRenderer.sendSync('game-saves:write-slot', n, text),
+  readEnding: (n) => ipcRenderer.sendSync('game-saves:read-ending', n),
+  writeEnding: (n, text) => ipcRenderer.sendSync('game-saves:write-ending', n, text),
+  lastSlot: () => ipcRenderer.sendSync('game-saves:last-slot'),
+  setLastSlot: (n) => ipcRenderer.sendSync('game-saves:set-last-slot', n),
+  existsAny: () => ipcRenderer.sendSync('game-saves:exists-any'),
+  migrate: (payload) => ipcRenderer.sendSync('game-saves:migrate', payload)
+});

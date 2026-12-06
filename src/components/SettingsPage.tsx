@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AssetImage } from './AssetImage';
 import { getBgmEnabled, getSfxEnabled, setBgmEnabled, setSfxEnabled } from '../engine/audio';
 import { setPref, usePref } from '../utils/prefs';
+import { saveDir, openSaveFolder, saveAvailable } from '../engine/saveStore';
 
 type Verbosity = 'more' | 'normal' | 'less';
 const LABEL: Record<Verbosity, string> = { more: '阿墨话多', normal: '正常', less: '阿墨话少' };
@@ -144,6 +145,22 @@ export function SettingsPage({ onBack, onLore, onHome, onQuit }: {
         </label>
       </div>
       {/* v2.20 CR-08：回到主界面 / 退出游戏（退出前自动存档） */}
+      {/* v2.38 V38-15：存档位置与打开目录入口 */}
+      <div className="section-head" data-testid="settings-save-section">
+        <h3>{icon('setting_dock.png', '存档位置')} 存档位置</h3>
+        <label className="muted">
+          {saveAvailable() ? (
+            <>
+              <span data-testid="settings-save-path">{saveDir()}</span><br />
+              <span className="muted">加密文件，复制 .sav 文件即备份或搬到同版本其他安装；存档不含机器与账号绑定。</span>
+              <button className="small ghost" style={{ marginTop: 6 }} data-testid="settings-open-save-dir"
+                onClick={openSaveFolder}>打开存档文件夹</button>
+            </>
+          ) : (
+            <span>浏览器预览：存档仍在浏览器本地；打开文件夹与加密文件仅在打包版可用。</span>
+          )}
+        </label>
+      </div>
       <div className="section-head">
         <h3>{icon('setting_dock.png', '主界面')} 主界面与退出</h3>
         <button className="small" data-testid="settings-home" onClick={onHome}>回到主界面</button>

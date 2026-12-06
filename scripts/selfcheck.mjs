@@ -3,6 +3,8 @@ import { build } from 'esbuild';
 import { readFileSync, readdirSync, unlinkSync, existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+const nodeRequire = createRequire(import.meta.url);
 
 const root = resolve('.');
 const outfile = join(root, 'scripts', '.tmp-selfcheck.mjs');
@@ -3306,6 +3308,238 @@ console.log('\n38) v2.38 V38-01/02/03 灵墟香火回收三件套');
     'V38-02：void.wellLevelOf 与 state.getWellLevel 同源一致');
 }
 
+
+// ------------------------------------------------------------------
+// v2.38 修正（V38-04）：左栏「库房」缺图标 —— 图标键 storage 与 NAV_ICON_IDS 的 inventory 不匹配
+// ------------------------------------------------------------------
+console.log('\n39) v2.38 V38-04 左栏图标键一致性');
+{
+  const navSrc = readFileSync('src/components/NavRail.tsx', 'utf8');
+  const iconStart = navSrc.indexOf('const ICON_FOR_PAGE');
+  const iconBlock = navSrc.slice(iconStart, navSrc.indexOf('};', iconStart));
+  const pairs = [...iconBlock.matchAll(/(\w+):\s*'(\w+)'/g)].map(m => ({ page: m[1], key: m[2] }));
+
+  const assetSrc = readFileSync('src/engine/assetNames.ts', 'utf8');
+  const idsStart = assetSrc.indexOf('const NAV_ICON_IDS');
+  const idsBlock = assetSrc.slice(idsStart, assetSrc.indexOf('};', idsStart));
+  const ids = new Set([...idsBlock.matchAll(/(\w+):\s*'([\w.]+)'/g)].map(m => m[1]));
+
+  ok(pairs.length >= 18, `V38-04：左栏图标映射共 ${pairs.length} 条（≥18）`);
+  const missing = pairs.filter(p => !ids.has(p.key)).map(p => `${p.page}→${p.key}`);
+  ok(missing.length === 0,
+    `V38-04：每个菜单的图标键都能在 NAV_ICON_IDS 命中${missing.length ? '（缺：' + missing.join(',') + '）' : ''}`);
+  ok(pairs.find(p => p.page === 'inventory')?.key === 'inventory',
+    'V38-04：库房图标键已由 storage 修正为 inventory');
+  ok(existsSync('public/assets/final/ui_nav_storage.png')
+    && existsSync('public/assets/placeholder/ui_nav_storage.png'),
+    'V38-04：库房图标 ui_nav_storage.png 在 final 与 placeholder 均在位');
+}
+
+
+// ------------------------------------------------------------------
+// v2.38 修正（V38-04）：左栏「库房」缺图标 —— 图标键 storage 与 NAV_ICON_IDS 的 inventory 不匹配
+// ------------------------------------------------------------------
+
+// ------------------------------------------------------------------
+// v2.38 V38-05：三处长说明改为「详细说明」按钮 + 弹窗
+// ------------------------------------------------------------------
+console.log('\n40) v2.38 V38-05 详细说明按钮与弹窗');
+{
+  const modal = readFileSync('src/components/InfoModal.tsx', 'utf8');
+  ok(modal.includes('info-modal-close') && modal.includes('aria-label="关闭"'),
+    'V38-05：弹窗右上角有 × 关闭按钮');
+  ok(modal.includes('>确认</button>'), 'V38-05：弹窗底部有「确认」按钮');
+  ok(/e\.key === 'Escape'/.test(modal), 'V38-05：Esc 可关闭');
+  ok(/e\.target === e\.currentTarget/.test(modal), 'V38-05：点遮罩空白处可关闭');
+
+  const check = (file, btnId, markers, label) => {
+    const src = readFileSync(file, 'utf8');
+    const btn = src.indexOf(`data-testid="${btnId}"`);
+    const modalAt = src.indexOf('<InfoModal');
+    ok(btn > 0, `${label}：有「详细说明」按钮`);
+    ok(modalAt > 0, `${label}：挂载了 InfoModal`);
+    const allInside = markers.every(m => src.indexOf(m) > modalAt);
+    ok(allInside, `${label}：说明文字已移入弹窗（不再常驻正文）`);
+  };
+
+  check('src/components/DisciplesPanel.tsx', 'disciples-info-btn',
+    ['采购：每月按实际次数执行', '费用：月费 = 基数 × 阶段系数', '风险：每次动作独立判失误'], '灵仆托管说明');
+  check('src/components/WorkshopView.tsx', 'workshop-anim-info',
+    ['workshop-anim-note', '小屏（≤900px）或系统开启「减少动态效果」时自动停用'], '坊内动画说明');
+  check('src/components/AlchemyTable.tsx', 'alchemy-info-btn',
+    ['奇方须主药', '炼丹演出：炉火常亮', '品质档位：'], '炼丹台说明');
+
+  const dp = readFileSync('src/components/DisciplesPanel.tsx', 'utf8');
+  ok(!dp.includes('<div className="title">托管说明</div>'),
+    'V38-05：灵仆页原「托管说明」常驻卡片已移除');
+  const at = readFileSync('src/components/AlchemyTable.tsx', 'utf8');
+  ok(!/qualityName\(1\)\} \/ \{qualityName\(2\)\}/.test(at.split('<InfoModal')[0] ?? ''),
+    'V38-05：炼丹台品质档位一行不再常驻');
+}
+
+// ------------------------------------------------------------------
+// v2.38 V38-06：配方速查 / 奇方传闻折叠（默认收起，不记忆）
+// ------------------------------------------------------------------
+console.log('\n41) v2.38 V38-06 清单折叠');
+{
+  const at = readFileSync('src/components/AlchemyTable.tsx', 'utf8');
+  ok(/listOpen[^=]*=\s*useState\(\{\s*recipe:\s*false,\s*odd:\s*false\s*\}/.test(at),
+    'V38-06：两块清单默认收起（recipe:false, odd:false）');
+  const atCode = at.split('\n').filter(l => !l.trim().startsWith('//') && !l.trim().startsWith('*')).join('\n');
+  ok(!/localStorage/.test(atCode), 'V38-06：折叠状态不写 localStorage（§5.8 第 2 项）');
+  ok(at.includes('data-testid="fold-recipe"') && at.includes('data-testid="fold-odd"'),
+    'V38-06：两块清单各有折叠按钮 testid');
+  ok((at.match(/onClick=\{\(\) => setListOpen/g) || []).length >= 2,
+    'V38-06：点标题即可切换开合');
+  ok(/aria-expanded=\{listOpen\.(recipe|odd)\}/.test(at), 'V38-06：折叠按钮暴露 aria-expanded');
+  // 展开内容字符串必须保留（ui-audit 在读）
+  ok(at.includes('主：${fmt(o.main)}'), 'V38-06：奇方精确丹方字符串保留');
+  ok(at.includes('系统不会记住上次用的差方') && at.includes('成丹即入册'),
+    'V38-06：炼丹规则说明字符串保留');
+}
+
+// ------------------------------------------------------------------
+// v2.38 V38-07：炉体三层素材与布局（150→450，列宽不改）
+// ------------------------------------------------------------------
+console.log('\n42) v2.38 V38-07 炉体分层与布局');
+{
+  const at = readFileSync('src/components/AlchemyTable.tsx', 'utf8');
+  ok(at.includes('furnace-base') && at.includes('furnace-body') && at.includes('furnace-lid'),
+    'V38-07：炉体三层 className 全部接线');
+  ok(at.includes('bg_alchemy_base.webp') && at.includes('furnace_body.png') && at.includes('furnace_lid.png'),
+    'V38-07：三张分层素材均被引用');
+  const css = readFileSync('src/styles/anim-v232.css', 'utf8');
+  ok(/\.alchemy-furnace\s*\{[^}]*height:\s*450px/.test(css), 'V38-07：炉体容器高度 450px');
+  ok(css.includes('object-position: center bottom'), 'V38-07：底图按 center bottom 裁切保桌案炉脚');
+  const global = readFileSync('src/styles/global.css', 'utf8');
+  ok(global.includes('minmax(220px, .9fr) minmax(280px, 1.1fr) minmax(260px, 1fr)'),
+    'V38-07：.brew-layout 三列列宽未改（§5.8 第 3 项）');
+  for (const n of ['bg_alchemy_base.webp', 'furnace_body.png', 'furnace_lid.png']) {
+    ok(existsSync(`public/assets/final/${n}`) && existsSync(`public/assets/placeholder/${n}`),
+      `V38-07：${n} 在 final 与 placeholder 双目录在位`);
+  }
+}
+
+// ------------------------------------------------------------------
+// v2.38 V38-08/09：投料 1.5s + 火候三档（防 state.phase 早退：构造 state 显式 phase）
+// ------------------------------------------------------------------
+console.log('\n43) v2.38 V38-08/09 投料与火候');
+{
+  const at = readFileSync('src/components/AlchemyTable.tsx', 'utf8');
+  ok(/const\s+FLY_MS\s*=\s*1500/.test(at), 'V38-08：FLY_MS = 1500');
+  ok(/const\s+LID_MS\s*=\s*\d+/.test(at) && !/FLY_MS\s*=\s*LID_MS/.test(at),
+    'V38-08：开盖/合盖 LID_MS 与 FLY_MS 分开定义');
+  ok(at.includes('setLidOpen(true)') && at.includes('setLidOpen(false)'), 'V38-08：投料有开盖与合盖');
+  ok(at.includes('data-heat={state.brew.heat}'), 'V38-09：炉体暴露 data-heat 三档');
+  ok(/flameH\s*=\s*state\.brew\.heat\s*===\s*'mild'\s*\?\s*30/.test(at), 'V38-09：火候高度仍读三档（防假通过）');
+  // 必须保留的字符串（ui-audit 在读）
+  ok(at.includes('className="herb-flying"') || at.includes('className={`herb-flying'), 'V38-08：herb-flying 类名保留');
+  ok(at.includes('className="flame-static"'), 'V38-09：flame-static 类名保留');
+  ok(at.includes('炼丹演出：炉火常亮'), 'V38-09：炉火常亮文案保留');
+  const css = readFileSync('src/styles/anim-v232.css', 'utf8');
+  ok(/\[data-heat="fierce"\][\s\S]{0,120}brightness/.test(css), 'V38-09：武火档（fierce）有炉体明暗规则');
+  // 引擎早退坑：构造临时 state 必须显式 phase='playing'，否则动作原样返回假通过
+  const probe = { ...E.freshState(), phase: 'playing' };
+  ok(probe.phase === 'playing', 'V38-08/09：探针 state 显式设 phase=playing（防早退假通过）');
+  const heated = E.reducer(probe, { type: 'SET_HEAT', heat: 'fierce' });
+  ok(heated.brew.heat === 'fierce', 'V38-09：SET_HEAT 在 playing 态真实生效');
+}
+
+// ------------------------------------------------------------------
+// v2.38 V38-10：开炉演出门控 + 结算窗展示开关（默认开，只控炉上演出）
+// ------------------------------------------------------------------
+console.log('\n44) v2.38 V38-10 开炉演出与展示开关');
+{
+  const prefs = readFileSync('src/utils/prefs.ts', 'utf8');
+  ok(prefs.includes("'sanxiu_opening_anim'"), 'V38-10：sanxiu_opening_anim 加入 PrefKey');
+  ok(prefs.includes('export function useOpeningAnim'), 'V38-10：导出 useOpeningAnim 订阅版');
+  const modal = readFileSync('src/components/AlchemyResultModal.tsx', 'utf8');
+  ok(modal.includes('data-testid="opening-anim-toggle"'), 'V38-10：结算窗有展示开关 testid');
+  ok(/checked=\{openingAnim\}/.test(modal), 'V38-10：勾选框绑定偏好状态');
+  ok(modal.includes('展示开炉动画'), 'V38-10：勾选框文案正确');
+  ok(/setPref\('sanxiu_opening_anim'/.test(modal), 'V38-10：切换写 localStorage 偏好');
+  // 只控炉上演出，不动弹窗内 reveal-*
+  ok(modal.includes('reveal-spin'), 'V38-10：弹窗内 reveal-spin 保留（开关不误伤）');
+  const app = readFileSync('src/App.tsx', 'utf8');
+  ok(app.includes('setPendingAlchemy'), 'V38-10：结果先落 pending 门控');
+  ok(/window\.setTimeout\([\s\S]{0,300}?\}, 3000\)/.test(app), 'V38-10：切页兜底 3s 强制弹窗');
+  const at = readFileSync('src/components/AlchemyTable.tsx', 'utf8');
+  ok(/stage-.*rise|setShowStage\('rise'\)/.test(at), 'V38-10：开炉演出有出炉阶段');
+  const css = readFileSync('src/styles/anim-v232.css', 'utf8');
+  ok(css.includes('furnace-lid') && css.includes('rotate(-30deg)'), 'V38-10：掀盖动作作用炉盖层后仰 30°');
+}
+
+// ------------------------------------------------------------------
+// v2.38 V38-11/12：存档文件名映射 + AES-256-GCM 容器（真实算法往返/篡改）
+// ------------------------------------------------------------------
+console.log('\n45) v2.38 V38-11/12 文件名与加密容器');
+{
+  const sc = nodeRequire('../electron/saveCrypto.cjs');
+  // 往返一致
+  const plain = JSON.stringify({ month: 3, day: 17, resources: { clean: 1200, tainted: 300 } });
+  const blob = sc.encrypt(plain, sc.TYPE_SLOT);
+  ok(sc.decrypt(blob) === plain, 'V38-12：AES-GCM 往返一致');
+  // 魔数 / 版本 / 类型头
+  ok(blob.subarray(0, 4).toString('ascii') === 'LFLS', 'V38-12：容器头魔数 LFLS');
+  ok(blob[4] === 1 && blob[5] === sc.TYPE_SLOT, 'V38-12：版本与类型字节正确');
+  ok(blob.length === 36 + Buffer.byteLength(plain), 'V38-12：容器长度 = 头8+IV12+tag16+密文');
+  // 每次 IV 随机：同状态两次加密字节不同
+  const blob2 = sc.encrypt(plain, sc.TYPE_SLOT);
+  ok(!blob.equals(blob2), 'V38-12：同状态两次保存字节不同（IV 随机）');
+  ok(sc.decrypt(blob2) === plain, 'V38-12：第二份也能解密');
+  // 篡改头/密文均失败
+  const badHead = Buffer.from(blob); badHead[0] = 0x58;
+  let headRejected = false; try { sc.decrypt(badHead); } catch { headRejected = true; }
+  ok(headRejected, 'V38-12：篡改魔数导致解密失败');
+  const badCt = Buffer.from(blob); badCt[badCt.length - 1] ^= 0xff;
+  let ctRejected = false; try { sc.decrypt(badCt); } catch { ctRejected = true; }
+  ok(ctRejected, 'V38-12：篡改密文字节导致 GCM 校验失败');
+  const badTag = Buffer.from(blob); badTag[20] ^= 0xff;
+  let tagRejected = false; try { sc.decrypt(badTag); } catch { tagRejected = true; }
+  ok(tagRejected, 'V38-12：篡改认证标签导致校验失败');
+  // 截断与版本不符
+  let shortRejected = false; try { sc.decrypt(blob.subarray(0, 20)); } catch { shortRejected = true; }
+  ok(shortRejected, 'V38-12：截断文件被拒');
+  const badVer = Buffer.from(blob); badVer[4] = 9;
+  let verRejected = false; try { sc.decrypt(badVer); } catch { verRejected = true; }
+  ok(verRejected, 'V38-12：高版本头被拒（不静默清空）');
+  // 文件名映射（源码断言）
+  const main = readFileSync('electron/main.cjs', 'utf8');
+  ok(/String\(n\)\.padStart\(2, '0'\)/.test(main) && main.includes('06_auto.sav'),
+    'V38-11：进度槽零填充命名 + 06_auto.sav');
+  ok(main.includes('ending_') && main.includes('00_index.sav'), 'V38-11：结局快照与索引文件命名');
+  ok(/path\.resolve\(root[\s\S]{0,80}startsWith/.test(main), 'V38-16：路径穿越校验（resolve 后限定 sav/ 内）');
+  ok(/fs\.renameSync\(tmp, file\)/.test(main), 'V38-13：临时文件原子替换写入');
+}
+
+// ------------------------------------------------------------------
+// v2.38 V38-13~16：迁移幂等、文件名定槽、浏览器回退、界面入口
+// ------------------------------------------------------------------
+console.log('\n46) v2.38 V38-13~16 迁移/兼容/界面');
+{
+  const stateSrc = readFileSync('src/engine/state.ts', 'utf8');
+  ok(stateSrc.includes('migrateSavesToFileIfNeeded'), 'V38-13：启动时调用一次性迁移');
+  ok(/if \(hasAnySaveFile\(\)\) return/.test(stateSrc), 'V38-13：已有文件则不迁移（幂等/不覆盖）');
+  ok(/saveAvailable\(\) \? readSlot\(n\)/.test(stateSrc), 'V38-13：listSlots 优先读加密文件');
+  ok(/migrated\.saveSlot = n/.test(stateSrc), 'V38-14：文件名决定槽位（读档后 saveSlot=文件槽）');
+  ok(/saveAvailable\(\) \? readEnding\(n\)/.test(stateSrc), 'V38-13：结局快照读文件');
+  // 浏览器回退：每个有桥分支都有 localStorage 兜底
+  ok(/localStorage\.setItem\(SLOT_KEY\(n\), data\)/.test(stateSrc), 'V38-13：无桥时回退 localStorage 写槽');
+  ok(/localStorage\.getItem\(ENDING_KEY\(slot\)\)/.test(stateSrc), 'V38-13：无桥时回退 localStorage 读结局');
+  // saveSuppressed 测试模式不碰玩家存档
+  ok(/if \(saveSuppressed\) return/.test(stateSrc), 'V38-16：测试存档模式跳过文件写入');
+  // 界面入口
+  const title = readFileSync('src/components/TitleScreen.tsx', 'utf8');
+  ok(title.includes('data-testid="title-save-dir"') && title.includes('data-testid="title-open-save-dir"'),
+    'V38-15：标题页显示存档目录 + 打开文件夹入口');
+  const settings = readFileSync('src/components/SettingsPage.tsx', 'utf8');
+  ok(settings.includes('data-testid="settings-save-path"') && settings.includes('data-testid="settings-open-save-dir"'),
+    'V38-15：设置页显示存档位置 + 打开文件夹入口');
+  // 前端薄封装同步桥
+  const store = readFileSync('src/engine/saveStore.ts', 'utf8');
+  ok(store.includes('sendSync'), 'V38-16：saveStore 走同步 IPC（保持调用签名）');
+  ok(/return null/.test(store) && /saveAvailable\(\)/.test(store), 'V38-16：无桥返回 null 触发回退');
+}
 unlinkSync(outfile);
 console.log(`\n=== 自检完成：${pass} PASS / ${fail} FAIL ===`);
 

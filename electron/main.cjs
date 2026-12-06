@@ -1,6 +1,124 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+// v2.38 V38-12：加解密纯函数抽到独立模块，selfcheck 可在 Node 中直接测往返/篡改
+const { encrypt: encryptPayload, decrypt: decryptPayload,
+  TYPE_SLOT, TYPE_ENDING, TYPE_INDEX } = require('./saveCrypto.cjs');
+
+/* ===================================================================
+   v2.38 V38-11~16：游戏存档（exe 同级 sav/ 下的 AES-256-GCM 加密文件）
+   - 文件名定槽，不绑机器/账号/路径；复制即搬运
+   - 同步 IPC（event.returnValue）保持渲染层调用签名不变
+   =================================================================== */
+
+let saveDirOverride = '';
+function gameSaveDir() {
+  if (saveDirOverride) return saveDirOverride;
+  try {
+    // 打包版：exe 同级 sav/；开发版（npm run electron）：项目根 sav/
+    if (app.isPackaged) return path.join(path.dirname(app.getPath('exe')), 'sav');
+    return path.join(process.cwd(), 'sav');
+  } catch { return path.join(process.cwd(), 'sav'); }
+}
+function ensureSaveDir() {
+  const d = gameSaveDir();
+  try { fs.mkdirSync(d, { recursive: true }); } catch { /* 只读目录：保存时再报 */ }
+  return d;
+}
+function slotFile(n) { return `${String(n).padStart(2, '0')}.sav`; }
+function autoFile() { return '06_auto.sav'; }
+function endingFile(n) { return `ending_${String(n).padStart(2, '0')}.sav`; }
+const INDEX_FILE = '00_index.sav';
+
+function safePath(name) {
+  const root = path.resolve(ensureSaveDir());
+  const full = path.resolve(root, String(name || ''));
+  if (full !== root && !full.startsWith(root + path.sep)) throw new Error('存档路径越界');
+  return full;
+}
+function atomicWrite(file, buf) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, buf);
+  fs.renameSync(tmp, file); // 原子替换，失败保留旧文件
+}
+function readText(name) {
+  try {
+    const buf = fs.readFileSync(safePath(name));
+    return { ok: true, text: decryptPayload(buf) };
+  } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+}
+function writeText(name, text, type) {
+  try {
+    atomicWrite(safePath(name), encryptPayload(text, type));
+    return { ok: true };
+  } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+}
+
+// 同步 IPC：渲染层 sendSync 调用，结果放 event.returnValue
+ipcMain.on('game-saves:dir', (e) => { e.returnValue = ensureSaveDir(); });
+ipcMain.on('game-saves:open-folder', (e) => {
+  const d = ensureSaveDir();
+  try { shell.openPath(d); } catch { /* 忽略 */ }
+  e.returnValue = { ok: true, dir: d };
+});
+ipcMain.on('game-saves:read-slot', (e, n) => {
+  const slot = Math.min(6, Math.max(1, Number(n) || 1));
+  e.returnValue = readText(slot === 6 ? autoFile() : slotFile(slot));
+});
+ipcMain.on('game-saves:write-slot', (e, n, text) => {
+  const slot = Math.min(6, Math.max(1, Number(n) || 1));
+  e.returnValue = writeText(slot === 6 ? autoFile() : slotFile(slot), String(text), TYPE_SLOT);
+});
+ipcMain.on('game-saves:read-ending', (e, n) => {
+  const slot = Math.min(6, Math.max(1, Number(n) || 1));
+  e.returnValue = readText(endingFile(slot));
+});
+ipcMain.on('game-saves:write-ending', (e, n, text) => {
+  const slot = Math.min(6, Math.max(1, Number(n) || 1));
+  e.returnValue = writeText(endingFile(slot), String(text), TYPE_ENDING);
+});
+ipcMain.on('game-saves:last-slot', (e) => {
+  const r = readText(INDEX_FILE);
+  e.returnValue = r.ok ? { ok: true, slot: Number(JSON.parse(r.text).lastSlot) || 1 } : { ok: false, slot: 1 };
+});
+ipcMain.on('game-saves:set-last-slot', (e, n) => {
+  const slot = Math.min(6, Math.max(1, Number(n) || 1));
+  e.returnValue = writeText(INDEX_FILE, JSON.stringify({ lastSlot: slot }), TYPE_INDEX);
+});
+ipcMain.on('game-saves:exists-any', (e) => {
+  try {
+    const d = ensureSaveDir();
+    const any = fs.readdirSync(d).some(f => /^(0[1-6]|06_auto|00_index)\.sav$/.test(f) || /^ending_\d\d\.sav$/.test(f));
+    e.returnValue = any;
+  } catch { e.returnValue = false; }
+});
+ipcMain.on('game-saves:migrate', (e, payload) => {
+  // payload: { slots: {n: text|null}, endings: {n: text|null}, lastSlot: n }
+  try {
+    ensureSaveDir();
+    let written = 0;
+    for (let n = 1; n <= 6; n++) {
+      const text = payload && payload.slots && payload.slots[n];
+      if (!text) continue;
+      const name = n === 6 ? autoFile() : slotFile(n);
+      if (fs.existsSync(safePath(name))) continue; // 不覆盖已有
+      atomicWrite(safePath(name), encryptPayload(String(text), TYPE_SLOT));
+      written++;
+    }
+    for (let n = 1; n <= 6; n++) {
+      const text = payload && payload.endings && payload.endings[n];
+      if (!text) continue;
+      const name = endingFile(n);
+      if (fs.existsSync(safePath(name))) continue;
+      atomicWrite(safePath(name), encryptPayload(String(text), TYPE_ENDING));
+      written++;
+    }
+    if (!fs.existsSync(safePath(INDEX_FILE))) {
+      atomicWrite(safePath(INDEX_FILE), encryptPayload(JSON.stringify({ lastSlot: payload?.lastSlot || 1 }), TYPE_INDEX));
+    }
+    e.returnValue = { ok: true, written };
+  } catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; }
+});
 
 let version = '2.14';
 try { version = require('./version.json').version; }

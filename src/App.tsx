@@ -3,7 +3,7 @@ import type { AlchemyResult, GameState, Heat, HerbSlot, Courier, Route, Contract
 import type { AuditResult } from './engine/economy';
 import {
   reducer, initialGameState, saveGame, SAVE_KEY, migrateLegacySave, migrateSlotTimestamps,
-  listSlots, listEndingSnapshots, lastSlot, setSaveSuppressed
+  migrateSavesToFileIfNeeded, listSlots, listEndingSnapshots, lastSlot, setSaveSuppressed
 } from './engine/state';
 import type { TestSaveLoadResult } from './engine/testSaves';
 import { requestHearing } from './engine/stages';
@@ -129,6 +129,8 @@ export default function App() {
   const [slots, setSlots] = useState<SaveSlotInfo[]>(() => {
     migrateLegacySave();
     migrateSlotTimestamps();
+    // v2.38 V38-13：sav/ 全空时把 localStorage 旧档一次性迁到加密文件
+    migrateSavesToFileIfNeeded();
     return listSlots();
   });
   const [endingSnapshots, setEndingSnapshots] = useState<EndingSnapshotInfo[]>(() => listEndingSnapshots());
@@ -140,19 +142,31 @@ export default function App() {
   const [debugOpen, setDebugOpen] = useState(false);
   const [auditResult, setAuditResult] = useState<AuditResult | null>(null);
   const [alchemyResult, setAlchemyResult] = useState<AlchemyResult | null>(null);
+  // v2.38 V38-10：开炉演出门控——结果先落 pending，炉上演出播完再交给弹窗
+  const [pendingAlchemy, setPendingAlchemy] = useState<AlchemyResult | null>(null);
   const [shipmentDraft, setShipmentDraft] = useState<ShipmentDraft | null>(null);
   // v2.24 CR-04：发货被拒时给玩家明确原因
   const [shipmentError, setShipmentError] = useState('');
   const [assistantNotice, setAssistantNotice] = useState('');
 
-  // 开炉结算弹窗
+  // 开炉结算：v2.38 V38-10 结果先落 pending，演出门控完成后再弹窗
   useEffect(() => {
     const result = state.lastAlchemyResult;
     if (result) {
-      setAlchemyResult(result);
+      setPendingAlchemy(result);
       dispatch({ type: 'CLEAR_ALCHEMY_RESULT' });
     }
   }, [state.lastAlchemyResult]);
+
+  // 兜底：若切页/关窗导致 AlchemyTable 的演出门控未回调，3s 后强制弹窗，不卡住后续开炉
+  useEffect(() => {
+    if (!pendingAlchemy) return;
+    const t = window.setTimeout(() => {
+      setAlchemyResult(pendingAlchemy);
+      setPendingAlchemy(null);
+    }, 3000);
+    return () => window.clearTimeout(t);
+  }, [pendingAlchemy]);
 
   // v2.5 CR-09：关闭窗口时自动保存到当前槽位
   useEffect(() => {
@@ -467,6 +481,8 @@ export default function App() {
             )}
             {page === 'alchemy' && (
               <AlchemyTable state={state} dispatch={dispatch}
+                pendingResult={pendingAlchemy}
+                onResultReady={(r: AlchemyResult) => { setAlchemyResult(r); setPendingAlchemy(null); }}
                 onAdd={(herbId: string, slot: HerbSlot) => dispatch({ type: 'ADD_HERB', herbId, slot })}
                 onRemove={(herbId: string, slot: HerbSlot) => dispatch({ type: 'REMOVE_HERB', herbId, slot })}
                 onHeat={(heat: Heat) => dispatch({ type: 'SET_HEAT', heat })}

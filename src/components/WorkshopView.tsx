@@ -3,6 +3,7 @@ import type { GameState } from '../types/game';
 import { trusteeKindName } from '../engine/data';
 import { useAnim, usePref, setPref } from '../utils/prefs';
 import { AssetImage } from './AssetImage';
+import { InfoModal } from './InfoModal';
 
 /** v2.32 V32-17：岗位标区域归属（purchase→药圃 / brew→丹炉区 / deliver→货架/驿传阵） */
 const POINT: Record<string, string> = {
@@ -14,6 +15,8 @@ export function WorkshopView({ state }: { state: GameState }) {
   // v2.32 V32-20：坊内视图动效与设置页共用同一个开关（走 prefs 缓存，改完即时生效）
   const enabled = usePref('sanxiu_anim');
   const [collapsed, setCollapsed] = useState(false);
+  // v2.38 V38-05：动效说明收进「详细说明」弹窗
+  const [infoOpen, setInfoOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
   // v2.32 V32-17/20：账房区飘字取香火灵石的月内增量（同一份 diff，不另算收益）
   const [cleanDelta, setCleanDelta] = useState<number | null>(null);
@@ -52,16 +55,15 @@ export function WorkshopView({ state }: { state: GameState }) {
               onChange={e => setPref('sanxiu_anim', e.target.checked)} />
             动画
           </label>
+          {/* v2.38 V38-05：说明文字不再常驻，收进弹窗 */}
+          <button className="ghost small" data-testid="workshop-anim-info"
+            onClick={() => setInfoOpen(true)}>详细说明</button>
           <button className="workshop-fold" onClick={() => setCollapsed(v => !v)}
             title={collapsed ? '展开坊内动态' : '收起坊内动态'}>{collapsed ? '+' : '−'}</button>
         </span>
       </div>
       {!collapsed && (
         <div className="workshop-points">
-          <p className="muted workshop-anim-note">
-            动画 = 全局界面动效总开关（与设置页共用），不是只管坊内。坊内可见两处演出：灵仆走动一次 + 任务飘字（约 4 秒）、账房 +N 香火飘字（约 2.4 秒），都不循环；
-            小屏（≤900px）或系统开启「减少动态效果」时自动停用，关闭后文字与数字仍然保留。
-          </p>
           {hired.map(d => {
             const t = state.trusteeship.find(x => x.discipleId === d.id);
             const status = t?.task?.status ?? '空闲';
@@ -106,6 +108,16 @@ export function WorkshopView({ state }: { state: GameState }) {
             )}
           </div>
         </div>
+      )}
+
+      {/* v2.38 V38-05：动效说明全文（原常驻说明行，现收进弹窗；文案一字未改） */}
+      {infoOpen && (
+        <InfoModal title="动画 · 详细说明" testId="workshop-anim-info" onClose={() => setInfoOpen(false)}>
+          <p className="muted workshop-anim-note">
+            动画 = 全局界面动效总开关（与设置页共用），不是只管坊内。坊内可见两处演出：灵仆走动一次 + 任务飘字（约 4 秒）、账房 +N 香火飘字（约 2.4 秒），都不循环；
+            小屏（≤900px）或系统开启「减少动态效果」时自动停用，关闭后文字与数字仍然保留。
+          </p>
+        </InfoModal>
       )}
     </section>
   );

@@ -2,7 +2,7 @@ import type { AlchemyResult } from '../types/game';
 import { effectName, effectTooltip, getHerb, qualityName } from '../engine/data';
 import { ProductIcon } from './ProductIcon';
 import { MODAL_ART, modalArtVar } from '../engine/newAssets';
-import { useAnim } from '../utils/prefs';
+import { useAnim, useOpeningAnim, setPref } from '../utils/prefs';
 
 interface Props {
   result: AlchemyResult;
@@ -14,6 +14,8 @@ export function AlchemyResultModal({ result, onClose, onGoGoods }: Props) {
   const p = result.product;
   // v2.32 V32-14/20：开炉光效按品质分级（1~2 灰烟 / 3~4 白光 / 5 金光 / 6 绝世 + 微震）
   const animOn = useAnim();
+  // v2.38 V38-10：开炉演出展示偏好，默认打钩；只控炉上演出，不动下方 reveal-* 动画
+  const openingAnim = useOpeningAnim();
   const revealClass = !p ? 'reveal-fail'
     : p.quality <= 2 ? 'reveal-low'
       : p.quality <= 4 ? 'reveal-mid'
@@ -83,6 +85,14 @@ export function AlchemyResultModal({ result, onClose, onGoGoods }: Props) {
             药渣可在药材园以 3 香火/份出售。
           </p>
         )}
+
+        {/* v2.38 V38-10：默认打钩；取消后下一次开炉不播炉上演出（本次不召回） */}
+        <label className="opening-anim-toggle" title="取消勾选后，下一次开炉不再播放炉上的掀盖与出炉演出；结算窗内的丹药动画不受影响">
+          <input type="checkbox" data-testid="opening-anim-toggle"
+            checked={openingAnim}
+            onChange={e => setPref('sanxiu_opening_anim', e.target.checked)} />
+          展示开炉动画
+        </label>
 
         <div className="actions">
           <button onClick={onClose}>收起</button>

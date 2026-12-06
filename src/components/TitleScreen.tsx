@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AssetImage } from './AssetImage';
 import { sealName } from '../engine/assetNames';
 import { monthLabel } from '../engine/data';
+import { saveDir, openSaveFolder, saveAvailable } from '../engine/saveStore';
 import type { SaveSlotInfo, EndingSnapshotInfo } from '../types/game';
 
 interface Props {
@@ -128,6 +129,20 @@ export function TitleScreen({ slots, endingSnapshots, lastSlot, onNew, onLoad, o
         <p className="muted title-note" style={{ marginTop: 18 }}>
           五个手动存档位 + 一个每月自动存档位；退出游戏或回主菜单会自动存到当前槽位。
         </p>
+        {/* v2.38 V38-15：存档目录路径与打开入口；浏览器预览无桥时显示提示 */}
+        {saveAvailable() ? (
+          <>
+            <p className="muted title-note" style={{ marginTop: 10 }} data-testid="title-save-dir">
+              存档目录：{saveDir()}
+            </p>
+            <button className="ghost small" style={{ marginTop: 6 }} data-testid="title-open-save-dir"
+              onClick={openSaveFolder}>打开存档文件夹</button>
+          </>
+        ) : (
+          <p className="muted title-note" style={{ marginTop: 10 }}>
+            浏览器预览：存档仍在浏览器本地（打开文件夹仅在打包版可用）。
+          </p>
+        )}
         <button className="ghost small" style={{ marginTop: 16 }} onClick={onDebug}>调试面板</button>
         <p className="muted title-note" style={{ marginTop: 28 }}>
           无固定月数 · 阶段推进 · 五幕 · 四结局

@@ -46,6 +46,11 @@ import {
   guildDues, seatLimitBonus, ascendStatus, gardenTargetPlots,
   nextMemory, memoryRestored
 } from './void';
+// v2.38 V38-11~16：存档切到 exe 同级 sav/ 的加密文件；无桥时回退 localStorage
+import {
+  saveAvailable, readSlot, writeSlot, readEnding, writeEnding,
+  fileLastSlot, setFileLastSlot, hasAnySaveFile, migrateToFiles
+} from './saveStore';
 
 /** 自创丹名最大字数 */
 const NAME_RECIPE_MAX = 8;
@@ -102,6 +107,14 @@ export function saveGameToSlot(state: GameState, slot: number): void {
       ? { ...state, saveSlot: n, flags: { ...state.flags, originSlot } }
       : { ...state, saveSlot: n };
     const data = serialize(toSave);
+    // v2.38 V38-11~13：优先写加密文件；文件名决定槽位，写成功再同步索引
+    if (saveAvailable()) {
+      if (writeSlot(n, data)) {
+        setFileLastSlot(n);
+        return;
+      }
+      // 文件写入失败（如只读目录）：不静默丢档，保留 localStorage 旧路径
+    }
     localStorage.setItem(SLOT_KEY(n), data);
     localStorage.setItem(SAVE_KEY, data);
     localStorage.setItem(LAST_SLOT_KEY, String(n));
@@ -118,7 +131,8 @@ export function saveAutoSlot(state: GameState): void {
     : Math.min(5, Math.max(1, state.saveSlot ?? 1));
   saveGameToSlot({ ...state, flags: { ...state.flags, originSlot: manual } }, AUTO_SLOT);
   // 恢复"上次使用槽位"为手动槽，避免"继续上次进度"指向自动槽
-  try { localStorage.setItem(LAST_SLOT_KEY, String(manual)); } catch { /* 静默 */ }
+  if (saveAvailable()) setFileLastSlot(manual);
+  else try { localStorage.setItem(LAST_SLOT_KEY, String(manual)); } catch { /* 静默 */ }
 }
 
 /**
@@ -127,6 +141,11 @@ export function saveAutoSlot(state: GameState): void {
  */
 export function ensureAutoSlot(state: GameState): void {
   if (saveSuppressed) return;
+  if (saveAvailable()) {
+    if (readSlot(AUTO_SLOT)) return; // 文件槽已有，不覆盖
+    saveAutoSlot(state);
+    return;
+  }
   try {
     if (localStorage.getItem(SLOT_KEY(AUTO_SLOT))) return;
   } catch {
@@ -163,6 +182,47 @@ export function migrateLegacySave(): void {
   } catch {
     // 静默
   }
+}
+
+/**
+ * v2.38 V38-13：启动时一次性把 localStorage 旧档迁移到 sav/ 加密文件。
+ * - 仅当 sav/ 全空（无任一固定 .sav）时执行，幂等，不覆盖已有文件；
+ * - 迁移成功后 localStorage 保留为只读备份，之后写入走文件；
+ * - 迁移在本地先补齐槽位时间戳，保证与 v2.37 显示的保存时间一致。
+ */
+export function migrateSavesToFileIfNeeded(): void {
+  if (saveSuppressed || !saveAvailable()) return;
+  if (hasAnySaveFile()) return; // 已有文件存档 → 文件为唯一真源
+  const slots: Record<number, string | null> = {};
+  const endings: Record<number, string | null> = {};
+  let any = false;
+  for (let n = 1; n <= SLOT_COUNT; n++) {
+    try {
+      const raw = localStorage.getItem(SLOT_KEY(n));
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as GameState;
+      if (typeof parsed.month !== 'number' || !parsed.resources) continue;
+      // 补齐保存时间元数据，沿用 v2.37 migrateSlotTimestamps 的口径
+      if (typeof (parsed as any).savedAt !== 'string' || !(parsed as any).saveMonth) {
+        slots[n] = JSON.stringify({
+          ...parsed, savedAt: saveTimeStamp(), savedAtSource: 'migration',
+          saveMonth: (parsed as any).saveMonth ?? parsed.month,
+          saveDay: (parsed as any).saveDay ?? parsed.day ?? 0
+        });
+      } else slots[n] = raw;
+      any = true;
+    } catch { /* 单槽损坏不影响其他槽 */ }
+  }
+  for (let n = 1; n <= SLOT_COUNT; n++) {
+    try {
+      const raw = localStorage.getItem(ENDING_KEY(n));
+      if (raw) { endings[n] = raw; any = true; }
+    } catch { /* 静默 */ }
+  }
+  if (!any) return; // 两边都空 → 新游戏
+  let lastSlotNum = 1;
+  try { lastSlotNum = Math.min(SLOT_COUNT, Math.max(1, Number(localStorage.getItem(LAST_SLOT_KEY)) || 1)); } catch { /* 静默 */ }
+  migrateToFiles({ slots, endings, lastSlot: lastSlotNum });
 }
 
 /**
@@ -204,7 +264,8 @@ export function listSlots(): SaveSlotInfo[] {
       isAuto: n === AUTO_SLOT, originSlot: 0
     };
     try {
-      const raw = localStorage.getItem(SLOT_KEY(n));
+      // v2.38 V38-13：有桥时从加密文件读摘要；空槽/损坏槽回退空条目
+      const raw = saveAvailable() ? readSlot(n) : localStorage.getItem(SLOT_KEY(n));
       if (!raw) { out.push(empty); continue; }
       const s = JSON.parse(raw) as GameState & {
         savedAt?: string; savedAtSource?: string; saveMonth?: number; saveDay?: number;
@@ -232,8 +293,9 @@ export function listSlots(): SaveSlotInfo[] {
   return out;
 }
 
-/** 最近使用槽位 */
+/** 最近使用槽位（v2.38 有桥时读 00_index.sav） */
 export function lastSlot(): number {
+  if (saveAvailable()) return fileLastSlot();
   try { return Math.min(SLOT_COUNT, Math.max(1, Number(localStorage.getItem(LAST_SLOT_KEY)) || 1)); }
   catch { return 1; }
 }
@@ -253,7 +315,11 @@ export function saveEndingSnapshot(s: GameState): EndingSnapshot | null {
     savedAt: new Date().toISOString()
   };
   if (saveSuppressed) return snap;
-  try { localStorage.setItem(ENDING_KEY(s.saveSlot ?? 1), JSON.stringify(snap)); } catch { /* 静默 */ }
+  const slot = Math.min(SLOT_COUNT, Math.max(1, s.saveSlot ?? 1));
+  const text = JSON.stringify(snap);
+  // v2.38：优先写 ending_NN.sav 文件
+  if (saveAvailable() && writeEnding(slot, text)) return snap;
+  try { localStorage.setItem(ENDING_KEY(slot), text); } catch { /* 静默 */ }
   return snap;
 }
 
@@ -262,7 +328,7 @@ export function listEndingSnapshots(): EndingSnapshotInfo[] {
   const out: EndingSnapshotInfo[] = [];
   for (let n = 1; n <= SLOT_COUNT; n++) {
     try {
-      const raw = localStorage.getItem(ENDING_KEY(n));
+      const raw = saveAvailable() ? readEnding(n) : localStorage.getItem(ENDING_KEY(n));
       if (!raw) continue;
       const snap = JSON.parse(raw) as EndingSnapshot;
       if (typeof snap.ending !== 'string') continue;
@@ -513,18 +579,23 @@ export function loadGame(): GameState | null {
 /** 从指定槽位读档 */
 export function loadGameFromSlot(slot: number): GameState | null {
   try {
-    const raw = localStorage.getItem(SLOT_KEY(Math.min(SLOT_COUNT, Math.max(1, slot))));
+    const n = Math.min(SLOT_COUNT, Math.max(1, slot));
+    // v2.38 V38-13：有桥时从文件读；文件名决定槽位，文件内 saveSlot 不作为准
+    const raw = saveAvailable() ? readSlot(n) : localStorage.getItem(SLOT_KEY(n));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as GameState;
     if (typeof parsed.month !== 'number' || !parsed.resources) return null;
     const migrated = migrate(parsed);
-    migrated.saveSlot = Math.min(SLOT_COUNT, Math.max(1, slot));
+    migrated.saveSlot = n;
     // v2.21 CR-02：从自动槽读档时带出归属手动槽，退出/回主菜单写回归属槽
     if (migrated.saveSlot === AUTO_SLOT) {
       const origin = Math.min(5, Math.max(1, Number(parsed.flags?.originSlot ?? 1)));
       migrated.flags = { ...migrated.flags, originSlot: origin };
     }
-    if (!saveSuppressed) localStorage.setItem(LAST_SLOT_KEY, String(migrated.saveSlot));
+    if (!saveSuppressed) {
+      if (saveAvailable()) setFileLastSlot(migrated.saveSlot);
+      else localStorage.setItem(LAST_SLOT_KEY, String(migrated.saveSlot));
+    }
     // v2.22：旧档首次读档时即补上槽 6，避免标题页一直显示「每月自动 · 无存档」
     ensureAutoSlot(migrated);
     seedFrom(Number(migrated.flags?.seed) || 20261124);
@@ -552,7 +623,7 @@ function loadGameFromLegacy(): GameState | null {
 /** 从结局快照重建一份可观看的终局态（不覆盖正常存档） */
 export function stateFromEndingSnapshot(slot: number): GameState | null {
   try {
-    const raw = localStorage.getItem(ENDING_KEY(slot));
+    const raw = saveAvailable() ? readEnding(slot) : localStorage.getItem(ENDING_KEY(slot));
     if (!raw) return null;
     const snap = JSON.parse(raw) as EndingSnapshot;
     const base = freshState();

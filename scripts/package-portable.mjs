@@ -69,6 +69,10 @@ writeFileSync(join(appDir, 'package.json'), JSON.stringify(pkg, null, 2), 'utf-8
 writeFileSync(join(appDir, 'version.json'), JSON.stringify({ version }, null, 2) + '\n', 'utf-8');
 cpSync(join(ROOT, 'electron', 'main.cjs'), join(appDir, 'main.cjs'), { force: true });
 cpSync(join(ROOT, 'electron', 'preload.cjs'), join(appDir, 'preload.cjs'), { force: true });
+// v2.38 V38-12：存档加解密纯函数模块（main.cjs require('./saveCrypto.cjs')）
+const saveCryptoSrc = join(ROOT, 'electron', 'saveCrypto.cjs');
+if (existsSync(saveCryptoSrc)) cpSync(saveCryptoSrc, join(appDir, 'saveCrypto.cjs'), { force: true });
+else { console.error('✗ 缺少 electron/saveCrypto.cjs，打包后存档功能不可用'); process.exit(1); }
 
 // 4b. 内置测试存档（游戏内调试面板可分页读取，也可运行时改选外部目录）
 const savesSrc = join(ROOT, 'tests', 'ending-saves');

@@ -5,6 +5,7 @@ import { monthlyFee, totalMonthlyFee, trusteeActionsFor } from '../engine/truste
 import { canRecruit, hiredCount, maxDisciples, overCap, recruitUnlocked } from '../engine/recruit';
 import lore from '../data/lore.json';
 import { AssetImage } from './AssetImage';
+import { InfoModal } from './InfoModal';
 import { servantImageName } from '../engine/assetNames';
 
 interface Props {
@@ -24,6 +25,8 @@ const KINDS: TrusteeKind[] = ['purchase', 'brew', 'deliver'];
 
 export function DisciplesPanel({ state, onToggleCourier, onToggleCaravan, onPromote, onDismiss, onTrustee, onPref, onRecruit, onRefreshCandidates, onBack }: Props) {
   const [confirmDismiss, setConfirmDismiss] = useState<string | null>(null);
+  // v2.38 V38-05：托管规则说明收进「详细说明」弹窗
+  const [infoOpen, setInfoOpen] = useState(false);
   return (
     <div className="panel">
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
@@ -33,21 +36,16 @@ export function DisciplesPanel({ state, onToggleCourier, onToggleCaravan, onProm
       </div>
       <div className="grid-2">
         <div>
-          <h3>门下灵仆 · 阶位决定可托管的环节</h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <h3 style={{ margin: 0 }}>门下灵仆 · 阶位决定可托管的环节</h3>
+            {/* v2.38 V38-05：长段托管规则不再常驻，收进弹窗 */}
+            <button className="ghost small" data-testid="disciples-info-btn"
+              onClick={() => setInfoOpen(true)}>详细说明</button>
+          </div>
           <p className="muted">
             当前阶段基数：每类每月 {actionsForStage(state.stage)} 次（外门 −1 / 内门 ±0 / 执事 +1，木灵根采购再 +1，最低 1 次） · 月费系数 ×{feeMulForStage(state.stage)}
             {state.trusteeship.length > 0 ? ` · 托管月费合计 ${totalMonthlyFee(state)} 香火` : ''}
           </p>
-          <div className="card" style={{ marginBottom: 10 }}>
-            <div className="title">托管说明</div>
-            <div className="meta">
-              采购：每月按实际次数执行，每次自动补 1 份库存最低的药材，<b>不额外花香火</b>，每次分成 = 药材进价 ×5%。<br />
-              开炉：每月按实际次数执行，每次炼 1 份中品丹药，<b>不另扣药材</b>，每次分成 = 丹药基础价值 ×10%。<br />
-              运货：每月按实际次数执行，每次发 1 张契约（纸人近路、按基础价结算、不亲自押送），每次分成 = 实收 ×5%。<br />
-              费用：月费 = 基数 × 阶段系数（采购 80 / 开炉 120 / 运货 100 香火），<b>月初</b>与上月分成、职位维持费（若任职，200 香火/月）一次扣除。<br />
-              风险：每次动作独立判失误，阶位 1/2/3 为 5%/8%/10%；采购失误 −15 香火、开炉降一档品质、运货业障 +3。
-            </div>
-          </div>
           {state.disciples.length === 0 && (
             <div className="card" style={{ marginBottom: 8, borderStyle: 'dashed' }}>
               <div className="title">玄圃玉尚无灵仆</div>
@@ -250,6 +248,17 @@ export function DisciplesPanel({ state, onToggleCourier, onToggleCaravan, onProm
           </p>
         </div>
       </div>
+
+      {/* v2.38 V38-05：托管规则全文（原常驻卡片，现收进弹窗） */}
+      {infoOpen && (
+        <InfoModal title="托管说明" testId="disciples-info" onClose={() => setInfoOpen(false)}>
+          <p>采购：每月按实际次数执行，每次自动补 1 份库存最低的药材，<b>不额外花香火</b>，每次分成 = 药材进价 ×5%。</p>
+          <p>开炉：每月按实际次数执行，每次炼 1 份中品丹药，<b>不另扣药材</b>，每次分成 = 丹药基础价值 ×10%。</p>
+          <p>运货：每月按实际次数执行，每次发 1 张契约（纸人近路、按基础价结算、不亲自押送），每次分成 = 实收 ×5%。</p>
+          <p>费用：月费 = 基数 × 阶段系数（采购 80 / 开炉 120 / 运货 100 香火），<b>月初</b>与上月分成、职位维持费（若任职，200 香火/月）一次扣除。</p>
+          <p>风险：每次动作独立判失误，阶位 1/2/3 为 5%/8%/10%；采购失误 −15 香火、开炉降一档品质、运货业障 +3。</p>
+        </InfoModal>
+      )}
     </div>
   );
 }
