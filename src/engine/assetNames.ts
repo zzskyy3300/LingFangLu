@@ -239,6 +239,7 @@ const NAV_ICON_IDS: Record<string, string> = {
   goods: 'ui_nav_goods.png',
   karma: 'ui_nav_karma.png',
   alchemy: 'ui_nav_alchemy.png',
+  inventory: 'ui_nav_storage.png',
   codex: 'ui_nav_codex.png',
   garden: 'ui_nav_garden.png',
   disciples: 'ui_nav_disciples.png',

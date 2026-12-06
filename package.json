@@ -1,6 +1,6 @@
 {
   "name": "sanxiu-flow-prototype",
-  "version": "2.36",
+  "version": "2.37",
   "private": true,
   "description": "散修灵坊录 · 流程验证版",
   "main": "electron/main.cjs",

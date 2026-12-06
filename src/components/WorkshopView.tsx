@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { GameState } from '../types/game';
 import { trusteeKindName } from '../engine/data';
 import { useAnim, usePref, setPref } from '../utils/prefs';
+import { AssetImage } from './AssetImage';
 
 /** v2.32 V32-17：岗位标区域归属（purchase→药圃 / brew→丹炉区 / deliver→货架/驿传阵） */
 const POINT: Record<string, string> = {
@@ -45,7 +46,8 @@ export function WorkshopView({ state }: { state: GameState }) {
       <div className="section-head">
         <h3>坊内动态</h3>
         <span className="workshop-head-actions">
-          <label className="muted" title="开关灵仆走动动画">
+          {/* v2.37 V37-01：这是全局动效总开关，不是只管坊内；把可见演出与降级条件写清楚 */}
+          <label className="muted" title="全局界面动效总开关（与设置页共用）：坊内可见灵仆走动一次 + 任务飘字约 4 秒、账房 +N 香火飘字约 2.4 秒，均不循环；小屏或系统减少动态效果时不播">
             <input type="checkbox" checked={enabled}
               onChange={e => setPref('sanxiu_anim', e.target.checked)} />
             动画
@@ -56,6 +58,10 @@ export function WorkshopView({ state }: { state: GameState }) {
       </div>
       {!collapsed && (
         <div className="workshop-points">
+          <p className="muted workshop-anim-note">
+            动画 = 全局界面动效总开关（与设置页共用），不是只管坊内。坊内可见两处演出：灵仆走动一次 + 任务飘字（约 4 秒）、账房 +N 香火飘字（约 2.4 秒），都不循环；
+            小屏（≤900px）或系统开启「减少动态效果」时自动停用，关闭后文字与数字仍然保留。
+          </p>
           {hired.map(d => {
             const t = state.trusteeship.find(x => x.discipleId === d.id);
             const status = t?.task?.status ?? '空闲';
@@ -89,7 +95,7 @@ export function WorkshopView({ state }: { state: GameState }) {
           {/* v2.32 V32-17：账房区——阿墨拨算盘 + 香火增量飘字 */}
           <div className="workshop-point" data-task="ledger">
             <div className="wp-line">
-              <span className="wp-zone-ledger" aria-hidden="true">🧮</span>
+              <AssetImage name="ui_ledger_abacus.png" className="wp-zone-ledger" alt="" />
               <b>账房</b>
               <span className="status-bubble">阿墨拨算盘</span>
               <span className="workshop-zone">账房</span>

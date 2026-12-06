@@ -295,7 +295,7 @@ console.log('\n13) 成丹率封顶与连败补偿');
 }
 
 console.log('\n14) 初始状态');
-ok(initial.version === '2.36', '初始存档版本为 2.36');
+ok(initial.version === '2.37', '初始存档版本为 2.37');
 ok(initial.resources.clean === 100 && Object.keys(initial.inventory).length === 12, '初始香火 100，12 味药材库存');
 ok(JSON.stringify(initial.brew) === '{"inputs":[],"heat":"medium"}', 'brew 初始状态正确');
 ok(Array.isArray(initial.garden) && initial.garden.length === 3, '药圃 3 块地');
@@ -1016,7 +1016,7 @@ console.log('\n24) v2.7 功德堂消业');
       'v2.7：migrate 补 absolveUsed 时未清空业障');
     const init = read('src/data/initialState.json');
     ok(init.absolveUsed === 0, 'v2.7：新档自带 absolveUsed = 0');
-    ok(migrateSeg.includes("next.version = '2.36'"), 'v2.25：migrate 将旧档版本号升级为 2.36');
+    ok(migrateSeg.includes("next.version = '2.37'"), 'v2.25：migrate 将旧档版本号升级为 2.37');
   }
 
   // 10) 消业降警戒：走 meritVirtue 规则
@@ -1366,9 +1366,9 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
       'v2.19 CR-01：功德堂位于 INNER_LINKS（玄圃玉小世界框内）');
     ok(!linksBlock.includes("page: 'merit'"),
       'v2.19 CR-01：功德堂已从框外 LINKS 移除');
-    const innerOrder = ['codex', 'herbShop', 'disciples', 'merit'].map(p => innerBlock.indexOf(`page: '${p}'`));
+    const innerOrder = ['codex', 'herbShop', 'alchemy', 'inventory', 'disciples', 'merit'].map(p => innerBlock.indexOf(`page: '${p}'`));
     ok(innerOrder.every((v, i) => v >= 0 && (i === 0 || v > innerOrder[i - 1])),
-      'v2.19 CR-01：玄圃玉组内顺序为 丹方录 → 药材园 → 灵仆 → 功德堂');
+      'v2.19 CR-01 / v2.37 V37-05：玄圃玉组内顺序为 丹方录 → 药材园 → 炼丹台 → 库房 → 灵仆 → 功德堂');
 
     // CR-02：深底浅字规则均关闭白色描边
     const css = readFileSync('src/styles/global.css', 'utf8');
@@ -1476,10 +1476,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     // CR-07：版本号四处同步
     const srcState = readFileSync('src/engine/state.ts', 'utf8');
     const migrateSeg2 = srcState.slice(srcState.indexOf('function migrate('), srcState.indexOf('export function loadGame()'));
-    ok(read('version.json').version === '2.36', 'v2.25：version.json 为 2.36');
-    ok(read('package.json').version === '2.36', 'v2.25：package.json 为 2.36');
-    ok(initial.version === '2.36', 'v2.25：initialState.json 为 2.36');
-    ok(migrateSeg2.includes("next.version = '2.36'"), 'v2.25：migrate 升级版本号为 2.36');
+    ok(read('version.json').version === '2.37', 'v2.25：version.json 为 2.37');
+    ok(read('package.json').version === '2.37', 'v2.25：package.json 为 2.37');
+    ok(initial.version === '2.37', 'v2.25：initialState.json 为 2.37');
+    ok(migrateSeg2.includes("next.version = '2.37'"), 'v2.25：migrate 升级版本号为 2.37');
   }
 
   // ========== v2.20：死事件激活 / 条件修正 / 频率 / 设置页按钮 ==========
@@ -1577,7 +1577,7 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(stateSrc.includes('savedAt: saveTimeStamp()') && stateSrc.includes('saveMonth: state.month'),
       'v2.21 CR-04：写盘时记录真实时间与游戏内月/日');
     const slotSrc = readFileSync('src/data/initialState.json', 'utf8');
-    ok(JSON.parse(slotSrc).version === '2.36', 'v2.25：初始存档版本 2.36');
+    ok(JSON.parse(slotSrc).version === '2.37', 'v2.25：初始存档版本 2.37');
 
     // CR-05：静修逐日推进与遇挂起即停
     const s = E.freshState(); s.phase = 'playing'; s.day = 5; s.resources.tainted = 0;
@@ -2198,10 +2198,10 @@ console.log('\n12) v2.28 视觉语法');
     !existsSync(join('public/assets/final', n)) || !existsSync(join('public/assets/placeholder', n)));
   ok(missingImgs.length === 0, `v2.28：14 张新图 final/placeholder 双目录齐全（缺 ${missingImgs.join(',') || '无'}）`);
 
-  ok(readFileSync('version.json', 'utf8').includes('2.36')
-    && readFileSync('package.json', 'utf8').includes('2.36')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.36')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.36'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.37')
+    && readFileSync('package.json', 'utf8').includes('2.37')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.37')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.37'"),
     'v2.28：版本号四处同步');
 }
 
@@ -2258,10 +2258,10 @@ console.log('\n13) v2.29 资源接线');
   ok(/hub:\s*'lingfang'/.test(readFileSync('src/App.tsx', 'utf8')), 'v2.29：玄圃玉主页改用全景场景');
   ok(sceneSrc2.includes("data-pano"), 'v2.29：SceneBackdrop 已标记全景图（用于构图与压暗）');
 
-  ok(readFileSync('version.json', 'utf8').includes('2.36')
-    && readFileSync('package.json', 'utf8').includes('2.36')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.36')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.36'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.37')
+    && readFileSync('package.json', 'utf8').includes('2.37')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.37')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.37'"),
     'v2.29：版本号四处同步');
 }
 
@@ -3070,6 +3070,100 @@ console.log('\n34) v2.33 十二项整改');
     ok(!dismissed.flags.pendingJourneyResult?.length,
       'V33-07（行为）：「继续」关闭后结果清空');
   }
+}
+
+// ------------------------------------------------------------------
+// v2.37 V37-03b：寄放免当期积压业障（回流排在业障判定之后）
+// ------------------------------------------------------------------
+console.log('\n35) v2.37 V37-03b 寄放免当期业障');
+{
+  const clearPending = s => ({ ...s, flags: {
+    ...s.flags, pendingBlackMarket: false, pendingVisitor: false,
+    pendingJourneyResult: null, pendingAuditResult: null, pendingEvent: null,
+    pendingRaid: false, pendingStage: false, pendingSeasonLine: null, restResume: null,
+  } });
+  const runEscrow = deposit => {
+    let s = E.freshState();
+    s.phase = 'playing'; s.day = 29;
+    s.resources.tainted = 250; s.resources.clean = 1000;
+    s = clearPending(s);
+    let feeCheck = null;
+    if (deposit) {
+      s = E.reducer(s, { type: 'ESCROW_TAINTED' });
+      feeCheck = { clean: s.resources.clean, escrow: s.escrow, tainted: s.resources.tainted };
+      s = clearPending(s);
+    }
+    const k0 = s.resources.karma;
+    const after = E.reducer(s, { type: 'REST_DAYS', days: 3, toMonthEnd: false });
+    return { after, feeCheck, karmaDelta: after.resources.karma - k0 };
+  };
+  const noEscrow = runEscrow(false);
+  const withEscrow = runEscrow(true);
+  ok(noEscrow.karmaDelta === 2,
+    'V37-03b（对照）：不寄放跨月，250 因果记业障 +2');
+  ok(withEscrow.karmaDelta === 0,
+    'V37-03b（行为）：寄放当月不再被回流因果重复判业障（karma +0）');
+  ok(withEscrow.after.month === 2 && withEscrow.after.day === 1
+      && withEscrow.after.resources.tainted === 250 && withEscrow.after.escrow === 0,
+    'V37-03b（行为）：寄放因果于下月第 1 天全额回流，escrow 归零');
+  ok(withEscrow.feeCheck.clean === 1000 - Math.ceil(250 * 0.08)
+      && withEscrow.feeCheck.escrow === 250 && withEscrow.feeCheck.tainted === 0,
+    'V37-03b（行为）：8% 手续费以香火另扣，因果全额入 escrow（回流不减量）');
+}
+
+// ------------------------------------------------------------------
+// v2.37 V37-01 / V37-07 / V37-08：坊内动效说明、月末事件清单、换幕演出顺序
+// ------------------------------------------------------------------
+console.log('\n36) v2.37 V37-01/07/08 界面说明与演出顺序');
+{
+  const ws = readFileSync('src/components/WorkshopView.tsx', 'utf8');
+  const settings = readFileSync('src/components/SettingsPage.tsx', 'utf8');
+  const css = readFileSync('src/styles/grammar-v235.css', 'utf8');
+  ok(/title="[^"]*全局界面动效总开关[^"]*"/.test(ws),
+    'V37-01：坊内「动画」勾选框 tooltip 写明这是全局动效总开关');
+  ok(ws.includes('workshop-anim-note') && /灵仆走动一次 \+ 任务飘字/.test(ws)
+      && /账房 \+N 香火飘字/.test(ws) && /2\.4 秒/.test(ws) && /900px/.test(ws),
+    'V37-01：面板说明两处坊内演出的时长与降级条件');
+  ok(/setPref\('sanxiu_anim'/.test(ws) && /setPref\('sanxiu_anim'/.test(settings)
+      && css.includes('.workshop-anim-note'),
+    'V37-01：坊内与设置页共用 sanxiu_anim，说明行样式已落盘');
+
+  const events = read('src/data/events.json');
+  const codex = readFileSync('src/components/CodexPage.tsx', 'utf8');
+  const dataSrc = readFileSync('src/engine/data.ts', 'utf8');
+  ok(Array.isArray(events) && events.length === 16
+      && events.every(e => e.id && e.title && e.text && Array.isArray(e.options) && e.options.length),
+    `V37-07：events.json 16 条月末事件均有标题/正文/选项（实测 ${events.length} 条）`);
+  ok(/export const EVENTS\b/.test(dataSrc) && /\bEVENTS\b/.test(codex),
+    'V37-07：EVENTS 由引擎导出并被丹方录引用');
+  ok(/EVENTS\.map\(ev\s*=>/.test(codex) && /ev\.title/.test(codex)
+      && /ev\.text/.test(codex) && /ev\.options\.map/.test(codex),
+    'V37-07：月末事件清单逐条展示标题、正文与可选项');
+  ok(codex.includes('月末事件（{EVENTS.length}）'),
+    'V37-07：清单标题显示事件总数');
+
+  const app = readFileSync('src/App.tsx', 'utf8');
+  const pendingDecl = app.match(/const hasPendingDecision = ([\s\S]*?);\n/)?.[1] ?? '';
+  ok(/const hasPendingDecision =/.test(app) && /\bpendingEventId\b/.test(pendingDecl)
+      && /\bauditResult\b/.test(pendingDecl) && /\bjourneyShipment\b/.test(pendingDecl),
+    'V37-08：幕间门控覆盖月末事件选择、结算与途中事件等待决弹窗');
+  ok(app.includes('{actIntro !== null && !hasPendingDecision && <ActIntro act={actIntro} onDone={() => setActIntro(null)} />}'),
+    'V37-08：ActIntro 仅在无待决弹窗时渲染');
+  ok((app.match(/<ActIntro\b/g) ?? []).length === 1,
+    'V37-08：全文件只有一处 ActIntro 渲染，不存在绕过门控的第二入口');
+}
+
+// ------------------------------------------------------------------
+// v2.37 V37-09：账期明细展开后，底部「展开明细」按钮自动消失
+// ------------------------------------------------------------------
+console.log('\n37) v2.37 V37-09 账期明细按钮状态');
+{
+  const src = readFileSync('src/components/AuditModal.tsx', 'utf8');
+  ok(/animOn && sceneState === 'play' && !expanded && \(/.test(src),
+    'V37-09：底部展开按钮增加 !expanded 条件，展开后自动隐藏');
+  ok(src.includes('<summary onClick={e => { e.preventDefault(); setExpanded(v => !v); }}>展开账期明细</summary>')
+      && /<button onClick=\{onClose\}>继续\{monthLabel\(state\.month\)\}<\/button>/.test(src),
+    'V37-09：中间明细开关仍可切换，「继续第X月」按钮常驻');
 }
 
 unlinkSync(outfile);

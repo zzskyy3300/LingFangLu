@@ -397,6 +397,12 @@ export default function App() {
   const dismissKarmaReminder = () => {
     dispatch({ type: 'DEBUG_SET', patch: { flags: { ...state.flags, karmaReminderMonth: state.month } } });
   };
+  // v2.37 V37-08：幕间过场图必须排在全部待决弹窗之后。
+  // 原实现 actIntro 只看 stage 变化，在月底事件选择尚未完成时就先出图；
+  // 关掉图后选择窗仍在。这里复用弹窗队列的判据，待所有选择/结算关闭后再出图。
+  const hasPendingDecision = !!journeyShipment || !!journeyResult?.length || !!arrivalShipment
+    || showRaid || !!auditResult || showStage || showStageHint || showBetrayal || !!pendingEventId
+    || showKarmaReminder || !!alchemyResult || !!shipmentDraft || hearingConfirm || closeConfirm || debugOpen;
 
   return (
     <>
@@ -630,7 +636,8 @@ export default function App() {
         onClose={() => setDebugOpen(false)} onLoadTestSave={handleLoadTestSave}
         testMode={testMode} onExitTest={handleExitTest} />}
       </div>
-      {actIntro !== null && <ActIntro act={actIntro} onDone={() => setActIntro(null)} />}
+      {/* v2.37 V37-08：等所有待决弹窗（尤其月底事件选择）关闭后才出过场图 */}
+      {actIntro !== null && !hasPendingDecision && <ActIntro act={actIntro} onDone={() => setActIntro(null)} />}
     </>
   );
 }

@@ -17,10 +17,14 @@ const HUB_TABS = [
 ];
 
 /** v2.13：玄圃玉小世界组内的子项（丹方录、药材园、灵仆在此组内）
- *  v2.19 CR-01：功德堂归入本组，置于灵仆之后 */
+ *  v2.19 CR-01：功德堂归入本组，置于灵仆之后
+ *  v2.37 V37-04：炼丹台独立入口，置于药材园之后（原只能从「丹卷」tab 的按钮进入）
+ *  v2.37 V37-05：库房独立入口，置于炼丹台之后（指向既有 inventory 页「货卷 · 成品与发货」） */
 const INNER_LINKS: { page: string; label: string }[] = [
   { page: 'codex', label: '丹方录' },
   { page: 'herbShop', label: '药材园' },
+  { page: 'alchemy', label: '炼丹台' },
+  { page: 'inventory', label: '库房' },
   { page: 'disciples', label: '灵仆' },
   { page: 'merit', label: '功德堂' },
 ];
@@ -47,6 +51,7 @@ const ICON_FOR_PAGE: Record<string, string> = {
   alchemy: 'alchemy',
   codex: 'codex',
   herbShop: 'garden',
+  inventory: 'storage',
   disciples: 'disciples',
   merit: 'merit',
   contract: 'contract',
@@ -76,6 +81,8 @@ export function NavRail({ page, hubTab, shipmentCount, onNavigate, onHubTab }: P
           onClick={() => onNavigate('hub')}>
           <NavIcon iconKey={ICON_FOR_PAGE.hub} />玄圃玉小世界
         </button>
+        {/* v2.37 V37-06：粗横杠 —— 玄圃玉小世界是大类，下面四卷是小类 */}
+        <div className="nav-rule-major" aria-hidden="true" />
         <div className="tabs" style={{ flexDirection: 'column', margin: 0 }}>
           {HUB_TABS.map(t => (
             <button key={t.id}
@@ -85,6 +92,8 @@ export function NavRail({ page, hubTab, shipmentCount, onNavigate, onHubTab }: P
             </button>
           ))}
         </div>
+        {/* v2.37 V37-06：细横杠 —— 四卷与下方小类分组不同 */}
+        <div className="nav-rule-minor" aria-hidden="true" />
         {INNER_LINKS.map(l => (
           <button key={l.page}
             className={`${page === l.page ? 'active' : 'ghost'} small`}

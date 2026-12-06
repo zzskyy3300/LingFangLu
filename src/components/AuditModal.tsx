@@ -107,7 +107,9 @@ export function AuditModal({ state, result, onClose }: Props) {
           · 当前第{state.stage}幕「{stageDef.name}」
         </div>
         <div className="actions">
-          {animOn && sceneState === 'play' && (
+          {/* v2.37 V37-09：中间「展开账期明细」一旦展开（expanded=true），底部这个按钮自动消失，
+              只留「继续第X月」；未展开时仍保留，用于跳过四区演出并展开明细。 */}
+          {animOn && sceneState === 'play' && !expanded && (
             /* v2.33 V33-09：文案改「展开明细」；不写 title 提示（依据答复 D 的文案口径） */
             <button className="ghost" data-testid="audit-skip-anim" onClick={() => {
               // 淡出 320ms 后再从 DOM 移除，保证有淡出过程；布局不跳由 CSS 的 min-height 占位保证

@@ -128,6 +128,7 @@ export function MeritHall({ state, dispatch, onBack }: Props) {
         <div className="title">寄放因果灵石（买时间）</div>
         <div className="meta">
           手续费 8%（当前需 <b>{escrowFee}</b> 香火）。把因果灵石延至下月，免当期「积压业障」判定；下月仍会计入转化额度。
+          归还按月末账期结算：当月任意日寄存，均在<b>下月第 1 天</b>回流，不是「寄存日一个月后」。
           当前寄放中：<b>{state.escrow}</b>。
         </div>
         <div className="actions">

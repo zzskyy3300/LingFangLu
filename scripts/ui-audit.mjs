@@ -810,7 +810,7 @@ const p02After = await evaluate(readP02Qty);
 report.push(`[v2.3.1 发货扣货] ${picked && dispatchClicked && p02Before === 3 && p02After === 2 ? '✅ 发货 1 单成品 3→2，仅扣一次（双重扣货已修复）' : '⚠ 发货前=' + p02Before + ' 发货后=' + p02After + '（期望 3→2；picked=' + picked + ' dispatch=' + dispatchClicked + '）'}`);
 // 版本一致性
 const versionOk = await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('sanxiu_flow_slot_1')||'{}');return s.version;})()`);
-report.push(`[版本号] ${versionOk === '2.36' ? '✅ 存档版本 2.36' : '⚠ 存档版本=' + versionOk}`);
+report.push(`[版本号] ${versionOk === '2.37' ? '✅ 存档版本 2.37' : '⚠ 存档版本=' + versionOk}`);
 
 // ===== v2.5 新增 UI 巡检项 =====
 // 先回到账房（发货流程结束后停在驿传页）
@@ -1608,7 +1608,7 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
     && v236Settings.includes('静态图示');
   report.push(`[v2.36 设置页说明] ${v236SettingsOk ? '✅ 设置页列出炼丹动画清单与三种降级条件（动效开关/小屏/系统减少动态效果）' : '❌ 源码门禁未通过'}`);
 
-const summary = `自动 UI 巡检报告 v2.36\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
+const summary = `自动 UI 巡检报告 v2.37\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
 fs.writeFileSync(OUT + '/巡检报告.txt', summary, 'utf8');
 console.log(summary);
 console.log('截图目录:', OUT + '/shots');

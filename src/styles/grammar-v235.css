@@ -58,3 +58,37 @@
   .contract-card-with-portrait { grid-template-columns: 1fr; }
   .contract-card-portrait { display: none; } /* 文字优先，绝不遮挡 */
 }
+
+/* ---- v2.37 V37-06：左栏分组横杠（大类粗 / 小类细） ---- */
+/* 标题原有 1px 虚线由粗横杠取代，避免两道线叠在一起 */
+.app-shell.in-game .nav-rail .nav-group-title {
+  border-bottom: none;
+  padding-bottom: 4px;
+}
+/* 粗横杠：玄圃玉小世界为大类，下面四卷为其小类 */
+.app-shell.in-game .nav-rail .nav-rule-major {
+  height: 3px;
+  margin: 2px 3px 7px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--gold-hair-strong) 20%, var(--gold-hair-strong) 80%, transparent);
+}
+/* 细横杠：四卷与下方小类分组不同 */
+.app-shell.in-game .nav-rail .nav-rule-minor {
+  height: 1px;
+  margin: 8px 3px;
+  background: linear-gradient(90deg, transparent, var(--gold-hair-strong) 18%, var(--gold-hair-strong) 82%, transparent);
+}
+/* 小屏横排导航：与既有 .divider 一致隐藏两条横杠 */
+@media (max-width: 900px) {
+  .app-shell.in-game .nav-rail .nav-rule-major,
+  .app-shell.in-game .nav-rail .nav-rule-minor { display: none; }
+  .app-shell.in-game .nav-rail .nav-group-title { border-bottom: 1px dashed rgba(176, 139, 62, .28); }
+}
+
+/* ---- v2.37 V37-01：坊内动态「动画」勾选框说明行 ---- */
+.workshop-anim-note {
+  margin: 0 0 2px;
+  font-size: var(--fs-micro);
+  line-height: 1.55;
+  text-shadow: none;
+}

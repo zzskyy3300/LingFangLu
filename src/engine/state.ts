@@ -484,7 +484,7 @@ export function migrate(raw: GameState): GameState {
   if (!Array.isArray((next.flags as Record<string, unknown>).knownClients)) {
     (next.flags as Record<string, unknown>).knownClients = [];
   }
-  next.version = '2.36';
+  next.version = '2.37';
   return next;
 }
 
@@ -680,13 +680,10 @@ function applyMerit(state: GameState, actionId: string) {
 function doAudit(state: GameState, overflow: number): GameState {
   const auditMonth = state.month;
 
-  // 寄放回流
-  if (state.escrow > 0) {
-    state.resources.tainted += state.escrow;
-    addMonthLog(state, '寄放', '因果灵石回流', `${state.escrow} 重新计入`);
-    state.escrow = 0;
-  }
-
+  // v2.37 V37-03b：先算积压业障（手中因果），再让寄放回流。
+  // 修复：回流若排在业障判定之前，寄放当月会被同一场结算再记一次业障，
+  // 使「寄放免当期积压业障」的文案承诺失效。回流仍在本场月末发生，
+  // 自下月起计入积压判定，归还时点（月末账期 → 下月第 1 天）不变。
   // 因果积压业障
   const idle = Math.floor(state.resources.tainted / 100);
   if (idle > 0) {
@@ -695,6 +692,13 @@ function doAudit(state: GameState, overflow: number): GameState {
     // v2.5 CR-05：补充积压机理说明
     addMonthLog(state, '因果积压', '未转因果灵石结算',
       `业障 +${karma}；手中因果每满 100 记业障 +1（每月上限 +5），去功德堂转化可避免`);
+  }
+
+  // 寄放回流（V37-03b：移到业障判定之后，寄存当月不再被重复判定）
+  if (state.escrow > 0) {
+    state.resources.tainted += state.escrow;
+    addMonthLog(state, '寄放', '因果灵石回流', `${state.escrow} 重新计入`);
+    state.escrow = 0;
   }
 
   // ① 债务结算

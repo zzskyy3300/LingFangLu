@@ -189,7 +189,8 @@
   color: var(--ink-soft);
   margin-left: 6px;
 }
-.wp-zone-ledger { font-size: 15px; line-height: 1; }
+/* v2.36：账房算盘由 emoji 换成本地 MiniMax 精细图（ui_* 128×128 RGBA） */
+.wp-zone-ledger { width: 17px; height: 17px; flex: none; object-fit: contain; vertical-align: -3px; }
 
 /* ---------------------------------------------------------------
    6. V32-18 事件场景图标与结果反馈
