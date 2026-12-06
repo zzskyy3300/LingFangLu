@@ -3,7 +3,7 @@ import {
   freshState, getMonthConfig, clamp, getEvent, getHerb, getProductDef, getStage,
   MERIT_ACTIONS, INITIAL_INVENTORY, HERBS, SLOT_LIMIT, qualityName, factionName,
   monthLabel, evidenceName, HEAT_CONFIG, RELIEF,   MONTHS, ODD_RECIPES, weatherOf,
-  BALANCE, getEnding, OFFICES, ASSISTANT
+  BALANCE, getEnding, OFFICES, ASSISTANT, VOID
 } from './data';
 import { seedFrom, getSeed } from '../utils/rng';
 import { resolveAlchemy, missingHerbs, findBrewDefByCodexId, buildBrewPlan, tastingLines } from './alchemy';
@@ -42,6 +42,10 @@ import {
   recruitDisciple, refreshCandidates, rollCandidates, recruitUnlocked,
   hiredCount, maxDisciples, overCap
 } from './recruit';
+import {
+  guildDues, seatLimitBonus, ascendStatus, gardenTargetPlots,
+  nextMemory, memoryRestored
+} from './void';
 
 /** 自创丹名最大字数 */
 const NAME_RECIPE_MAX = 8;
@@ -362,8 +366,19 @@ export function migrate(raw: GameState): GameState {
     wumingKe: 10, guiShouZhou: 10, heiPaoKe: 10, mengPopo: 10, youYuanKe: 10
   } as GameState['contacts'];
   next.contacts = { ...contactInitial, ...(next.contacts ?? {}) };
-  if (!Array.isArray(next.garden) || next.garden.length !== 3) {
-    next.garden = [0, 1, 2].map(() => ({ herbId: null, plantedDay: 0, readyDay: 0 }));
+  // v2.38 V38-01/02/03：灵墟三件套默认值（老档补 0/false，不改任何既有数值）
+  next.flags = next.flags ?? {};
+  if (next.flags.voidTier === undefined) next.flags.voidTier = 0;
+  if (next.flags.memoryRestored === undefined) next.flags.memoryRestored = 0;
+  if (next.flags.guildSeatActive === undefined) next.flags.guildSeatActive = false;
+
+  // v2.38 V38-02：药圃地块数 = 3 + 灵墟一阶加成。
+  // 旧逻辑「长度 ≠3 就重置为 3」会把手上的第 4 块地打回 3 块，故改为按目标补齐；
+  // 只补不裁，避免任何情况下误删已种植的地块。
+  const targetPlots = gardenTargetPlots(next);
+  if (!Array.isArray(next.garden)) next.garden = [];
+  while (next.garden.length < targetPlots) {
+    next.garden.push({ herbId: null, plantedDay: 0, readyDay: 0 });
   }
   if (!Array.isArray(next.codex)) next.codex = [];
   if (!next.recipeNames || typeof next.recipeNames !== 'object') next.recipeNames = {};
@@ -484,7 +499,7 @@ export function migrate(raw: GameState): GameState {
   if (!Array.isArray((next.flags as Record<string, unknown>).knownClients)) {
     (next.flags as Record<string, unknown>).knownClients = [];
   }
-  next.version = '2.37';
+  next.version = '2.38';
   return next;
 }
 
@@ -780,6 +795,28 @@ function doAudit(state: GameState, overflow: number): GameState {
 
   // v2.32 V32-11：声望低于维持线先弹劾，弹劾后当月不再收任职保证金
   checkImpeachment(state);
+
+  // v2.38 V38-01：仙盟常例 —— 第三幕起每月固定规费，排在托管月费之前（地位成本优先）。
+  // 缴足：席位保留（榜文上限 +1、散修盟 +5/月）；缴不足：一分不扣、不滚债、不罚业障，只暂停席位。
+  // 单独成段而不并入下面的「月费与保证金」，避免被救济逻辑吞掉、也避免断缴时被部分扣除。
+  const dues = guildDues(state.act);
+  if (dues > 0) {
+    if (state.resources.clean >= dues) {
+      state.resources.clean -= dues;
+      state.flags.guildSeatActive = true;
+      state.factions.alliance = clamp(
+        state.factions.alliance + VOID.guildSeat.alliancePerMonth, 0, 100
+      );
+      addMonthLog(state, '仙盟常例', '规费已缴',
+        `香火 -${dues}；席位保留（榜文上限 +${VOID.guildSeat.acceptedLimitBonus}、散修盟 +${VOID.guildSeat.alliancePerMonth}）`);
+    } else {
+      state.flags.guildSeatActive = false;
+      addMonthLog(state, '仙盟常例', '规费未缴',
+        `需 ${dues}，现有 ${state.resources.clean}；本月不扣、不滚债，席位暂停（暂失榜文上限 +${VOID.guildSeat.acceptedLimitBonus} 与每月散修盟 +${VOID.guildSeat.alliancePerMonth}）`);
+    }
+  } else {
+    state.flags.guildSeatActive = false;
+  }
 
   // v2.32 V32-07/11：托管 baseFee + 产出分成 + 任职保证金合并一次扣；不足走救济不滚雪球
   const share = state.flags.pendingTrusteeShare as Record<'purchase' | 'brew' | 'deliver', number> | undefined;
@@ -1390,6 +1427,33 @@ export function reducer(state: GameState, action: Action): GameState {
       next.flags.canBuildWishingWell = false;
       log(next, `许愿池升至 Lv${nextLevel}：香火 -${cost}，因果转化限额 +${HEAT_CONFIG.wishingWellLevelQuota[nextLevel]}，四项倍率 ×${HEAT_CONFIG.wishingWellLevelMultipliers[nextLevel]}`);
       addMonthLog(next, '功德堂', level === 0 ? '修建许愿池' : `许愿池升至 Lv${nextLevel}`, `香火 -${cost}`);
+      break;
+    }
+    case 'VOID_ASCEND': {
+      // v2.38 V38-02：灵墟升格 —— 门槛与香火双判，按序升阶，只扣香火
+      const st = ascendStatus(next);
+      if (!st.def || !st.ok) return state;
+      next.resources.clean -= st.def.cost;
+      next.flags.voidTier = st.def.tier;
+      // 一阶：药圃补第 4 块地（迁移侧按 gardenTargetPlots 保号，读档不会打回 3 块）
+      const target = gardenTargetPlots(next);
+      while (next.garden.length < target) {
+        next.garden.push({ herbId: null, plantedDay: 0, readyDay: 0 });
+      }
+      log(next, `灵墟升格·${st.def.name}：香火 -${st.def.cost}，${st.def.effect}`);
+      addMonthLog(next, '灵墟升格', st.def.name, `香火 -${st.def.cost}；${st.def.effect}`);
+      break;
+    }
+    case 'RESTORE_MEMORY': {
+      // v2.38 V38-03：灵墟旧梦 —— 第三幕起、按序修复、只扣香火；正文进当月月志
+      if (next.act < 3) return state;
+      const def = nextMemory(next);
+      if (!def || next.resources.clean < def.cost) return state;
+      next.resources.clean -= def.cost;
+      next.flags.memoryRestored = memoryRestored(next) + 1;
+      log(next, `灵墟旧梦·${def.title}：香火 -${def.cost}`);
+      addMonthLog(next, '灵墟旧梦', def.title, def.text);
+      if (def.clue) log(next, def.clue);
       break;
     }
     case 'PROMOTE_DISCIPLE': {

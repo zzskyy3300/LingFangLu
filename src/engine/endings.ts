@@ -1,4 +1,5 @@
 import type { GameState } from '../types/game';
+import { voidTier } from './void';
 
 /**
  * v2.5 CR-06：四结局判定规则表，判定与听证确认弹窗共用同一份口径。
@@ -43,11 +44,13 @@ export function endingRules(s: GameState): EndingRule[] {
       item('魔门关系', s.factions.magic, 75, '>='),
       item('业障', s.resources.karma, 60, '>=')
     ]),
-    rule('ascend', '飞升仙盟', '功德 ≥80 + 业障 ≤20 + 宗门编制 ≥4 + 证据 3', [
+    rule('ascend', '飞升仙盟', '功德 ≥80 + 业障 ≤20 + 宗门编制 ≥4 + 证据 3 + 灵墟三阶', [
       item('功德', s.resources.merit, 80, '>='),
       item('业障', s.resources.karma, 20, '<='),
       item('宗门编制', s.sectRank, 4, '>='),
-      item('证据', s.evidence.length, 3, '>=')
+      item('证据', s.evidence.length, 3, '>='),
+      // v2.38 V38-02：飞升从「数值达标」改为「必须修完灵墟」，三阶只解锁资格，不直接触发结局
+      item('灵墟三阶', voidTier(s), 3, '>=')
     ])
   ];
 }

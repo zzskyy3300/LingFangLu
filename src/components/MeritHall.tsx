@@ -1,6 +1,10 @@
 import type { Action, GameState } from '../types/game';
-import { MERIT_ACTIONS, HEAT_CONFIG } from '../engine/data';
+import { MERIT_ACTIONS, HEAT_CONFIG, VOID } from '../engine/data';
 import { convertQuota, getWellLevel, totalMultiplier } from '../engine/state';
+import {
+  ascendStatus, guildDues, memoryCostTotal, memoryRestored,
+  nextMemory, restoredMemories, seatActive, voidTier
+} from '../engine/void';
 import { AssetImage } from './AssetImage';
 
 interface Props {
@@ -8,6 +12,9 @@ interface Props {
   dispatch: React.Dispatch<Action>;
   onBack: () => void;
 }
+
+/** v2.38：阶数中文化（与 ActIntro 的「第X幕」同一套读法） */
+const CN_TIER = ['一', '二', '三'];
 
 export function MeritHall({ state, dispatch, onBack }: Props) {
   const quota = convertQuota(state);
@@ -22,6 +29,14 @@ export function MeritHall({ state, dispatch, onBack }: Props) {
   const absolveQuotaTotal = HEAT_CONFIG.absolveQuotaBase + Math.floor(state.resources.merit / HEAT_CONFIG.absolveQuotaPerMerit);
   const absolveRemain = Math.max(0, absolveQuotaTotal - state.absolveUsed);
   const escrowFee = Math.ceil(state.resources.tainted * 0.08);
+  // v2.38 V38-01/02/03：灵墟香火工程三件套
+  const dues = guildDues(state.act);
+  const inSeat = seatActive(state);
+  const tier = voidTier(state);
+  const asc = ascendStatus(state);
+  const restored = memoryRestored(state);
+  const upcoming = nextMemory(state);
+  const restoredList = restoredMemories(state);
 
   return (
     <div className="panel">
@@ -94,6 +109,98 @@ export function MeritHall({ state, dispatch, onBack }: Props) {
           </div>
         </div>
       )}
+
+      <div className="divider-line" />
+      <h3 style={{ margin: '4px 0 6px' }}>灵墟 · 香火工程</h3>
+      <p className="muted" style={{ marginTop: 0, marginBottom: 12 }}>
+        三处都只收<b>香火灵石</b>，不收因果、不涨收入：常例买席位、升格买上限、旧梦买往事。
+      </p>
+
+      {/* v2.38 V38-01：仙盟常例 —— 账期自动扣，卡面只报状态 */}
+      <div className="card" data-testid="void-dues-card" style={{ marginBottom: 12 }}>
+        <div className="title">
+          仙盟常例 · 席位（{dues > 0 ? (inSeat ? '在席' : '暂停') : '未入盟'}）
+        </div>
+        <div className="meta">
+          {dues > 0 ? (
+            <>
+              本月规费 <b>{dues}</b> 香火（第 {state.act} 幕），月初账期自动扣除。<br />
+              在席效果：榜文待发上限 <b>+{VOID.guildSeat.acceptedLimitBonus}</b>，散修盟关系每月 <b>+{VOID.guildSeat.alliancePerMonth}</b>。<br />
+              缴不上只停席位：不扣钱、不滚债、不罚业障，下月缴足即恢复。
+            </>
+          ) : (
+            <>
+              第三幕起才有仙盟常例：每月月初账期自动缴 <b>{guildDues(3)}</b> 香火，保「席位」——榜文上限 +{VOID.guildSeat.acceptedLimitBonus}、散修盟每月 +{VOID.guildSeat.alliancePerMonth}。
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* v2.38 V38-02：灵墟升格 —— 三阶终局工程 */}
+      <div className="card" data-testid="void-ascend-card" style={{ marginBottom: 12 }}>
+        <div className="title">灵墟升格 · 当前 {tier} / {VOID.ascend.length} 阶</div>
+        <div className="meta">
+          {VOID.ascend.map(a => {
+            const done = a.tier <= tier;
+            const next = a.tier === tier + 1;
+            return (
+              <div key={a.tier} style={{ marginTop: 4 }}>
+                <b>{done ? '✓ ' : '· '}{CN_TIER[a.tier - 1] ?? a.tier}阶 · {a.name}</b>
+                ：{a.cost} 香火 → {a.effect}
+                {done && <span className="muted">（已完成）</span>}
+                {!done && !next && <span className="muted">（需先完成上一阶）</span>}
+              </div>
+            );
+          })}
+        </div>
+        <div className="actions">
+          <button className="small" data-testid="void-ascend" disabled={!asc.ok}
+            onClick={() => dispatch({ type: 'VOID_ASCEND' })}>
+            {!asc.def ? '已满三阶' : `升${CN_TIER[asc.def.tier - 1] ?? asc.def.tier}阶（${asc.def.cost} 香火）`}
+          </button>
+          {asc.missing.length > 0 && <span className="warn-text">{asc.missing.join(' · ')}</span>}
+        </div>
+      </div>
+
+      {/* v2.38 V38-03：灵墟旧梦 —— 六段叙事回收 */}
+      <div className="card" data-testid="void-memory-card">
+        <div className="title">灵墟旧梦 · 已修复 {restored} / {VOID.memories.length}</div>
+        <div className="meta">
+          六段记忆，第三幕起按序修复，共 <b>{memoryCostTotal()}</b> 香火。每段只换一段往事；
+          第 3、6 段各附一条隐藏丹方线索（纯文本，不解锁丹方、不给数值）。
+        </div>
+        {upcoming ? (
+          <>
+            <div className="meta" style={{ marginTop: 8 }}>
+              下一段：<b>{upcoming.title}</b> · {upcoming.theme} · <b>{upcoming.cost}</b> 香火
+            </div>
+            <div className="actions">
+              <button className="small" data-testid="void-memory"
+                disabled={state.act < 3 || state.resources.clean < upcoming.cost}
+                onClick={() => dispatch({ type: 'RESTORE_MEMORY' })}>
+                修复（{upcoming.cost} 香火）
+              </button>
+              {state.act < 3 && <span className="warn-text">第三幕起可修复</span>}
+              {state.act >= 3 && state.resources.clean < upcoming.cost && (
+                <span className="warn-text">香火还差 {upcoming.cost - state.resources.clean}</span>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="meta" style={{ marginTop: 8 }}>六段已尽，灵墟再无回声。</div>
+        )}
+        {restoredList.length > 0 && (
+          <details style={{ marginTop: 8 }}>
+            <summary>回看已修复的 {restoredList.length} 段</summary>
+            {restoredList.map(m => (
+              <div key={m.id} className="meta" style={{ marginTop: 6 }}>
+                <b>{m.id}. {m.title}</b>（{m.theme}）<br />{m.text}
+                {m.clue && <><br /><span className="warn-text">{m.clue}</span></>}
+              </div>
+            ))}
+          </details>
+        )}
+      </div>
 
       <div className="divider-line" />
       <h3 style={{ margin: '4px 0 10px' }}>礼忏消业（化解已有业障）</h3>

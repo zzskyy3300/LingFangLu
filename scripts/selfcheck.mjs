@@ -48,6 +48,10 @@ await build({
         canRecruit, hiredCount, maxDisciples, overCap
       } from './src/engine/recruit.ts';
       export { reducer, convertQuota, getWellLevel, totalMultiplier, migrate, SLOT_COUNT, AUTO_SLOT, saveGameToSlot, saveAutoSlot, ensureAutoSlot, migrateSlotTimestamps, listSlots, effectiveSaveSlot } from './src/engine/state.ts';
+      export {
+        guildDues, seatActive, seatLimitBonus, voidTier, wellLevelOf, ascendDef, gardenTargetPlots,
+        ascendStatus, memoryRestored, nextMemory, restoredMemories, memoryClues, memoryCostTotal
+      } from './src/engine/void.ts';
     `,
     resolveDir: root,
     loader: 'ts'
@@ -295,7 +299,7 @@ console.log('\n13) 成丹率封顶与连败补偿');
 }
 
 console.log('\n14) 初始状态');
-ok(initial.version === '2.37', '初始存档版本为 2.37');
+ok(initial.version === '2.38', '初始存档版本为 2.38');
 ok(initial.resources.clean === 100 && Object.keys(initial.inventory).length === 12, '初始香火 100，12 味药材库存');
 ok(JSON.stringify(initial.brew) === '{"inputs":[],"heat":"medium"}', 'brew 初始状态正确');
 ok(Array.isArray(initial.garden) && initial.garden.length === 3, '药圃 3 块地');
@@ -1016,7 +1020,7 @@ console.log('\n24) v2.7 功德堂消业');
       'v2.7：migrate 补 absolveUsed 时未清空业障');
     const init = read('src/data/initialState.json');
     ok(init.absolveUsed === 0, 'v2.7：新档自带 absolveUsed = 0');
-    ok(migrateSeg.includes("next.version = '2.37'"), 'v2.25：migrate 将旧档版本号升级为 2.37');
+    ok(migrateSeg.includes("next.version = '2.38'"), 'v2.25：migrate 将旧档版本号升级为 2.38');
   }
 
   // 10) 消业降警戒：走 meritVirtue 规则
@@ -1476,10 +1480,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     // CR-07：版本号四处同步
     const srcState = readFileSync('src/engine/state.ts', 'utf8');
     const migrateSeg2 = srcState.slice(srcState.indexOf('function migrate('), srcState.indexOf('export function loadGame()'));
-    ok(read('version.json').version === '2.37', 'v2.25：version.json 为 2.37');
-    ok(read('package.json').version === '2.37', 'v2.25：package.json 为 2.37');
-    ok(initial.version === '2.37', 'v2.25：initialState.json 为 2.37');
-    ok(migrateSeg2.includes("next.version = '2.37'"), 'v2.25：migrate 升级版本号为 2.37');
+    ok(read('version.json').version === '2.38', 'v2.25：version.json 为 2.38');
+    ok(read('package.json').version === '2.38', 'v2.25：package.json 为 2.38');
+    ok(initial.version === '2.38', 'v2.25：initialState.json 为 2.38');
+    ok(migrateSeg2.includes("next.version = '2.38'"), 'v2.25：migrate 升级版本号为 2.38');
   }
 
   // ========== v2.20：死事件激活 / 条件修正 / 频率 / 设置页按钮 ==========
@@ -1577,7 +1581,7 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(stateSrc.includes('savedAt: saveTimeStamp()') && stateSrc.includes('saveMonth: state.month'),
       'v2.21 CR-04：写盘时记录真实时间与游戏内月/日');
     const slotSrc = readFileSync('src/data/initialState.json', 'utf8');
-    ok(JSON.parse(slotSrc).version === '2.37', 'v2.25：初始存档版本 2.37');
+    ok(JSON.parse(slotSrc).version === '2.38', 'v2.25：初始存档版本 2.38');
 
     // CR-05：静修逐日推进与遇挂起即停
     const s = E.freshState(); s.phase = 'playing'; s.day = 5; s.resources.tainted = 0;
@@ -2198,10 +2202,10 @@ console.log('\n12) v2.28 视觉语法');
     !existsSync(join('public/assets/final', n)) || !existsSync(join('public/assets/placeholder', n)));
   ok(missingImgs.length === 0, `v2.28：14 张新图 final/placeholder 双目录齐全（缺 ${missingImgs.join(',') || '无'}）`);
 
-  ok(readFileSync('version.json', 'utf8').includes('2.37')
-    && readFileSync('package.json', 'utf8').includes('2.37')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.37')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.37'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.38')
+    && readFileSync('package.json', 'utf8').includes('2.38')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.38')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.38'"),
     'v2.28：版本号四处同步');
 }
 
@@ -2258,10 +2262,10 @@ console.log('\n13) v2.29 资源接线');
   ok(/hub:\s*'lingfang'/.test(readFileSync('src/App.tsx', 'utf8')), 'v2.29：玄圃玉主页改用全景场景');
   ok(sceneSrc2.includes("data-pano"), 'v2.29：SceneBackdrop 已标记全景图（用于构图与压暗）');
 
-  ok(readFileSync('version.json', 'utf8').includes('2.37')
-    && readFileSync('package.json', 'utf8').includes('2.37')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.37')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.37'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.38')
+    && readFileSync('package.json', 'utf8').includes('2.38')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.38')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.38'"),
     'v2.29：版本号四处同步');
 }
 
@@ -3164,6 +3168,142 @@ console.log('\n37) v2.37 V37-09 账期明细按钮状态');
   ok(src.includes('<summary onClick={e => { e.preventDefault(); setExpanded(v => !v); }}>展开账期明细</summary>')
       && /<button onClick=\{onClose\}>继续\{monthLabel\(state\.month\)\}<\/button>/.test(src),
     'V37-09：中间明细开关仍可切换，「继续第X月」按钮常驻');
+}
+
+
+// ------------------------------------------------------------------
+// v2.38 V38-01/02/03：灵墟香火回收三件套
+// ------------------------------------------------------------------
+console.log('\n38) v2.38 V38-01/02/03 灵墟香火回收三件套');
+{
+  const vd = read('src/data/void.json');
+  ok(vd.guildDues['3'] === 200 && vd.guildDues['4'] === 350 && vd.guildDues['5'] === 500,
+    'V38-01：仙盟常例 第三/四/五幕 = 200/350/500');
+  ok(vd.guildSeat.acceptedLimitBonus === 1 && vd.guildSeat.alliancePerMonth === 5,
+    'V38-01：席位效果 = 榜文上限 +1、散修盟 +5');
+  ok(vd.ascend.length === 3
+    && vd.ascend[0].cost === 5000 && vd.ascend[1].cost === 12000 && vd.ascend[2].cost === 30000,
+    'V38-02：三阶花费 5000/12000/30000');
+  ok(vd.ascend[0].act === 3 && vd.ascend[0].wellLevel === 2
+    && vd.ascend[1].act === 4 && vd.ascend[2].act === 5,
+    'V38-02：一阶需第三幕+许愿池Lv2，二阶第四幕，三阶第五幕');
+  ok(vd.memories.length === 6
+    && vd.memories.reduce((sum, m) => sum + m.cost, 0) === 10300,
+    'V38-03：六段合计 10,300 香火');
+  ok(!!vd.memories[2].clue && !!vd.memories[5].clue && vd.memories.filter(m => m.clue).length === 2,
+    'V38-03：只有第 3、6 段带隐藏丹方线索');
+
+  // —— 仙盟常例 ——
+  ok(E.guildDues(1) === 0 && E.guildDues(2) === 0 && E.guildDues(3) === 200
+    && E.guildDues(4) === 350 && E.guildDues(5) === 500,
+    'V38-01：第二幕及以前不收，第三幕起按幕递增');
+
+  const seatState = { ...E.freshState(), marketRank: 4 };
+  ok(E.acceptedLimit(seatState) === 6, 'V38-01：无席位时仍是 min(6, 2+身份)');
+  ok(E.acceptedLimit({ ...seatState, flags: { ...seatState.flags, guildSeatActive: true } }) === 7,
+    'V38-01：在席时封顶后再 +1（最高 7）');
+  ok(E.heldLimit({ ...seatState, flags: { ...seatState.flags, guildSeatActive: true } }) === 10,
+    'V38-01：在册上限 heldLimit 随席位同步 +1');
+
+  const payState = E.freshState();
+  payState.phase = 'playing'; payState.act = 3; payState.stage = 3; payState.day = 1;
+  payState.resources.clean = 1000;
+  payState.monthlyMeritGain = 100; payState.monthlyVirtueGain = 100;
+  const paid = E.reducer(payState, { type: 'RUN_AUDIT' });
+  // 月初账期扣费写在「月份推进之后」的新月月志里（与既有「月费与保证金」同一条时序），
+  // 因此本场 chronicle 不含它，要看 monthLog。
+  ok(paid.flags.guildSeatActive === true, 'V38-01：第三幕缴足 → 席位在席');
+  ok(paid.monthLog.some(e => e.title === '仙盟常例' && e.choice === '规费已缴' && e.result.includes('200')),
+    'V38-01：账期月志记「规费已缴 200」');
+  ok(paid.factions.alliance >= payState.factions.alliance + 5,
+    'V38-01：缴足后散修盟 +5');
+
+  const poorState = E.freshState();
+  poorState.phase = 'playing'; poorState.act = 3; poorState.stage = 3; poorState.day = 1;
+  poorState.resources.clean = 150;
+  poorState.monthlyMeritGain = 100; poorState.monthlyVirtueGain = 100;
+  const poor = E.reducer(poorState, { type: 'RUN_AUDIT' });
+  ok(poor.flags.guildSeatActive === false, 'V38-01：香火 150 < 200 → 席位暂停');
+  ok(poor.monthLog.some(e => e.title === '仙盟常例' && e.choice === '规费未缴'),
+    'V38-01：断缴记「规费未缴」，不扣钱不滚债');
+  ok(poor.resources.karma <= poorState.resources.karma + 1,
+    'V38-01：断缴不额外罚业障（只可能吃到月蚀天晦等既有来源）');
+
+  // —— 灵墟升格 ——
+  const t1 = E.freshState();
+  t1.phase = 'playing'; t1.act = 3; t1.stage = 3; t1.resources.clean = 6000;
+  t1.flags = { ...t1.flags, wishingWellLevel: 1 };
+  ok(E.ascendStatus(t1).ok === false, 'V38-02：许愿池仅 Lv1 → 一阶不可升');
+  t1.flags.wishingWellLevel = 2;
+  ok(E.ascendStatus(t1).ok === true, 'V38-02：第三幕 + 许愿池 Lv2 + 香火 6000 → 一阶可升');
+  const up1 = E.reducer(t1, { type: 'VOID_ASCEND' });
+  ok(E.voidTier(up1) === 1 && up1.resources.clean === 1000, 'V38-02：一阶扣 5000，阶数变 1');
+  ok(up1.garden.length === 4, 'V38-02：一阶后药圃变 4 块');
+  const re1 = E.migrate(JSON.parse(JSON.stringify(up1)));
+  ok(re1.garden.length === 4 && E.voidTier(re1) === 1, 'V38-02：读档迁移后仍是 4 块（不会被打回 3 块）');
+
+  const t2 = E.migrate(JSON.parse(JSON.stringify(up1)));
+  t2.phase = 'playing'; t2.act = 4; t2.stage = 4; t2.resources.clean = 12000;
+  const up2 = E.reducer(t2, { type: 'VOID_ASCEND' });
+  ok(E.voidTier(up2) === 2 && up2.resources.clean === 0, 'V38-02：二阶扣 12000');
+  const cap5 = E.migrate(JSON.parse(JSON.stringify(up2)));
+  cap5.act = 5; cap5.stage = 5;
+  ok(E.maxDisciples(cap5) === 5, 'V38-02：二阶后第五幕灵仆上限 4 → 5');
+  const noTier = E.migrate(JSON.parse(JSON.stringify(up1)));
+  noTier.act = 5; noTier.stage = 5;
+  ok(E.maxDisciples(noTier) === 4, 'V38-02：未二阶时第五幕灵仆上限仍是 4');
+
+  const t3 = E.migrate(JSON.parse(JSON.stringify(up2)));
+  t3.phase = 'playing'; t3.act = 5; t3.stage = 5; t3.resources.clean = 30000;
+  const up3 = E.reducer(t3, { type: 'VOID_ASCEND' });
+  ok(E.voidTier(up3) === 3, 'V38-02：三阶可达');
+  const ascRule = E.endingRules(up3).find(r => r.id === 'ascend');
+  ok(ascRule.items.length === 5 && ascRule.items[4].label === '灵墟三阶' && ascRule.items[4].ok === true,
+    'V38-02：飞升规则追加第五条「灵墟三阶」');
+  const noVoid = E.endingRules(E.freshState()).find(r => r.id === 'ascend');
+  ok(noVoid.items[4].ok === false && noVoid.hint.includes('灵墟三阶'),
+    'V38-02：未修灵墟时飞升不可用，提示文案含「灵墟三阶」');
+  ok(E.reducer(up3, { type: 'VOID_ASCEND' }) === up3, 'V38-02：已满三阶后再点不生效');
+
+  // —— 灵墟旧梦 ——
+  const m0 = E.freshState();
+  m0.phase = 'playing'; m0.act = 2; m0.resources.clean = 9999;
+  ok(E.reducer(m0, { type: 'RESTORE_MEMORY' }) === m0, 'V38-03：第二幕不可修复');
+  const m1 = E.freshState();
+  m1.phase = 'playing'; m1.act = 3; m1.resources.clean = 2000;
+  ok(E.nextMemory(m1).id === 1, 'V38-03：从第 1 段开始，按序');
+  const r1 = E.reducer(m1, { type: 'RESTORE_MEMORY' });
+  ok(E.memoryRestored(r1) === 1 && r1.resources.clean === 1000, 'V38-03：第 1 段扣 1000');
+  ok(r1.monthLog.some(e => e.title === '灵墟旧梦' && e.choice === '玉壁初痕'),
+    'V38-03：正文写入当月月志');
+  const r1b = E.reducer(r1, { type: 'RESTORE_MEMORY' });
+  ok(r1b === r1, 'V38-03：香火 1000 < 第 2 段 1200 → 不可修');
+  r1.resources.clean = 9000;
+  const r2 = E.reducer(r1, { type: 'RESTORE_MEMORY' });
+  const r3 = E.reducer(r2, { type: 'RESTORE_MEMORY' });
+  ok(E.memoryRestored(r3) === 3 && E.memoryClues(r3).length === 1,
+    'V38-03：修到第 3 段解锁第 1 条线索');
+  r3.resources.clean = 20000; // 补足香火，专测「按序 + 线索」，不混入余额不足分支
+  const r4 = E.reducer(r3, { type: 'RESTORE_MEMORY' });
+  const r5 = E.reducer(r4, { type: 'RESTORE_MEMORY' });
+  const r6 = E.reducer(r5, { type: 'RESTORE_MEMORY' });
+  ok(E.memoryRestored(r6) === 6 && E.memoryClues(r6).length === 2,
+    'V38-03：六段全修，解锁 2 条线索');
+  ok(E.nextMemory(r6) === null, 'V38-03：全修后无下一段');
+  ok(E.memoryCostTotal() === 10300, 'V38-03：总价与数值表一致');
+
+  // —— 唯一数值源 & 界面接线 ——
+  const stateSrc = readFileSync('src/engine/state.ts', 'utf8');
+  ok(!/5000|12000|30000|10300/.test(stateSrc), 'V38-02/03：引擎不写死价格，全部取自 void.json');
+  const hall = readFileSync('src/components/MeritHall.tsx', 'utf8');
+  ok(hall.includes('data-testid="void-dues-card"') && hall.includes('data-testid="void-ascend-card"')
+    && hall.includes('data-testid="void-memory-card"'),
+    'V38：功德堂新增「灵墟 · 香火工程」三张卡');
+  ok(/type: 'VOID_ASCEND'/.test(hall) && /type: 'RESTORE_MEMORY'/.test(hall),
+    'V38：两张卡各接一个动作');
+  ok(!/state\.garden\.length !== 3/.test(stateSrc), 'V38-02：迁移不再写死药圃 3 块');
+  ok(E.wellLevelOf(t1) === E.getWellLevel(t1),
+    'V38-02：void.wellLevelOf 与 state.getWellLevel 同源一致');
 }
 
 unlinkSync(outfile);

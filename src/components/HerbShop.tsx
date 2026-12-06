@@ -91,7 +91,7 @@ export function HerbShop({ state, dispatch, onBack, onNavigate, initialTab = 'bu
               <span className="muted">选中后点下方空地播种</span>
             </div>
           </div>
-          <div className="grid-3">
+          <div className={state.garden.length > 3 ? 'grid-3 garden-grid-four' : 'grid-3'}>
             {state.garden.map((plot, i) => {
               const herb = plot.herbId ? getHerb(plot.herbId) : null;
               const left = daysToReady(state, plot);

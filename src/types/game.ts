@@ -490,6 +490,38 @@ export interface BalanceRules {
   };
 }
 
+/** v2.38 V38-02：灵墟升格一阶定义 */
+export interface VoidAscendDef {
+  tier: 1 | 2 | 3;
+  name: string;
+  cost: number;
+  /** 解锁所需幕数 */
+  act: number;
+  /** 一阶额外要求许愿池等级（缺省不要求） */
+  wellLevel?: number;
+  effect: string;
+}
+
+/** v2.38 V38-03：灵墟旧梦一段记忆 */
+export interface VoidMemoryDef {
+  id: number;
+  title: string;
+  cost: number;
+  theme: string;
+  text: string;
+  /** 第 3、6 段附带的隐藏丹方线索（纯文本，不解锁丹方） */
+  clue?: string;
+}
+
+/** v2.38：灵墟香火回收三件套数值表（src/data/void.json） */
+export interface VoidRules {
+  /** 仙盟常例：按幕取月费，字符串键 */
+  guildDues: Record<string, number>;
+  guildSeat: { acceptedLimitBonus: number; alliancePerMonth: number };
+  ascend: VoidAscendDef[];
+  memories: VoidMemoryDef[];
+}
+
 /** v2.32 V32-15：抵达飘字载荷（只读展示；序列化时剥离，不入存档） */
 export interface ArrivalFlashPayload {
   paid: number;
@@ -867,4 +899,8 @@ export type Action =
   /** v2.21 CR-05：玄圃玉功课学问，逐日静修 */
   | { type: 'REST_DAYS'; days: number; toMonthEnd?: boolean }
   /** v2.21 CR-06：功德堂修建许愿池 */
-  | { type: 'BUILD_WISHING_WELL' };
+  | { type: 'BUILD_WISHING_WELL' }
+  /** v2.38 V38-02：灵墟升格（按序升一阶，扣香火） */
+  | { type: 'VOID_ASCEND' }
+  /** v2.38 V38-03：修复下一段灵墟旧梦（按序，扣香火） */
+  | { type: 'RESTORE_MEMORY' };

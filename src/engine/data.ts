@@ -26,12 +26,13 @@ import oddRecipesJson from '../data/oddRecipes.json';
 import officeJson from '../data/office.json';
 import visitorNamesJson from '../data/visitorNames.json';
 import recruitNamesJson from '../data/recruitNames.json';
+import voidJson from '../data/void.json';
 import type {
   GameState, ComponentDef, ProductDef, MonthDef, MeritActionDef,
   GameEvent, EndingDef, AssistantDef, Element, FactionState, Herb, Recipe, Heat, Quality,
   ShipmentMethod, HeatRules, ContactKey, CodexReward, ReliefRules, StageDef, StageId,
   TrusteeshipRules, JourneyConfig, ContractRules, ContractFaction, ContactsState,
-  BalanceRules, SeasonalEvent, OddRecipe, OfficeDef, OfficeRole, NpcEffect, Client
+  BalanceRules, SeasonalEvent, OddRecipe, OfficeDef, OfficeRole, NpcEffect, Client, VoidRules
 } from '../types/game';
 
 export const INITIAL_STATE = initialStateJson as unknown as GameState;
@@ -96,6 +97,8 @@ export const BALANCE = balanceJson as unknown as BalanceRules;
 export const SEASONAL_EVENTS = seasonalEventsJson as unknown as SeasonalEvent[];
 export const ODD_RECIPES = oddRecipesJson as unknown as OddRecipe[];
 export const OFFICES = officeJson as unknown as OfficeDef[];
+/** v2.38：灵墟香火回收三件套（仙盟常例 / 灵墟升格 / 灵墟旧梦）唯一数值源 */
+export const VOID = voidJson as unknown as VoidRules;
 export const VISITOR_NAMES = visitorNamesJson as { visitors: string[]; rivals: string[] };
 export const RECRUIT_NAMES = recruitNamesJson as {
   names: string[];

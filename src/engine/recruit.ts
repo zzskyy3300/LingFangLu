@@ -2,15 +2,18 @@ import type { GameState, Disciple, DiscipleCandidate, Element } from '../types/g
 import { BALANCE, RECRUIT_NAMES } from './data';
 import { pick, rng } from '../utils/rng';
 import { addMonthLog } from './time';
+import { voidTier } from './void';
 
 /** 招募规则是否已解锁（第 2 幕「小有名气」起可招人） */
 export function recruitUnlocked(s: GameState): boolean {
   return s.stage >= BALANCE.recruit.unlockStage;
 }
 
-/** 当前阶段允许的灵仆人数上限 */
+/** 当前阶段允许的灵仆人数上限
+ *  v2.38 V38-02：灵墟二阶在阶段表值之后追加 +1（第五幕 4 → 5） */
 export function maxDisciples(s: GameState): number {
-  return BALANCE.recruit.maxDisciplesByStage[String(s.stage)] ?? 0;
+  const base = BALANCE.recruit.maxDisciplesByStage[String(s.stage)] ?? 0;
+  return base + (voidTier(s) >= 2 ? 1 : 0);
 }
 
 /** 当前在册灵仆人数 */

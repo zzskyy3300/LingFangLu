@@ -92,3 +92,12 @@
   line-height: 1.55;
   text-shadow: none;
 }
+
+/* ---- v2.38 V38-02：灵墟一阶后药圃 4 块地，2×2 排布（3 块时仍走 .grid-3） ---- */
+.grid-3.garden-grid-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) {
+  .grid-3.garden-grid-four { grid-template-columns: 1fr; }
+}
+
+/* ---- v2.38 V38-03：灵墟旧梦回看折叠 ---- */
+.card details > summary { cursor: pointer; color: var(--gold-ink, inherit); }

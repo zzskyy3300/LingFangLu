@@ -10,6 +10,7 @@ import { randInt, rng } from '../utils/rng';
 import { NPC_OF, settleReward } from './market';
 import { addHeat } from './heat';
 import { addMonthLog } from './time';
+import { seatLimitBonus } from './void';
 import { seasonDemandWeight } from './season';
 import { isBlackMarketArrival, blackMarketCleanBonus, blackMarketReputationBonus } from './blackMarket';
 import {
@@ -29,9 +30,10 @@ export function applyFaction(state: GameState, key: FactionKeyMapped, delta: num
   state.factions[key] = clamp(state.factions[key] + delta, 0, 100);
 }
 
-/** v2.32 V32-26：同时可持有的「待发货」契约数（身份 1→3 / 2→4 / 3→5 / 4+→6） */
+/** v2.32 V32-26：同时可持有的「待发货」契约数（身份 1→3 / 2→4 / 3→5 / 4+→6）
+ *  v2.38 V38-01：仙盟席位在封顶之后再追加 +1（最高 7），断缴即回落 */
 export function acceptedLimit(state: GameState): number {
-  return Math.min(6, 2 + state.marketRank);
+  return Math.min(6, 2 + state.marketRank) + seatLimitBonus(state);
 }
 
 /** v2.32 V32-26：在册总数（含在途）上限，防无限囤单 */
