@@ -6,13 +6,13 @@
 
 一个单机运行的修仙「灵坊」经营模拟：接榜文、布阵开炉、炼丹出货、驿站履约、功德转换，月末结算考评，走向四种结局。
 
-- **当前版本**：`v2.50` 预览版（`LingFang_PRV_v2.50.exe`）
+- **当前版本**：`v2.51` 预览版（`LingFang_PRV_v2.51.exe`）
 - **技术栈**：Vite + React 18 + TypeScript + Electron 33
 - **运行形态**：纯本地单机，无服务端、无账号、无联网上报
 
 ## 下载与运行
 
-GitHub 页面的 Releases 里下载 **`LingFang_PRV_v2.50.zip`**，解压后双击 `LingFang_PRV_v2.50.exe` 即可。
+GitHub 页面的 Releases 里下载 **`LingFang_PRV_v2.51.zip`**，解压后双击 `LingFang_PRV_v2.51.exe` 即可。
 
 > **必须解压整个目录再运行，不要只把 exe 单独拷出来。**
 > 同目录的 `ffmpeg.dll`、`locales/`、`resources/` 等都是运行时必需文件，缺了会启动失败。
