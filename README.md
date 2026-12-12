@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/assets/final/bg_splash.webp" alt="散修灵坊录 · 水墨仙侠经营坊市" width="900">
+</p>
+
 # 散修灵坊录 · 预览版
 
 一个单机运行的修仙「灵坊」经营模拟：接榜文、布阵开炉、炼丹出货、驿站履约、功德转换，月末结算考评，走向四种结局。
