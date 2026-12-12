@@ -45,7 +45,7 @@ npm run electron   # Electron 桌面窗口（读 dev 服务）
 
 ```bash
 npm run build                              # tsc --noEmit + vite build → dist/
-node scripts/package-portable.mjs --preview # 预览版 → release/LingFang_PRV_v2.50/
+node scripts/package-portable.mjs --preview # 预览版 → release/LingFang_PRV_v2.51/
 ```
 
 版本号以 `version.json` 为唯一源，发版时四处必须同步：
