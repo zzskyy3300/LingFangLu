@@ -1,5 +1,5 @@
 import type { GameState, Disciple, DiscipleCandidate, Element } from '../types/game';
-import { BALANCE, RECRUIT_NAMES } from './data';
+import { BALANCE, RECRUIT_NAMES, feeMulForStage } from './data';
 import { pick, rng } from '../utils/rng';
 import { addMonthLog } from './time';
 import { voidTier } from './void';
@@ -93,7 +93,10 @@ export function recruitDisciple(s: GameState, candidateId: string): Disciple | n
     rank: 1
   };
   s.disciples.push(d);
-  addMonthLog(s, '招收灵仆', d.name, `聘礼 ${fee} 香火入门，月费 ${d.salary} 香火`);
+  // v2.39 V39-26：salary 只是历史字段，月费按托管岗位 × 阶段系数计
+  const mul = feeMulForStage(s.stage);
+  const feeText = `采购 ${Math.round(BALANCE.trusteeship.baseFee.purchase * mul)} / 开炉 ${Math.round(BALANCE.trusteeship.baseFee.brew * mul)} / 运货 ${Math.round(BALANCE.trusteeship.baseFee.deliver * mul)}`;
+  addMonthLog(s, '招收灵仆', d.name, `聘礼 ${fee} 香火入门，月费按岗位 ${feeText} 香火`);
   return d;
 }
 

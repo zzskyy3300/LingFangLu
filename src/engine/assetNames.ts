@@ -312,3 +312,11 @@ export const ASSISTANT_BOW_FRAMES = [
 
 /** 静态兜底帧（多帧序列不可用时用） */
 export const ASSISTANT_BOW_FALLBACK = 'portrait_assistant_bow.png';
+
+/**
+ * v2.44 V44-10：首页标题毛笔字。
+ * 用户提供的透明底毛笔字（887×278，墨迹 785×166），由 scripts/gen-title-wordmark.cjs
+ * 等比放大到墨迹宽 950 并烘入米白描边（#FBF8F0，半径 6px），输出 964×215 的 RGBA PNG。
+ * 描边必须烘进图片：<img> 无法真正 stroke，CSS 多层 drop-shadow 会在笔画转折处缺口。
+ */
+export const titleWordmarkName = (): string => 'title_wordmark.png';

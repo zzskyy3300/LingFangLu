@@ -72,25 +72,44 @@ export function decideEvent(state: GameState, auditMonth: number): string | null
   return null;
 }
 
+/**
+ * v2.42 V42-28：结果倾向。优先读 effects.resultTone 显式字段（16 条事件逐选项已标注）；
+ * 未标注时按 effects 数值符号兜底，绝不解析 messages 中文。
+ * 从 EventModal 移到引擎层，供 reducer 写 pendingEventResult 时复用。
+ */
+export function eventResultTone(effects: EventEffect): 'good' | 'bad' {
+  if (effects.resultTone === 'good' || effects.resultTone === 'bad') return effects.resultTone;
+  const neg = (effects.tainted ?? 0) < 0 || (effects.clean ?? 0) < 0
+    || (effects.karma ?? 0) > 0 || (effects.reputation ?? 0) < 0;
+  const pos = (effects.tainted ?? 0) > 0 || (effects.clean ?? 0) > 0
+    || (effects.karma ?? 0) < 0 || (effects.reputation ?? 0) > 0 || (effects.merit ?? 0) > 0;
+  if (neg && !pos) return 'bad';
+  return 'good';
+}
+
 /** 应用事件选项效果 */
 export function applyEventEffects(state: GameState, effects: EventEffect): string[] {
   const msgs: string[] = [];
 
   if (effects.tainted) {
-    state.resources.tainted = Math.max(0, state.resources.tainted + effects.tainted);
+    // v2.42 V42-29：因果灵石允许扣成负数（欠债叙事），不再 Math.max(0, …)
+    state.resources.tainted += effects.tainted;
     msgs.push(`因果灵石 ${effects.tainted > 0 ? '+' : ''}${effects.tainted}`);
   }
   if (effects.clean) {
-    state.resources.clean = Math.max(0, state.resources.clean + effects.clean);
+    // v2.42 V42-29：香火灵石同样允许为负；终身累计只记正数增量
+    state.resources.clean += effects.clean;
     state.stats.cleanLifetime += Math.max(0, effects.clean);
     msgs.push(`香火灵石 ${effects.clean > 0 ? '+' : ''}${effects.clean}`);
   }
   if (effects.merit) {
-    state.resources.merit = Math.max(0, state.resources.merit + effects.merit);
+    // v2.42 V42-29：功德允许为负
+    state.resources.merit += effects.merit;
     state.monthlyVirtueGain += effects.merit;
-    msgs.push(`功德 +${effects.merit}`);
+    msgs.push(`功德 ${effects.merit > 0 ? '+' : ''}${effects.merit}`);
   }
   if (effects.karma) {
+    // v2.42 V42-29：业障仍为 0 下限（不属于可负参数）
     state.resources.karma = Math.max(0, state.resources.karma + effects.karma);
     msgs.push(`业障 ${effects.karma > 0 ? '+' : ''}${effects.karma}`);
   }

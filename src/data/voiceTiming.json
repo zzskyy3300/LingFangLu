@@ -1,0 +1,86 @@
+{
+  "_meta": {
+    "source": "散修灵坊录_视频制作设计文档_V1.03 第4章逐场分镜 / 第3.4.3节工作流第4步",
+    "purpose": "把22句朗读按分镜时间码摆到视频时间轴上，替代当前连续拼接的合并音轨。",
+    "cuesRule": "voiceStart = 镜头起点+0.2s 留白；window = 镜头时长-0.4s；单句短于 window 时从 voiceStart 起播，尾部留静音。",
+    "gap": 0.15,
+    "fadeSec": 0.03,
+    "sampleRate": 32000,
+    "note": "现有生成音轨为句子连续拼接（如 v00 仅 30s），与本表不符；正式接入须按本表重排，音轨长度等于视频时长。"
+  },
+  "videos": {
+    "v01": {
+      "name": "《小有名气》",
+      "duration": 22,
+      "cues": [
+        { "lineId": "v01_01", "shot": 1, "window": [0, 4], "voiceStart": 0.2, "windowSec": 3.6, "voice": "narrator" },
+        { "lineId": "v01_02", "shot": 2, "window": [4, 8], "voiceStart": 4.2, "windowSec": 3.6, "voice": "narrator" },
+        { "lineId": "v01_03", "shot": 4, "window": [12, 16], "voiceStart": 12.2, "windowSec": 3.6, "voice": "narrator" }
+      ]
+    },
+    "v00": {
+      "name": "开场《玄圃玉》",
+      "duration": 75,
+      "cues": [
+        { "lineId": "v00_01", "shot": 1, "window": [0, 6], "voiceStart": 0.2, "windowSec": 5.6, "voice": "narrator" },
+        { "lineId": "v00_02", "shot": 3, "window": [12, 18], "voiceStart": 12.2, "windowSec": 5.6, "voice": "narrator" },
+        { "lineId": "v00_03", "shot": 4, "window": [18, 24], "voiceStart": 18.2, "windowSec": 5.6, "voice": "narrator" },
+        { "lineId": "v00_04", "shot": 6, "window": [30, 36], "voiceStart": 30.2, "windowSec": 5.6, "voice": "narrator" },
+        { "lineId": "v00_05", "shot": 8, "window": [42, 48], "voiceStart": 42.2, "windowSec": 5.6, "voice": "narrator" },
+        { "lineId": "v00_06", "shot": 9, "window": [48, 54], "voiceStart": 48.2, "windowSec": 5.6, "voice": "narrator" },
+        { "lineId": "v00_07", "shot": 10, "window": [54, 60], "voiceStart": 54.2, "windowSec": 5.6, "voice": "narrator" },
+        { "lineId": "v00_08", "shot": 11, "window": [60, 66], "voiceStart": 60.2, "windowSec": 5.6, "voice": "amo" }
+      ]
+    },
+    "v05": {
+      "name": "《仙盟听证》",
+      "duration": 40,
+      "cues": [
+        { "lineId": "v05_01", "shot": 1, "window": [0, 4], "voiceStart": 0.2, "windowSec": 3.6, "voice": "narrator" },
+        { "lineId": "v05_02", "shot": 3, "window": [8, 13], "voiceStart": 8.2, "windowSec": 4.6, "voice": "narrator" },
+        { "lineId": "v05_03", "shot": 4, "window": [13, 18], "voiceStart": 13.2, "windowSec": 4.6, "voice": "liupiao" },
+        { "lineId": "v05_04", "shot": 5, "window": [18, 22], "voiceStart": 18.2, "windowSec": 3.6, "voice": "narrator" },
+        { "lineId": "v05_05", "shot": 6, "window": [22, 26], "voiceStart": 22.2, "windowSec": 3.6, "voice": "narrator" },
+        { "lineId": "v05_06", "shot": 7, "window": [26, 30], "voiceStart": 26.2, "windowSec": 3.6, "voice": "narrator" },
+        { "lineId": "v05_07", "shot": 8, "window": [30, 34], "voiceStart": 30.2, "windowSec": 3.6, "voice": "narrator" },
+        { "lineId": "v05_08", "shot": 9, "window": [34, 37], "voiceStart": 34.2, "windowSec": 2.6, "voice": "narrator" }
+      ]
+    },
+    "v06": {
+      "name": "结局《洗冤昭雪》",
+      "duration": 30,
+      "cues": [
+        { "lineId": "v06_01", "shot": 4, "window": [12, 16], "voiceStart": 12.2, "windowSec": 3.6, "voice": "xuanzhen" }
+      ]
+    },
+    "v07": {
+      "name": "结局《建市立坊》",
+      "duration": 28,
+      "cues": [
+        { "lineId": "v07_02", "shot": 2, "window": [4, 8], "voiceStart": 4.2, "windowSec": 3.6, "voice": "narrator" },
+        { "lineId": "v07_01", "shot": 4, "window": [12, 16], "voiceStart": 12.2, "windowSec": 3.6, "voice": "liupiao" }
+      ]
+    },
+    "v08": {
+      "name": "结局《投魔问道》",
+      "duration": 30,
+      "cues": [
+        { "lineId": "v08_01", "shot": 3, "window": [8, 12], "voiceStart": 8.2, "windowSec": 3.6, "voice": "yeniang" }
+      ]
+    },
+    "v09": {
+      "name": "结局《飞升仙盟》",
+      "duration": 30,
+      "cues": [
+        { "lineId": "v09_01", "shot": 5, "window": [16, 20], "voiceStart": 16.2, "windowSec": 3.6, "voice": "xuanzhen" }
+      ]
+    },
+    "v10": {
+      "name": "结局《残账未清》",
+      "duration": 22,
+      "cues": [
+        { "lineId": "v10_01", "shot": 4, "window": [12, 16], "voiceStart": 12.2, "windowSec": 3.6, "voice": "amo" }
+      ]
+    }
+  }
+}

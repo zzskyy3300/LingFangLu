@@ -32,6 +32,7 @@ export const MODAL_ART = {
   stage: 'modal_stage.webp',
   visitor: 'modal_visitor.webp',
   road: 'scroll_road.webp',
+  lore: 'modal_lore.webp',
 } as const;
 
 export type ModalArtKey = keyof typeof MODAL_ART;

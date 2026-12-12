@@ -20,7 +20,8 @@ export function checkRaid(state: GameState): boolean {
 /** 天衡突袭选项确认：打点付香火，硬扛没收最高品质成品 */
 export function resolveRaid(state: GameState, choice: 'bribe' | 'resist') {
   if (choice === 'bribe') {
-    state.resources.clean = Math.max(0, state.resources.clean - HEAT_CONFIG.bribeCost);
+    // v2.42 V42-29：香火不够时允许扣成负数（欠天衡司的账），不再截断为 0
+    state.resources.clean -= HEAT_CONFIG.bribeCost;
     state.contacts.official = clamp(state.contacts.official + 5, 0, 100);
     addMonthLog(state, '天衡司上门', '缴纳香火打点', `香火 -${HEAT_CONFIG.bribeCost}，坊官 +5，货未失`);
   } else {
@@ -30,7 +31,8 @@ export function resolveRaid(state: GameState, choice: 'bribe' | 'resist') {
       addMonthLog(state, '天衡司上门', '硬扛', `没收最高品质成品 ${qualityName(best.quality)} 1 份`);
       if (best.quantity <= 0) state.products = state.products.filter(p => p !== best);
     } else {
-      state.resources.clean = Math.max(0, state.resources.clean - 40);
+      // v2.42 V42-29：无成品可没收时的罚金同样允许为负
+      state.resources.clean -= 40;
       addMonthLog(state, '天衡司上门', '硬扛', '无成品可没收，香火 -40');
     }
     state.resources.karma += 5;
@@ -39,15 +41,8 @@ export function resolveRaid(state: GameState, choice: 'bribe' | 'resist') {
   state.heat = 0;
 }
 
-/** v2.3 CR-07：常驻信息栏警戒数字的悬停说明，数值全部取自 heatRules.json */
+/** v2.3 CR-07：常驻信息栏警戒数字的悬停说明。
+ *  v2.50 预览版 P-V10：按用户要求只保留一句定性说明，不再展开增减规则。 */
 export function heatTooltip(): string {
-  const d = HEAT_CONFIG.delta;
-  return [
-    `天衡警戒（短期，月末清零）：天衡司对灵坊的关注度，0~100；月底达到 ${HEAT_CONFIG.threshold} 触发「天衡司上门」。`,
-    `增加：走近路发货 +${d.dispatchShort} / 履约成功 +${d.fulfillSuccess} / 鬼市交易 +${d.fulfillGhost} / 魔门快渠转换 +${d.meritDemon} / 魔门借贷 +${d.loanMagic}`,
-    `降低：走远路发货 ${d.fulfillLong} / 履约失败 ${d.fulfailShort} / 功德堂行善 ${d.meritVirtue}`,
-    `到 ${HEAT_CONFIG.threshold}：月底二选一——打点（香火 -${HEAT_CONFIG.bribeCost}，坊官 +5，货不失）或硬扛（没收最高品质成品 1 份；无货则香火 -40，业障 +5）。`,
-    `被处理后警戒清零；平时多走远路、少走鬼市与魔门快渠、常行善，可长期压在 ${HEAT_CONFIG.threshold} 以下。`,
-    `警戒 ≥${HEAT_CONFIG.journeyHeatThreshold} 时，运货途中被天衡司盘查概率 +${HEAT_CONFIG.journeyHeatBonus}%。`
-  ].join('\n');
+  return '天衡司对灵坊的关注度。';
 }

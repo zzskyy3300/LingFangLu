@@ -1,0 +1,67 @@
+{
+  "_meta": {
+    "source": "散修灵坊录_视频制作设计文档_V1.03 第10章 字幕/台词总表（建议稿）",
+    "note": "speak=true 共25句，V00/V01/V05/V06~V10 朗读；V01 三句旁白于 2026-12-05 加入（此前为纯字幕幕间片）。提示类、证据名与标题卡一律不读。voice 取五个音色 ID 之一，非朗读为 null。",
+    "voiceIds": ["narrator", "amo", "yeniang", "liupiao", "xuanzhen"],
+    "speakCount": 25
+  },
+  "lines": [
+    { "id": "v00_01", "video": "v00", "role": "旁白", "text": "浊世茫茫，清境藏于玉中", "speak": true, "voice": "narrator" },
+    { "id": "v00_02", "video": "v00", "role": "旁白", "text": "此洞天，名玄圃玉", "speak": true, "voice": "narrator" },
+    { "id": "v00_03", "video": "v00", "role": "旁白", "text": "拾云观余下，唯有你这记账散修", "speak": true, "voice": "narrator" },
+    { "id": "v00_04", "video": "v00", "role": "旁白", "text": "一炉丹火，承接世间因果", "speak": true, "voice": "narrator" },
+    { "id": "v00_05", "video": "v00", "role": "旁白", "text": "债随丹至，香火方能启炉", "speak": true, "voice": "narrator" },
+    { "id": "v00_06", "video": "v00", "role": "旁白", "text": "天衡高悬，暗影伺机", "speak": true, "voice": "narrator" },
+    { "id": "v00_07", "video": "v00", "role": "旁白", "text": "旧账待平，沉冤待雪", "speak": true, "voice": "narrator" },
+    { "id": "v00_08", "video": "v00", "role": "阿墨", "text": "这间坊子，往后就靠你撑着了", "speak": true, "voice": "amo" },
+
+    { "id": "v01_01", "video": "v01", "role": "旁白", "text": "四纸榜文，皆已履约", "speak": true, "voice": "narrator" },
+    { "id": "v01_02", "video": "v01", "role": "旁白", "text": "香火四百，坊门渐热", "speak": true, "voice": "narrator" },
+    { "id": "v01_03", "video": "v01", "role": "旁白", "text": "账册原件，藏在其中", "speak": true, "voice": "narrator" },
+    { "id": "v01_04", "video": "v01", "role": "提示", "text": "证据其一 · 账册原件", "speak": false, "voice": null },
+
+    { "id": "v02_01", "video": "v02", "role": "旁白", "text": "坊市身份 · 三", "speak": false, "voice": null },
+    { "id": "v02_02", "video": "v02", "role": "夜娘", "text": "有人想买你的沉默", "speak": false, "voice": null },
+    { "id": "v02_03", "video": "v02", "role": "提示", "text": "证据其二 · 天衡司受贿录", "speak": false, "voice": null },
+
+    { "id": "v03_01", "video": "v03", "role": "旁白", "text": "三方并列，各有其价", "speak": false, "voice": null },
+    { "id": "v03_02", "video": "v03", "role": "旁白", "text": "鬼市酬劳厚，业障亦深", "speak": false, "voice": null },
+    { "id": "v03_03", "video": "v03", "role": "提示", "text": "证据其三 · 魔门债据", "speak": false, "voice": null },
+
+    { "id": "v04_01", "video": "v04", "role": "旁白", "text": "三证俱全", "speak": false, "voice": null },
+    { "id": "v04_02", "video": "v04", "role": "柳瓢", "text": "证人已到", "speak": false, "voice": null },
+    { "id": "v04_03", "video": "v04", "role": "旁白", "text": "听证，须你亲手叩门", "speak": false, "voice": null },
+
+    { "id": "v05_01", "video": "v05", "role": "旁白", "text": "仙盟听证", "speak": true, "voice": "narrator" },
+    { "id": "v05_02", "video": "v05", "role": "旁白", "text": "账册、受贿录、债据", "speak": true, "voice": "narrator" },
+    { "id": "v05_03", "video": "v05", "role": "柳瓢", "text": "三物在此，字字有据", "speak": true, "voice": "liupiao" },
+    { "id": "v05_04", "video": "v05", "role": "旁白", "text": "玄真、赵平，具在席", "speak": true, "voice": "narrator" },
+    { "id": "v05_05", "video": "v05", "role": "旁白", "text": "夜娘在门外，不发一言", "speak": true, "voice": "narrator" },
+    { "id": "v05_06", "video": "v05", "role": "旁白", "text": "天衡司，缺席", "speak": true, "voice": "narrator" },
+    { "id": "v05_07", "video": "v05", "role": "旁白", "text": "因果至此，四条路", "speak": true, "voice": "narrator" },
+    { "id": "v05_08", "video": "v05", "role": "旁白", "text": "结局，由你落笔", "speak": true, "voice": "narrator" },
+
+    { "id": "v06_01", "video": "v06", "role": "玄真", "text": "此案，还你清白", "speak": true, "voice": "xuanzhen" },
+    { "id": "v06_02", "video": "v06", "role": "提示", "text": "洗冤昭雪", "speak": false, "voice": null },
+
+    { "id": "v07_01", "video": "v07", "role": "柳瓢", "text": "这市，该有你的名字", "speak": true, "voice": "liupiao" },
+    { "id": "v07_02", "video": "v07", "role": "旁白", "text": "一坊，成市", "speak": true, "voice": "narrator" },
+    { "id": "v07_03", "video": "v07", "role": "提示", "text": "建市立坊", "speak": false, "voice": null },
+
+    { "id": "v08_01", "video": "v08", "role": "夜娘", "text": "这条道，没有回头路", "speak": true, "voice": "yeniang" },
+    { "id": "v08_02", "video": "v08", "role": "提示", "text": "投魔问道", "speak": false, "voice": null },
+
+    { "id": "v09_01", "video": "v09", "role": "玄真", "text": "仙盟，等你很久了", "speak": true, "voice": "xuanzhen" },
+    { "id": "v09_02", "video": "v09", "role": "提示", "text": "飞升仙盟", "speak": false, "voice": null },
+
+    { "id": "v10_01", "video": "v10", "role": "阿墨", "text": "那就明日再议吧", "speak": true, "voice": "amo" },
+    { "id": "v10_02", "video": "v10", "role": "提示", "text": "残账未清", "speak": false, "voice": null },
+
+    { "id": "v11_01", "video": "v11", "role": "旁白", "text": "月蚀天晦，业障自生", "speak": false, "voice": null },
+    { "id": "v12_01", "video": "v12", "role": "旁白", "text": "天衡上门，破财或忍痛", "speak": false, "voice": null },
+    { "id": "v13_01", "video": "v13", "role": "提示", "text": "证据其二 · 天衡司受贿录", "speak": false, "voice": null },
+    { "id": "v14_01", "video": "v14", "role": "旁白", "text": "黑市开，事亦多", "speak": false, "voice": null },
+    { "id": "v15_01", "video": "v15", "role": "阿墨", "text": "这丹……有点脾气", "speak": false, "voice": null },
+    { "id": "v16_01", "video": "v16", "role": "旁白", "text": "路远，劫多，货要紧", "speak": false, "voice": null }
+  ]
+}

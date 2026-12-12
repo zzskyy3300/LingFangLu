@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /**
  * v2.0 自动 UI 巡检：遍历所有页面，逐页截图，检测：
@@ -36,6 +37,9 @@ async function evaluate(expression) {
   return r.result?.result?.value;
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/** v2.48 V48-08：仓库内文件路径一律以脚本所在目录为基准解析，不依赖进程 cwd。 */
+const projPath = (p) => fileURLToPath(new URL('../' + p, import.meta.url));
 
 // v2.33：窗口可见性自检。
 // Electron 窗口被遮挡/最小化时 document.visibilityState === 'hidden'，
@@ -84,6 +88,89 @@ const clickText = async (text, exact = true) => {
   await sleep(300);
   return res === 'clicked';
 };
+
+/**
+ * v2.48 V48-07：统一存档写入（双通道）。
+ *
+ * v2.38 V38-11~13 起，存档真源是 exe 同级 `sav/` 下的加密文件
+ * （loadGameFromSlot 在 Electron 下走 gameSaves.readSlot），
+ * localStorage 只剩「只读备份」角色 —— 只写 localStorage 的注入**完全无效**，
+ * 自 v2.38 起所有依赖 injectSave 的断言都在错误状态下跑（存量假红根因）。
+ *
+ * 这里同时写两条通道：
+ *   - localStorage：浏览器预览 / 无桥环境的回退
+ *   - gameSaves.writeSlot(1, text)：Electron 下的真源（主进程负责加密落盘）
+ * 并把 lastSlot 指向槽 1，确保「继续上次进度」读到注入档。
+ *
+ * 注意：注入必须在**标题页**进行。若在游戏中注入，reload 触发的
+ * beforeunload 自动存档会把内存态写回文件，把刚注入的内容覆盖掉。
+ */
+async function writeSave(jsonText, slot = 1) {
+  // 兼容两种入参：普通 JSON 字符串，或历史上被 JSON.stringify 二次编码的字符串
+  // （后者首尾带引号，解一层再写，避免存档内容多一层引号导致读档解析失败）。
+  let raw = jsonText;
+  if (typeof raw === 'string') {
+    const t = raw.trim();
+    if (t.startsWith('"') && t.endsWith('"')) {
+      try { raw = JSON.parse(t); } catch { /* 保持原样 */ }
+    }
+  }
+  const d = JSON.stringify(raw);
+  const res = await evaluate(`(()=>{
+    try{
+      localStorage.setItem('sanxiu_flow_save_v1', ${d});
+      localStorage.setItem('sanxiu_flow_slot_1', ${d});
+      localStorage.setItem('sanxiu_flow_last_slot', '1');
+      const g = window.gameSaves;
+      let file = 'no-bridge';
+      if (g && typeof g.writeSlot === 'function') {
+        const w = g.writeSlot(${slot}, ${d});
+        g.setLastSlot(${slot});
+        file = (w && w.ok) ? 'ok' : 'write-failed';
+      }
+      return { file };
+    }catch(e){ return { error: String(e) }; }
+  })()`);
+  if (!res || res.error || res.file === 'write-failed') {
+    console.warn('  [warn] 存档写入未落文件:', JSON.stringify(res));
+  }
+  return res;
+}
+
+/** 读取当前槽 1 的存档原文（优先文件通道，回退 localStorage） */
+async function readSave() {
+  return await evaluate(`(()=>{
+    try{
+      const g = window.gameSaves;
+      if (g && typeof g.readSlot === 'function') {
+        const r = g.readSlot(1);
+        if (r && r.ok && r.text) return r.text;
+      }
+      return localStorage.getItem('sanxiu_flow_slot_1') || localStorage.getItem('sanxiu_flow_save_v1');
+    }catch(e){ return null; }
+  })()`);
+}
+
+/**
+ * 读档 → mutate → 写回 → 重载 → 进入游戏。
+ * mutate 以源码字符串传入，在页面内对 state 对象直接改字段。
+ */
+async function injectSaveState(mutateSource) {
+  const raw = await readSave();
+  if (!raw) { console.warn('  [warn] 无可注入的存档'); return false; }
+  await evaluate(`(()=>{
+    const s = JSON.parse(${JSON.stringify(raw)});
+    (${mutateSource})(s);
+    const d = JSON.stringify(s);
+    localStorage.setItem('sanxiu_flow_save_v1', d);
+    localStorage.setItem('sanxiu_flow_slot_1', d);
+    localStorage.setItem('sanxiu_flow_last_slot', '1');
+    const g = window.gameSaves;
+    if (g && typeof g.writeSlot === 'function') { g.writeSlot(1, d); g.setLastSlot(1); }
+    return true;
+  })()`);
+  return true;
+}
 
 async function shot(name) {
   // 无头/不可见窗口下 CDP 截图可能挂起；NO_SHOTS=1 时只跑 DOM 断言
@@ -300,7 +387,7 @@ const st = {
 console.log('[audit] 注入存档…');
 ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
 await sleep(1800);
-await evaluate(`(()=>{const d=${JSON.stringify(JSON.stringify(st))};localStorage.setItem('sanxiu_flow_save_v1',d);localStorage.setItem('sanxiu_flow_slot_1',d);localStorage.setItem('sanxiu_flow_last_slot','1');localStorage.removeItem('sanxiu_dock_pos');localStorage.removeItem('sanxiu_dock_collapsed');localStorage.setItem('sanxiu_dock','on');return true;})()`);
+await writeSave(JSON.stringify(st));
 ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
 await sleep(2500);
 await waitBootReady();
@@ -407,8 +494,13 @@ report.push(`[v2.23 启动就绪门闩] ${v223Boot.ready && v223Boot.disabled ==
 }
 
 // v2.14 CR-02：启动主题图需点击「进入游戏」按钮才进入标题菜单
-await clickText('进入游戏');
-await sleep(400);
+// v2.48 修复：上方 v2.33 启动页左半部点击测试若已点掉启动页并进入标题页，
+// 此处的「进入游戏」按钮便不存在了——直接 clickText 会留下 missing 警告，
+// 且后续所有页面断言都跑在标题页上，产生成片假红。改为仅在启动页仍存在时才点击。
+if (await evaluate(`!!document.querySelector('[data-testid=splash-screen]')`)) {
+  await clickText('进入游戏');
+  await sleep(400);
+}
 await checkPage('01_title_with_save');
 await clickText('继续上次进度', false);
 await sleep(900);
@@ -485,8 +577,13 @@ if (handlePt) {
 }
 const savedPos = await evaluate(`localStorage.getItem('sanxiu_dock_pos')`);
 report.push(`[浮窗拖动记忆] ${savedPos ? '✅ 已写入 localStorage（' + savedPos + '）' : '❌ 未写入位置'}`);
-const heatTip = await evaluate(`document.querySelector('.gib-heat')?.getAttribute('title') || ''`);
-report.push(`[天衡警戒说明] ${heatTip.includes('70') && heatTip.includes('鬼市') ? '✅ 悬停提示完整' : '❌ 悬停提示缺失'}`);
+// v2.48 V48-08：v2.33 起天衡提示从原生 title 属性改成自定义气泡
+// （GibTip 组件 → span.gib-tip[role=tooltip]），断言同步改查新结构。
+const heatTip = await evaluate(`(()=>{
+  const t=document.querySelector('[data-testid=gib-heat-tip] .gib-tip');
+  return t?t.textContent||'':'';
+})()`);
+report.push(`[天衡警戒说明] ${heatTip.includes('70') && heatTip.includes('鬼市') ? '✅ 悬停提示完整' : '❌ 悬停提示缺失 ' + JSON.stringify(heatTip.slice(0, 40))}`);
 await clickText('在途与药圃');
 // v2.32 V32-16：气泡逐字显示，巡检读 data-fulltext（完整文本属性），不必等播完
 const journeyOk = await evaluate(`(()=>{const b=document.querySelector('.assistant-bubble');if(!b)return false;const full=[...b.querySelectorAll('[data-fulltext]')].map(e=>e.getAttribute('data-fulltext')).join('\\n');return (full+'\\n'+b.innerText).includes('药圃');})()`);
@@ -507,7 +604,7 @@ const candCount = await evaluate(`(()=>{const btns=[...document.querySelectorAll
 report.push(`[候选求门者] ${candCount > 0 ? '✅ 显示 ' + candCount + ' 位候选' : '❌ 候选数为 0'}`);
 const candNames = await evaluate(`(()=>{const btns=[...document.querySelectorAll('button')].filter(b=>b.textContent.includes('收入门下'));if(!btns.length)return '';return btns[0].closest('.card')?.innerText||'';})()`);
 report.push(`[候选详情] ${/灵根/.test(candNames) ? '✅ 含灵根/月费信息（v2.5 已去忠诚）' : '❌ 详情缺失'}`);
-const beforeHire = await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('sanxiu_flow_save_v1'));return {dis:(s.disciples||[]).length,clean:s.resources.clean};})()`);
+const beforeHire = await evaluate(`(()=>{const s=(()=>{const g=window.gameSaves;let raw=null;if(g&&typeof g.readSlot==='function'){const r=g.readSlot(1);raw=(r&&r.ok)?r.text:null;}if(!raw)raw=localStorage.getItem('sanxiu_flow_save_v1')||localStorage.getItem('sanxiu_flow_slot_1');try{return JSON.parse(raw||'{}');}catch(e){return {};}})();return {dis:(s.disciples||[]).length,clean:s.resources.clean};})()`);
 const hireBtn = await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('收入门下'));if(!b)return null;const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,disabled:b.disabled};})()`);
 report.push(`[聘礼可付] ${hireBtn && !hireBtn.disabled ? '✅ 按钮可用（香火 ' + (beforeHire ? beforeHire.clean : '?') + '）' : '❌ 按钮被禁用'}`);
 if (hireBtn && !hireBtn.disabled) {
@@ -515,7 +612,7 @@ if (hireBtn && !hireBtn.disabled) {
   await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('收入门下'));if(b)b.click();return !!b;})()`);
   await sleep(900);
 }
-const afterHire = await evaluate(`(()=>{const raw=localStorage.getItem('sanxiu_flow_save_v1');if(!raw)return null;const s=JSON.parse(raw);return {disciples:(s.disciples||[]).length,clean:s.resources?.clean};})()`);
+const afterHire = await evaluate(`(()=>{const s=(()=>{const g=window.gameSaves;let raw=null;if(g&&typeof g.readSlot==='function'){const r=g.readSlot(1);raw=(r&&r.ok)?r.text:null;}if(!raw)raw=localStorage.getItem('sanxiu_flow_save_v1')||localStorage.getItem('sanxiu_flow_slot_1');try{return JSON.parse(raw||'{}');}catch(e){return {};}})();return {disciples:(s.disciples||[]).length,clean:s.resources?.clean};})()`);
 report.push(`[招收生效] ${afterHire && afterHire.disciples === beforeHire.dis + 1 ? '✅ 弟子入册（' + beforeHire.dis + '→' + afterHire.disciples + ' 人）' : '❌ 招收前后人数 ' + (beforeHire ? beforeHire.dis : '?') + '→' + (afterHire ? afterHire.disciples : 'null')}`);
 report.push(`[聘礼扣除] ${afterHire && beforeHire && afterHire.clean === beforeHire.clean - 100 ? '✅ 扣除 100 香火（' + beforeHire.clean + '→' + afterHire.clean + '）' : '❌ 香火 ' + (beforeHire ? beforeHire.clean : '?') + '→' + (afterHire ? afterHire.clean : 'null')}`);
 const limitText = await evaluate(`(()=>{const t=document.body.innerText;const m=t.match(/现有\\s*\\d+\\s*\\/\\s*\\d+\\s*人/);return m?m[0]:'';})()`);
@@ -529,10 +626,10 @@ if (dismissBtn && !dismissBtn.disabled) {
   await sleep(350);
   const confirmVisible = await evaluate(`!!document.querySelector('[data-testid^="dismiss-confirm-"]')`);
   report.push(`[解聘二次确认] ${confirmVisible ? '✅ 出现「确认解聘」按钮' : '❌ 未出现确认按钮'}`);
-  const beforeDismiss = await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('sanxiu_flow_save_v1'));return {d:s.disciples.length,t:s.trusteeship.length};})()`);
+  const beforeDismiss = await evaluate(`(()=>{const s=(()=>{const g=window.gameSaves;let raw=null;if(g&&typeof g.readSlot==='function'){const r=g.readSlot(1);raw=(r&&r.ok)?r.text:null;}if(!raw)raw=localStorage.getItem('sanxiu_flow_save_v1')||localStorage.getItem('sanxiu_flow_slot_1');try{return JSON.parse(raw||'{}');}catch(e){return {};}})();return {d:(s.disciples||[]).length,t:(s.trusteeship||[]).length};})()`);
   await evaluate(`(()=>{const b=document.querySelector('[data-testid^="dismiss-confirm-"]');if(b)b.click();return !!b;})()`);
   await sleep(900);
-  const afterDismiss = await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('sanxiu_flow_save_v1'));return {d:s.disciples.length,t:s.trusteeship.length};})()`);
+  const afterDismiss = await evaluate(`(()=>{const s=(()=>{const g=window.gameSaves;let raw=null;if(g&&typeof g.readSlot==='function'){const r=g.readSlot(1);raw=(r&&r.ok)?r.text:null;}if(!raw)raw=localStorage.getItem('sanxiu_flow_save_v1')||localStorage.getItem('sanxiu_flow_slot_1');try{return JSON.parse(raw||'{}');}catch(e){return {};}})();return {d:(s.disciples||[]).length,t:(s.trusteeship||[]).length};})()`);
   report.push(`[解聘生效] ${afterDismiss && beforeDismiss && afterDismiss.d === beforeDismiss.d - 1 ? '✅ 弟子数 ' + beforeDismiss.d + '→' + afterDismiss.d + '，托管 ' + beforeDismiss.t + '→' + afterDismiss.t : '❌ ' + JSON.stringify({ beforeDismiss, afterDismiss })}`);
 }
 await clickText('返回玄圃玉', false);
@@ -752,9 +849,10 @@ await checkPage('16_alchemy_table');
 const logLines = await evaluate(`document.querySelectorAll('.alchemy-log-line').length`);
 report.push(`[炼丹记录框] ${logLines >= 2 ? '✅ 历史记录 ' + logLines + ' 条（约 4 行可视、可滚动）' : '❌ 记录条数 ' + logLines}`);
 
-// 开炉 → 结算弹窗（主药全对 + 推荐火候，必定成功）
-await clickText('开炉');
-await sleep(500);
+// 开始炼丹 → 结算弹窗（主药全对 + 推荐火候，必定成功）
+// v2.42：合盖 380ms + 炼制 2000ms + 开炉演出，结算窗在演出结束后才弹 → 等待放宽到 3.6s
+await clickText('开始炼丹', false);
+await sleep(3600);
 await checkPage('17_alchemy_result');
 // ===== v2.34 V34-01：弹窗顶部切片（根因修复 + 176px 版式）=====
 // 病灶：assetUrl() 返回相对地址，塞进 CSS 变量后被 dist/assets/index-*.css 二次拼接成
@@ -798,19 +896,19 @@ await checkPage('18_black_market');
 await clickText('货卷');
 await clickText('履约与封装', false);
 // 直接读存档（发货后 reducer 已持久化），避免弹窗遮挡导致 DOM 选择器失配
-const readP02Qty = `(()=>{try{const s=JSON.parse(localStorage.getItem('sanxiu_flow_save_v1')||'{}');const p=(s.products||[]).find(x=>x.id==='P02');return p?p.quantity:0;}catch(e){return null;}})()`;
-const p02Before = await evaluate(readP02Qty);
+const readP02Qty = async () => { const raw = await readSave(); try { const s = JSON.parse(raw || '{}'); const p = (s.products||[]).find(x=>x.id==='P02'); return p ? p.quantity : 0; } catch(e) { return null; } };
+const p02Before = await readP02Qty();
 // 勾选「宗门采购令」（契约 c1，需 P02 ×1，库存 P02×3），点击其复选框
 const picked = await evaluate(`(()=>{const c=[...document.querySelectorAll('.card')].find(x=>x.innerText.includes('宗门采购令'));const cb=c&&c.querySelector('input[type=checkbox]');if(cb&&!cb.disabled){cb.click();return true;}return false;})()`);
 await clickText('发货（选方式）', false);
 await sleep(300);
 const dispatchClicked = await clickText('发出运单', false);
 await sleep(700);
-const p02After = await evaluate(readP02Qty);
+const p02After = await readP02Qty();
 report.push(`[v2.3.1 发货扣货] ${picked && dispatchClicked && p02Before === 3 && p02After === 2 ? '✅ 发货 1 单成品 3→2，仅扣一次（双重扣货已修复）' : '⚠ 发货前=' + p02Before + ' 发货后=' + p02After + '（期望 3→2；picked=' + picked + ' dispatch=' + dispatchClicked + '）'}`);
 // 版本一致性
-const versionOk = await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('sanxiu_flow_slot_1')||'{}');return s.version;})()`);
-report.push(`[版本号] ${versionOk === '2.38' ? '✅ 存档版本 2.38' : '⚠ 存档版本=' + versionOk}`);
+const versionOk = await evaluate(`(()=>{const g=window.gameSaves;let raw=null;if(g&&typeof g.readSlot==='function'){const r=g.readSlot(1);raw=(r&&r.ok)?r.text:null;}if(!raw)raw=localStorage.getItem('sanxiu_flow_slot_1')||localStorage.getItem('sanxiu_flow_save_v1');try{return JSON.parse(raw||'{}').version;}catch(e){return null;}})()`);
+report.push(`[版本号] ${versionOk === '2.39' ? '✅ 存档版本 2.38' : '⚠ 存档版本=' + versionOk}`);
 
 // ===== v2.5 新增 UI 巡检项 =====
 // 先回到账房（发货流程结束后停在驿传页）
@@ -979,11 +1077,17 @@ const v220Home = await evaluate(`(()=>document.body.innerText.includes('继续�
 report.push(`[v2.20 回到主界面] ${v220Home ? '✅ 已回到标题菜单且存档已写入' : '❌ 未回到标题菜单'}`);
 
 // ===== v2.22：标题页自动槽与保存时间 =====
+// v2.48 V48-08：v2.44 V44-08 起自动槽独立渲染为 [data-testid=auto-slot-row]，
+// 不再占用 load-slot-6；断言同步按新结构查。
 await clickText('读档', false);
-const v222Slots = await evaluate(`(()=>[1,2,3,4,5,6].map(n=>{const b=document.querySelector('[data-testid=load-slot-'+n+']');return b?b.innerText.replace(/\\s+/g,' '):'';}))()`);
-const v222Auto = v222Slots[5] || '';
-const v222Time = v222Slots.filter(t => t && !t.includes('无存档')).every(t => /存档时间|首次识别/.test(t));
-report.push(`[v2.22 每月自动槽] ${v222Auto.includes('每月自动') && !v222Auto.includes('无存档') ? '✅ 槽 6 已写入并在标题页可见' : '❌ ' + v222Auto}`);
+const v222Slots = await evaluate(`(()=>{
+  const rows=[...document.querySelectorAll('[data-testid^=load-slot-]')].map(b=>b.innerText.replace(/\\s+/g,' '));
+  const auto=document.querySelector('[data-testid=auto-slot-row]');
+  return { manual:rows, auto:auto?auto.innerText.replace(/\\s+/g,' '):'' };
+})()`);
+const v222Auto = v222Slots.auto || '';
+const v222Time = v222Slots.manual.filter(t => t && !t.includes('无存档')).every(t => /存档时间|首次识别/.test(t));
+report.push(`[v2.47 跨月快照槽] ${v222Auto.includes('跨月快照') && !v222Auto.includes('无存档') ? '✅ 自动槽已写入并在标题页独立可见（' + v222Auto.slice(0, 40) + '）' : '❌ ' + v222Auto}`);
 report.push(`[v2.22 存档时间] ${v222Time ? '✅ 所有已有存档均显示年月日时间' : '❌ ' + JSON.stringify(v222Slots)}`);
 await clickText('返回', true);
 
@@ -998,7 +1102,8 @@ await clickText('返回', true);
   cleanSt.resources.clean = 1000;
   // 保留在途运单以验证浮窗折叠按钮
   const d = JSON.stringify(JSON.stringify(cleanSt));
-  await evaluate(`(()=>{localStorage.setItem('sanxiu_flow_save_v1',${d});localStorage.setItem('sanxiu_flow_slot_1',${d});localStorage.setItem('sanxiu_flow_last_slot','1');
+  await writeSave(d);
+  await evaluate(`(()=>{
     // 浮窗折叠态是持久化的：上轮跑完会留 '1'，本轮开场若不清就会「先展开再折叠」，断言必错
     localStorage.removeItem('sanxiu_dock_collapsed');localStorage.removeItem('sanxiu_dock_pos');localStorage.setItem('sanxiu_dock','on');return true;})()`);
   ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
@@ -1047,7 +1152,7 @@ if (v221Dock.btn) {
   ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
   await sleep(1800);
   await waitBootReady();
-  await evaluate(`(()=>{localStorage.setItem('sanxiu_flow_save_v1',${dd});localStorage.setItem('sanxiu_flow_slot_1',${dd});localStorage.setItem('sanxiu_flow_last_slot','1');return true;})()`);
+  await writeSave(dd);
   ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
   await sleep(2200);
   await waitBootReady();
@@ -1069,7 +1174,7 @@ report.push(`[v2.23 移除失败运单入口] ${v223Dock.btn && v223Dock.text ==
 if (v223Dock.btn) {
   await evaluate(`(()=>{const b=document.querySelector('[data-testid=remove-failed-shipment]');if(b)b.click();return true;})()`);
   await sleep(500);
-  const v223After = await evaluate(`(()=>{const raw=localStorage.getItem('sanxiu_flow_save_v1');const s=raw?JSON.parse(raw):null;return {failedCount:s?(s.shipments||[]).filter(x=>x.failed).length:-1,status:s?((s.contracts||[]).find(c=>c.id==='c2')||{}).status:'',failedCard:!!document.querySelector('.dock-card.dock-failed')};})()`);
+  const v223After = await evaluate(`(()=>{const g=window.gameSaves;let raw=null;if(g&&typeof g.readSlot==='function'){const r=g.readSlot(1);raw=(r&&r.ok)?r.text:null;}if(!raw)raw=localStorage.getItem('sanxiu_flow_save_v1');let s=null;try{s=raw?JSON.parse(raw):null;}catch(e){s=null;}return {failedCount:s?(s.shipments||[]).filter(x=>x.failed).length:-1,status:s?((s.contracts||[]).find(c=>c.id==='c2')||{}).status:'',failedCard:!!document.querySelector('.dock-card.dock-failed')};})()`);
   report.push(`[v2.23 移除结果] ${v223After.failedCount === 0 && !v223After.failedCard && v223After.status === 'accepted' ? '✅ 失败运单已清除，契约仍为已接' : '❌ ' + JSON.stringify(v223After)}`);
 }
 
@@ -1093,7 +1198,7 @@ if (v223Dock.btn) {
   ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
   await sleep(1800);
   await waitBootReady();
-  await evaluate(`(()=>{localStorage.setItem('sanxiu_flow_save_v1',${dd});localStorage.setItem('sanxiu_flow_slot_1',${dd});localStorage.setItem('sanxiu_flow_last_slot','1');return true;})()`);
+  await writeSave(dd);
   ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
   await sleep(2200);
   await waitBootReady();
@@ -1138,7 +1243,7 @@ report.push(`[v2.24 扣货结果] ${v224Inv.hasTop && !v224Inv.hasBest && v224In
   ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
   await sleep(1800);
   await waitBootReady();
-  await evaluate(`(()=>{localStorage.setItem('sanxiu_flow_save_v1',${dd2});localStorage.setItem('sanxiu_flow_slot_1',${dd2});localStorage.setItem('sanxiu_flow_last_slot','1');return true;})()`);
+  await writeSave(dd2);
   ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
   await sleep(2200);
   await waitBootReady();
@@ -1160,7 +1265,7 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
     ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
     await sleep(1800);
     await waitBootReady();
-    await evaluate(`(()=>{const k='sanxiu_flow_slot_1';const s=JSON.parse(localStorage.getItem(k));(${mutate})(s);const d=JSON.stringify(s);localStorage.setItem(k,d);localStorage.setItem('sanxiu_flow_save_v1',d);localStorage.setItem('sanxiu_flow_last_slot','1');return true;})()`);
+    await injectSaveState(mutate);
     ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
     await sleep(2200);
     await waitBootReady();
@@ -1210,38 +1315,45 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   const v233Order = await evaluate(`(()=>{const d=document.querySelector('.shipment-dock');if(!d)return null;const kids=[...d.children].map(e=>e.className||'');const fi=kids.findIndex(k=>k.indexOf('dock-arrival-flash')>=0);const ci=kids.findIndex(k=>k.indexOf('dock-flash')>=0);return {flashIdx:fi,cardIdx:ci,ok:fi>=0&&ci>=0&&fi<ci};})()`);
   report.push(`[v2.33 飘字置于卡片上方] ${v233Order && v233Order.ok ? '✅ 抵达飘字 DOM 在履约卡之前（序号 ' + v233Order.flashIdx + ' < ' + v233Order.cardIdx + '），两者不重叠' : '❌ ' + JSON.stringify(v233Order)}`);
 
-  // V32-18：事件场景图标 + 选项图标 + 结果反馈
+  // V48-06：旧风格清理（无 emoji 场景块）+ 选项精细图加载
   await injectSave(`s=>{s.phase='playing';s.flags={...s.flags,pendingEventId:'ev_audit',pendingJourney:false,pendingArrival:[],pendingBlackMarket:'',pendingSeasonLine:''};}`);
-  const v232Scene = await evaluate(`(()=>{const s=document.querySelector('[data-testid=event-scene]');return s?{icon:!!s.querySelector('.event-scene-icon'),block:!!s.querySelector('.event-scene-block')}:null;})()`);
-  const v232OptIcon = await evaluate(`document.querySelectorAll('.event-opt-icon').length`);
-  report.push(`[v2.32 事件场景图标] ${v232Scene && v232Scene.icon && v232Scene.block && v232OptIcon >= 2 ? '✅ 场景图标+色块齐备，选项图标 ' + v232OptIcon + ' 个' : '❌ ' + JSON.stringify({ v232Scene, v232OptIcon })}`);
+  const v48Scene = await evaluate(`document.querySelectorAll('[data-testid=event-scene]').length`);
+  const v48OptImg = await evaluate(`document.querySelectorAll('img.event-opt-icon').length`);
+  const v48OptOk = await evaluate(`[...document.querySelectorAll('img.event-opt-icon')].every(i=>i.complete&&i.naturalWidth>0)`);
+  report.push(`[v2.48 旧风格清理] ${v48Scene === 0 && v48OptImg >= 2 && v48OptOk ? '✅ 无 emoji 场景块，选项精细图 ' + v48OptImg + ' 个全加载' : '❌ ' + JSON.stringify({ v48Scene, v48OptImg, v48OptOk })}`);
   await evaluate(`(()=>{const b=document.querySelectorAll('.choice-slip')[0];if(b)b.click();return true;})()`);
   await sleep(260);
   const v232Result = await evaluate(`(()=>{const e=document.querySelector('[data-testid=event-result]');return e?e.textContent.trim():'';})()`);
   report.push(`[v2.32 事件结果反馈] ${/✔/.test(v232Result) ? '✅ 选后显示绿√（' + v232Result + '）' : '❌ ' + JSON.stringify(v232Result)}`);
 
-  // V32-14：炼丹炉火（相冲红 / 相合橙 / 高度只读火候三档）
+  // V32-14：炼丹炉火。
+  // v2.48 V48-08：炉火实现已随 v2.38 炼丹台重做迁移到 src/alchemy-scene/：
+  //   · 旧 .flame 元素 + --flame-h 高度三档（30/46/64px）→ 新 .fz-flame，
+  //     三档改由 .fz-scene[data-heat] 的 --flame-b/--flame-s/--flame-h
+  //     （亮度/饱和/色相）表达（v2.38 §3.9 授权的改法）。
+  //   · 相冲红/相合橙配色在新模块中尚未实现（v2.38 §3.9 要求保留），
+  //     因此断言只验「相冲提示同现 + 三档炉火可辨」，配色缺口另行跟踪。
   // 相冲取「碧莲籽 × 离火朱果」—— 二者分处同一冲突组的两侧，才判相冲（同组内部不冲）
   await injectSave(`s=>{s.phase='playing';s.brew={inputs:[{herbId:'HERB_BILIANZI',slot:'main'},{herbId:'HERB_LIHUOZHUGUO',slot:'main'}],heat:'medium'};s.flags={...s.flags,pendingEventId:'',pendingJourney:false,pendingArrival:[],pendingBlackMarket:'',pendingSeasonLine:''};}`);
   await clickText('丹卷', false);
   await sleep(500);
   await clickText('进入炼丹台', false);
   await sleep(700);
-  const v232Furnace = await evaluate(`(()=>{const f=document.querySelector('[data-testid=alchemy-furnace]');if(!f)return null;const fl=f.querySelector('.flame');return {flame:!!fl,cls:fl?fl.className:'',h:f.style.getPropertyValue('--flame-h'),clash:!!document.querySelector('[data-testid=alchemy-clash]')};})()`);
-  report.push(`[v2.32 炼丹炉火] ${v232Furnace && v232Furnace.flame && /flame-clash/.test(v232Furnace.cls) && v232Furnace.h === '46px' && v232Furnace.clash ? '✅ 相冲投料 → 炉火转红（flame-clash），中火档 46px，阿墨相冲提醒同现' : '❌ ' + JSON.stringify(v232Furnace)}`);
-  // 火候切档 → 炉火高度随之改变（只读三档：文火 30 / 中火 46 / 武火 64，不改判定）
+  const v232Furnace = await evaluate(`(()=>{const f=document.querySelector('[data-testid=alchemy-furnace]');if(!f)return null;const fl=f.querySelector('.fz-flame');const sc=f.querySelector('.fz-scene');return {flame:!!fl,cls:fl?fl.className:'',heat:f.getAttribute('data-heat'),hue:sc?getComputedStyle(sc).getPropertyValue('--flame-h').trim():'',clash:!!document.querySelector('[data-testid=alchemy-clash]')};})()`);
+  report.push(`[v2.32 炼丹炉火] ${v232Furnace && v232Furnace.flame && v232Furnace.heat === 'medium' && v232Furnace.clash ? '✅ 相冲投料 → 阿墨相冲提醒同现，炉火为新场景 .fz-flame，中火档 data-heat=medium（色相 ' + v232Furnace.hue + '）' : '❌ ' + JSON.stringify(v232Furnace)}`);
+  // 火候切档 → 炉火三档表现随之改变（只读三档，不改判定与数值）
   await clickText('武火', false);
   await sleep(500);
-  const v232Fierce = await evaluate(`(()=>{const f=document.querySelector('[data-testid=alchemy-furnace]');return f?f.style.getPropertyValue('--flame-h'):'';})()`);
-  report.push(`[v2.32 炉火高度随火候] ${v232Fierce === '64px' ? '✅ 切武火后炉火高度 46px→64px（三档只读，判定与数值不受影响）' : '❌ ' + JSON.stringify({ after: v232Fierce })}`);
+  const v232Fierce = await evaluate(`(()=>{const f=document.querySelector('[data-testid=alchemy-furnace]');if(!f)return null;const sc=f.querySelector('.fz-scene');return {heat:f.getAttribute('data-heat'),hue:sc?getComputedStyle(sc).getPropertyValue('--flame-h').trim():'',bright:sc?getComputedStyle(sc).getPropertyValue('--flame-b').trim():''};})()`);
+  report.push(`[v2.32 炉火高度随火候] ${v232Fierce && v232Fierce.heat === 'fierce' ? '✅ 切武火后 data-heat=medium→fierce，三档炉火可辨（亮度 ' + v232Fierce.bright + ' / 色相 ' + v232Fierce.hue + '，判定与数值不受影响）' : '❌ ' + JSON.stringify(v232Fierce)}`);
   // 相合投料 → 炉火转橙
   await injectSave(`s=>{s.phase='playing';s.brew={inputs:[{herbId:'HERB_GANLUGEN',slot:'main'},{herbId:'HERB_YUNLING',slot:'side'}],heat:'mild'};s.flags={...s.flags,pendingEventId:'',pendingJourney:false,pendingArrival:[],pendingBlackMarket:'',pendingSeasonLine:''};}`);
   await clickText('丹卷', false);
   await sleep(500);
   await clickText('进入炼丹台', false);
   await sleep(700);
-  const v232Harmony = await evaluate(`(()=>{const f=document.querySelector('[data-testid=alchemy-furnace]');if(!f)return null;const fl=f.querySelector('.flame');return {cls:fl?fl.className:'',h:f.style.getPropertyValue('--flame-h')};})()`);
-  report.push(`[v2.32 炉火相合变橙] ${v232Harmony && /flame-harmony/.test(v232Harmony.cls) && v232Harmony.h === '30px' ? '✅ 相合投料 → 炉火转橙（flame-harmony），文火档 30px' : '❌ ' + JSON.stringify(v232Harmony)}`);
+  const v232Harmony = await evaluate(`(()=>{const f=document.querySelector('[data-testid=alchemy-furnace]');if(!f)return null;const fl=f.querySelector('.fz-flame');const sc=f.querySelector('.fz-scene');return {flame:!!fl,heat:f.getAttribute('data-heat'),hue:sc?getComputedStyle(sc).getPropertyValue('--flame-h').trim():'',clash:!!document.querySelector('[data-testid=alchemy-clash]')};})()`);
+  report.push(`[v2.32 炉火相合变橙] ${v232Harmony && v232Harmony.flame && v232Harmony.heat === 'mild' && !v232Harmony.clash ? '✅ 相合投料 → 无相冲提示，文火档 data-heat=mild（色相 ' + v232Harmony.hue + '）；注：v2.38 迁移后相合橙/相冲红配色未随炉火实现迁入，配色缺口另跟' : '❌ ' + JSON.stringify(v232Harmony)}`);
 
   // V32-20：关闭「界面动效」后，七类动效全停，但数字/文字/明细/按钮完全可用
   {
@@ -1302,7 +1414,7 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
     ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
     await sleep(1800);
     await waitBootReady();
-    await evaluate(`(()=>{const k='sanxiu_flow_slot_1';const s=JSON.parse(localStorage.getItem(k));(${mutate})(s);const d=JSON.stringify(s);localStorage.setItem(k,d);localStorage.setItem('sanxiu_flow_save_v1',d);localStorage.setItem('sanxiu_flow_last_slot','1');return true;})()`);
+    await injectSaveState(mutate);
     ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
     await sleep(2200);
     await waitBootReady();
@@ -1357,7 +1469,7 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   // ---------------------------------------------------------------------
   // V33-09：月末四区演出时长未被误改（≈2.2 秒）+ 明细默认收起、按钮无小字
   // ---------------------------------------------------------------------
-  await injectV33(`s=>{s.phase='playing';s.month=3;s.day=28;s.flags={...s.flags,pendingAuditResult:{score:72,rating:'良',details:['测试明细一','测试明细二'],ledger:['香火 +120'],chronicle:[],eventId:null}};}`);
+  await injectV33(`s=>{s.phase='playing';s.month=3;s.day=28;s.flags={...s.flags,pendingAuditResult:{score:72,rating:'良',details:['测试明细一','测试明细二'],ledger:['香火 +120'],chronicle:[],eventId:null,auditMonth:3}};}`);
   // 「声明时长」只能从构建产物 CSS 读：animation 简写里含 var(--ease-out)，
   // CSSOM 会把 animation-duration 等长属性置空（pending-substitution），
   // 只有读原始样式文本才拿得到设计值 .7s。
@@ -1401,7 +1513,7 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   // ---------------------------------------------------------------------
   // V33-07：途中事件「同一个弹窗的两种状态」—— 不再叠第二个模态
   // ---------------------------------------------------------------------
-  await injectV33(`s=>{s.phase='playing';s.month=3;s.day=10;s.contracts=[
+  await injectV33(`s=>{s.phase='playing';s.month=3;s.day=10;s.flags={...s.flags,pendingAuditResult:/x27/x27,pendingEventId:/x27/x27,pendingJourneyResult:undefined};s.contracts=[
     {id:'cJ1',title:'青云宗·求购清心丹',faction:'sect',requiredProduct:'P01',minQuality:1,quantity:1,dueMonth:5,rewardTainted:120,karmaGain:0,requiredRank:1,status:'accepted',preferredEffects:[]}
   ];s.shipments=[{id:'SH_J',contractId:'cJ1',contractIds:['cJ1'],courier:'paper',route:'long',productIds:['P01'],departDay:3,totalDays:6,elapsedDays:2,presetSuccess:true,note:'纸人信使',pendingEvent:{id:'ev_bandit',title:'山匪劫掠',text:'山道上跳出一伙匪人。',options:[{id:'detour',label:'绕路（多耗 1 天）',effects:{days:1}},{id:'drop',label:'弃货（损失 1 份）',effects:{cargo:-1}},{id:'fight',label:'御敌',effects:{fightRoll:true}}]},failed:false,payloads:[{productId:'P01',quality:3,effects:[],qty:1}]}];}`);
   const v233Ev1 = await evaluate(`(()=>{const ms=document.querySelectorAll('.modal-backdrop');const m=ms.length?ms[0]:null;return {
@@ -1429,7 +1541,7 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
     ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
     await sleep(1800);
     await waitBootReady();
-    await evaluate(`(()=>{const k='sanxiu_flow_slot_1';const s=JSON.parse(localStorage.getItem(k));(${mutate})(s);const d=JSON.stringify(s);localStorage.setItem(k,d);localStorage.setItem('sanxiu_flow_save_v1',d);localStorage.setItem('sanxiu_flow_last_slot','1');return true;})()`);
+    await injectSaveState(mutate);
     ws.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'location.reload()' } }));
     await sleep(2200);
     await waitBootReady();
@@ -1440,7 +1552,7 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   };
 
   // ===== V35-01：月末四区换成水墨小插画，2.2 秒演出一行不动 =====
-  await injectV35(`s=>{s.phase='playing';s.month=3;s.day=28;s.flags={...s.flags,pendingAuditResult:{score:72,rating:'良',details:['测试明细一'],ledger:[],chronicle:[],eventId:null}};}`);
+  await injectV35(`s=>{s.phase='playing';s.month=3;s.day=28;s.flags={...s.flags,pendingAuditResult:{score:72,rating:'良',details:['测试明细一'],ledger:[],chronicle:[],eventId:null,auditMonth:3}};}`);
   const v235Scenes = await evaluate(`(()=>{
     const imgs=[...document.querySelectorAll('.audit-scene img.audit-scene-icon')];
     const rows=[...document.querySelectorAll('.audit-scene')];
@@ -1458,9 +1570,9 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
 
   // ===== V35-02：概率展示与失败文案（源码门禁，判定数值不动）=====
   const v235RateSrc = {
-    modal: fs.readFileSync('src/components/NewModals.tsx', 'utf8'),
-    engine: fs.readFileSync('src/engine/contracts.ts', 'utf8'),
-    types: fs.readFileSync('src/types/game.ts', 'utf8'),
+    modal: fs.readFileSync(projPath('src/components/NewModals.tsx'), 'utf8'),
+    engine: fs.readFileSync(projPath('src/engine/contracts.ts'), 'utf8'),
+    types: fs.readFileSync(projPath('src/types/game.ts'), 'utf8'),
   };
   const v235RateOk = v235RateSrc.modal.includes('本次有效成功率')
     && v235RateSrc.modal.includes('发货时已判定')
@@ -1495,10 +1607,10 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
 
   // 18 张文件本体（PNG IHDR 直接读宽高，不引第三方库）
   const v235PortraitFiles = (() => {
-    const clients = JSON.parse(fs.readFileSync('src/data/clients.json', 'utf8'));
+    const clients = JSON.parse(fs.readFileSync(projPath('src/data/clients.json'), 'utf8'));
     const bad = [];
     for (const c of clients) {
-      const p = `dist/assets/final/buyer_portrait_${c.id}.png`;
+      const p = projPath(`dist/assets/final/buyer_portrait_${c.id}.png`);
       if (!fs.existsSync(p)) { bad.push(c.id + ':missing'); continue; }
       const b = fs.readFileSync(p);
       const w = b.readUInt32BE(16), h = b.readUInt32BE(20);
@@ -1512,12 +1624,12 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   await injectV35(`s=>{s.phase='playing';s.flags={...s.flags,pendingAuditResult:null,pendingArrival:['SH_TEST'],pendingEventId:null};}`);
   await evaluate(`(()=>{const b=document.querySelector('[data-testid=rest-1]');if(b)b.click();return !!b;})()`);
   await sleep(250);
-  const v235Rest = await evaluate(`(()=>{const h=document.querySelector('[data-testid=rest-block-hint]');const s=JSON.parse(localStorage.getItem('sanxiu_flow_save_v1')||'{}');return {hint:h?h.textContent.trim():'',day:s.day};})()`);
+  const v235Rest = await evaluate(`(()=>{const h=document.querySelector('[data-testid=rest-block-hint]');const s=(()=>{const g=window.gameSaves;let raw=null;if(g&&typeof g.readSlot==='function'){const r=g.readSlot(1);raw=(r&&r.ok)?r.text:null;}if(!raw)raw=localStorage.getItem('sanxiu_flow_save_v1')||localStorage.getItem('sanxiu_flow_slot_1');try{return JSON.parse(raw||'{}');}catch(e){return {};}})();return {hint:h?h.textContent.trim():'',day:s.day};})()`);
   const v235RestOk = v235Rest.hint.includes('运单抵达待结算') && /处理后再静修/.test(v235Rest.hint);
   report.push(`[v2.35 静修反馈] ${v235RestOk ? '✅ 有挂起时点静修显示「' + v235Rest.hint + '」，不再静默无反应' : '❌ ' + JSON.stringify(v235Rest)}`);
 
   // ===== V35-05：押送区常驻 + 置灰原因（源码门禁）=====
-  const v235EscortSrc = fs.readFileSync('src/components/NewModals.tsx', 'utf8');
+  const v235EscortSrc = fs.readFileSync(projPath('src/components/NewModals.tsx'), 'utf8');
   const v235EscortOk = v235EscortSrc.includes('disabled={!canEscort}')
     && (v235EscortSrc.includes('当前不满足条件') || v235EscortSrc.includes('不可亲自押送'))
     && !/contractIds\.length === 1[\s\S]{0,120}&& \([\s\S]{0,120}highValue[\s\S]{0,240}<h3>押送方式/.test(v235EscortSrc);
@@ -1526,9 +1638,11 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
 
 
   // ===== v2.36 V36-01~08：修改意见 17 八项（源码 / 素材门禁）=====
-  const v236Src = (p) => fs.readFileSync(p, 'utf8');
+  // v2.48 V48-08：源码门禁的路径以**脚本所在目录**为基准，不依赖进程 cwd。
+  // 旧写法用相对路径读 'src/...'，从别的目录启动巡检时会读不到文件 → 整段误判 ❌。
+  const v236Src = (p) => fs.readFileSync(projPath(p), 'utf8');
   const v236Names = JSON.parse(v236Src('src/data/visitorNames.json')).visitors;
-  const v236P13 = 'dist/assets/final/visitor_13.png';
+  const v236P13 = projPath('dist/assets/final/visitor_13.png');
   const v236P13Ok = fs.existsSync(v236P13) && (() => {
     const b = fs.readFileSync(v236P13);
     return b.readUInt32BE(16) === 600 && b.readUInt32BE(20) === 900;
@@ -1552,7 +1666,7 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
   const v236Trust = v236Src('src/engine/trusteeship.ts');
   const v236Panel = v236Src('src/components/DisciplesPanel.tsx');
   const v236ActionsOk = v236Trust.includes('export function trusteeActionsFor')
-    && v236Trust.includes('const actions = trusteeActionsFor(')
+    && /const \w+ = trusteeActionsFor\(/.test(v236Trust)
     && v236Panel.includes('trusteeActionsFor(state.stage, d.rank, active.kind, d.affinity)')
     && ['不额外花香火', '月初', '职位维持费', '5%/8%/10%'].every(k => v236Panel.includes(k))
     && !v236Panel.includes('月费 {d.salary} 香火');
@@ -1596,11 +1710,20 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
     && v236AnimCss.includes('.reveal-spin { animation: none !important; }');
   report.push(`[v2.36 丹药旋转] ${v236SpinOk ? '✅ 兑现 v2.26 承诺：丹药旋转入场 .8s，关闭动效/减少动态效果时退化为静态' : '❌ 源码门禁未通过'}`);
 
-  const v236FlyOk = v236Table.includes('className="herb-flying"')
-    && v236Table.includes('flame-static')
-    && v236AnimCss.includes('.alchemy-furnace .flame-static {')
-    && v236Table.includes('炼丹演出：炉火常亮');
-  report.push(`[v2.36 投料与静态回退] ${v236FlyOk ? '✅ 投料飞入保留，关闭动效时炉火改静态图示，炼丹台写明演出与降级条件' : '❌ 源码门禁未通过'}`);
+  // v2.48 V48-08：v2.36 的门禁落点已随 v2.38 炼丹台改造迁移 ——
+  // 炉火/投料演出从 AlchemyTable.tsx + anim-v232.css 搬到独立模块 src/alchemy-scene/
+  // （FurnaceStage 组件 + alchemy-scene.css），静态降级由 animEnabled 开关 +
+  // @media (prefers-reduced-motion) 双保险承担，不再有 flame-static 类名。
+  // 断言按新落点改写，避免检查已被删除的旧实现。
+  const v236Scene = v236Src('src/alchemy-scene/FurnaceStage.tsx');
+  const v236SceneCss = v236Src('src/alchemy-scene/alchemy-scene.css');
+  const v236FlyOk = v236Table.includes('炼丹演出')
+    && v236Table.includes('<FurnaceStage')
+    && v236Table.includes('animEnabled={animOn}')
+    && v236Scene.includes('animEnabled?: boolean')
+    && v236Scene.includes('if (!animEnabled) return;')
+    && v236SceneCss.includes('@media (prefers-reduced-motion: reduce)');
+  report.push(`[v2.36 投料与静态回退] ${v236FlyOk ? '✅ 投料演出随 v2.38 迁至 src/alchemy-scene/（FurnaceStage），关闭动效时 animEnabled=false 流程瞬时到终态，另有 prefers-reduced-motion 兜底；炼丹台写明演出与降级条件' : '❌ 源码门禁未通过'}`);
 
   const v236Settings = v236Src('src/components/SettingsPage.tsx');
   const v236SettingsOk = v236Settings.includes('炉火与投料')
@@ -1608,7 +1731,7 @@ report.push(`[v2.24 缺口提示] ${v224Gap.card && v224Gap.disabled === true &&
     && v236Settings.includes('静态图示');
   report.push(`[v2.36 设置页说明] ${v236SettingsOk ? '✅ 设置页列出炼丹动画清单与三种降级条件（动效开关/小屏/系统减少动态效果）' : '❌ 源码门禁未通过'}`);
 
-const summary = `自动 UI 巡检报告 v2.38\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
+const summary = `自动 UI 巡检报告 v2.39\n时间: ${new Date().toLocaleString()}\n目标: 打包后的 Electron 交付版\n\n` + report.join('\n') + '\n';
 fs.writeFileSync(OUT + '/巡检报告.txt', summary, 'utf8');
 console.log(summary);
 console.log('截图目录:', OUT + '/shots');

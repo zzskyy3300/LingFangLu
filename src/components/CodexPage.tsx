@@ -1,6 +1,6 @@
 import type { GameState } from '../types/game';
 import { PRODUCTS, EFFECT_NAMES_ALL, QUALITY_ALL } from '../engine/codexView';
-import { effectTooltip, qualityName, ODD_RECIPES, RECIPES, getHeat, getHerb, EVENTS } from '../engine/data';
+import { effectTooltip, qualityName, ODD_RECIPES, RECIPES, getHeat, getHerb } from '../engine/data';
 import { AssetImage } from './AssetImage';
 import { ProductIcon } from './ProductIcon';
 
@@ -97,20 +97,8 @@ export function CodexPage({ state, onBack }: Props) {
         })}
       </div>
 
-      {/* v2.37 V37-07：月末事件清单列表 —— 16 条全列，标题 + 正文 + 选项，不隐藏 */}
-      <h3 style={{ marginTop: 12 }}>月末事件（{EVENTS.length}）</h3>
-      <p className="muted">每月账期可能触发的事件与可选项，全部列出供查阅；本月实际发生哪一件，在月末账期弹窗中显示。</p>
-      <div className="grid-2">
-        {EVENTS.map(ev => (
-          <div className="card" key={ev.id}>
-            <div className="title" style={{ margin: 0 }}>{ev.title}</div>
-            <div className="meta">{ev.text}</div>
-            <div className="meta" style={{ marginTop: 4 }}>
-              {ev.options.map(o => <span key={o.id} className="recipe-pill" style={{ marginRight: 6 }}>· {o.label}</span>)}
-            </div>
-          </div>
-        ))}
-      </div>
+      {/* v2.43 V43-09：原月末事件清单（v2.37 V37-07 加入）已移除；
+          事件数据仍在 src/data/events.json 供月末账期判定，本页不再重复罗列。 */}
     </div>
   );
 }

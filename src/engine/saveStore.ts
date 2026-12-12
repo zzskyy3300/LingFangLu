@@ -22,6 +22,10 @@ interface GameSavesBridge {
   setLastSlot(n: number): WriteResult;
   existsAny(): boolean;
   migrate(payload: unknown): { ok: boolean; written: number; error?: string };
+  /** v2.44 V44-08：外部 sav 紧凑重编号；v2.45 V44-12：只读会话传 true 早退 */
+  compactSlots?(readOnly?: boolean): { ok: boolean; moved: { from: number; to: number }[]; maxSlot?: number; error?: string };
+  /** v2.45 V44-13：目录扫描，返回实际存在的手动槽号与结局槽号 */
+  listSlots?(): { ok: boolean; slots: number[]; endings: number[] };
 }
 
 declare global {
@@ -107,4 +111,28 @@ export function migrateToFiles(payload: {
   if (!b) return 0;
   try { const r = b.migrate(payload); return r && r.ok ? r.written : 0; }
   catch { return 0; }
+}
+
+/** v2.44 V44-08：外部复制 sav 后紧凑重编号；无桥/旧桥返回 ok:false
+ *  v2.45 V44-12：只读会话传入 true 时早退，绝不改动磁盘上的存档 */
+export function compactSlots(readOnly = false): { ok: boolean; moved: { from: number; to: number }[]; maxSlot?: number } {
+  if (readOnly) return { ok: false, moved: [] };
+  const b = bridge();
+  if (!b || typeof b.compactSlots !== 'function') return { ok: false, moved: [] };
+  try {
+    const r = b.compactSlots();
+    return r && r.ok ? { ok: true, moved: r.moved ?? [], maxSlot: r.maxSlot }
+      : { ok: false, moved: [] };
+  } catch { return { ok: false, moved: [] }; }
+}
+
+/** v2.45 V44-13：扫描 sav/ 目录拿到实际存在的槽号；无桥/旧桥返回空数组走降级 */
+export function listSlotNumbers(): { slots: number[]; endings: number[] } {
+  const b = bridge();
+  if (!b || typeof b.listSlots !== 'function') return { slots: [], endings: [] };
+  try {
+    const r = b.listSlots();
+    return r && r.ok ? { slots: r.slots ?? [], endings: r.endings ?? [] }
+      : { slots: [], endings: [] };
+  } catch { return { slots: [], endings: [] }; }
 }

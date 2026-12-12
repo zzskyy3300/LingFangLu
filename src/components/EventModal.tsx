@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import type { GameState, GameEvent, EventEffect } from '../types/game';
+import type { GameState, GameEvent } from '../types/game';
 import { getEvent } from '../engine/data';
-import { applyEventEffects } from '../engine/events';
+import { applyEventEffects, eventResultTone } from '../engine/events';
 import { eventArt, modalArtVar } from '../engine/newAssets';
-import { eventVisualOf, optionIconOf } from '../engine/eventVisuals';
+import { optionIconName } from '../engine/optionIcon';
+import { AssetImage } from './AssetImage';
 import { useAnim } from '../utils/prefs';
 
 interface Props {
@@ -14,27 +15,16 @@ interface Props {
 
 /**
  * v2.32 V32-18：结果倾向。
- * 优先读 effects.resultTone 显式字段（A8 拍板，16 条事件逐选项已标注）；
- * 未标注时按 effects 数值符号兜底，绝不解析 messages 中文。
+ * v2.42 V42-28：实现搬到 engine/events.ts（reducer 写结果框也要用），此处保留同名导出兼容旧引用。
  */
-export function resultToneOf(effects: EventEffect): 'good' | 'bad' {
-  if (effects.resultTone === 'good' || effects.resultTone === 'bad') return effects.resultTone;
-  const neg = (effects.tainted ?? 0) < 0 || (effects.clean ?? 0) < 0
-    || (effects.karma ?? 0) > 0 || (effects.reputation ?? 0) < 0;
-  const pos = (effects.tainted ?? 0) > 0 || (effects.clean ?? 0) > 0
-    || (effects.karma ?? 0) < 0 || (effects.reputation ?? 0) > 0 || (effects.merit ?? 0) > 0;
-  if (neg && !pos) return 'bad';
-  return 'good';
-}
+export const resultToneOf = eventResultTone;
 
 export function EventModal({ state, eventId, onResolve }: Props) {
   const ev: GameEvent | undefined = getEvent(eventId);
-  // v2.32 V32-18/20：场景图标、选项图标与结果反馈
+  // v2.48 V48-06：选项精细图标 + 结果反馈（场景 emoji/色块已清理，场景靠顶部插画自解释）
   const animOn = useAnim();
   const [pending, setPending] = useState<{ tone: 'good' | 'bad'; label: string } | null>(null);
   if (!ev) return null;
-
-  const visual = eventVisualOf(ev.id, ev.title);
 
   const handle = (optionId: string) => {
     if (pending) return;
@@ -55,11 +45,6 @@ export function EventModal({ state, eventId, onResolve }: Props) {
     <div className="modal-backdrop">
       <div className="modal" data-art="1" data-kind="event"
         style={modalArtVar(eventArt(ev.id)) as React.CSSProperties}>
-        {/* v2.32 V32-18：极简场景图标 + 色块（不改动 ev.text 与选项文案） */}
-        <div className="event-scene" data-testid="event-scene">
-          <span className="event-scene-icon" aria-hidden="true">{visual.icon}</span>
-          <span className={`event-scene-block ${visual.color}`} aria-hidden="true" />
-        </div>
         <h2>{ev.title} · 来报笺</h2>
         <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }}>{ev.text}</p>
         <div className="divider-line" />
@@ -69,7 +54,7 @@ export function EventModal({ state, eventId, onResolve }: Props) {
               data-tone={i === 0 ? 'safe' : i === ev.options.length - 1 ? 'risk' : 'neutral'}
               disabled={!!pending}
               onClick={() => handle(o.id)}>
-              <span className="event-opt-icon" aria-hidden="true">{optionIconOf(o.label)}</span>
+              <AssetImage name={optionIconName(o.label)} alt="" className="event-opt-icon" />
               {o.label}
             </button>
           ))}

@@ -3,6 +3,8 @@ import type { Dispatch } from 'react';
 import type { Action, BrewPlan, GameState } from '../types/game';
 import { ODD_RECIPES, RECIPES, getHeat, getHerb, getProductDef } from '../engine/data';
 import { buildBrewPlan, findBrewDefByCodexId } from '../engine/alchemy';
+import { InfoModal } from './InfoModal';
+import { MODAL_ART } from '../engine/newAssets';
 
 interface Props {
   state: GameState;
@@ -36,7 +38,7 @@ export function RecipeQuickBar({ state, dispatch, onPicked }: Props) {
 
   const apply = (codexId: string, autoBuy: boolean) => {
     dispatch({ type: 'APPLY_RECIPE', codexId, autoBuy });
-    setNotice(autoBuy ? '已自动购药并配好投料，点「开炉」即可。' : '已按现有药材配料，点「开炉」即可。');
+    setNotice(autoBuy ? '已自动购药并配好投料，药材同时飞入，点「开始炼丹」即可。' : '已按现有药材配料，药材同时飞入，点「开始炼丹」即可。');
     onPicked?.();
   };
 
@@ -74,20 +76,23 @@ export function RecipeQuickBar({ state, dispatch, onPicked }: Props) {
       </div>
       {notice && <div className="recipe-quick-notice">{notice}</div>}
       {pending && (
-        <div className="modal-backdrop">
-          <div className="modal">
-            <h3>药材不足 · {pending.label}</h3>
-            <p>缺少 {gapText}，是否从药材店自动购买（约 {pending.plan.cost} 灵石）？</p>
-            {state.resources.clean < pending.plan.cost && (
-              <p className="warn-text">香火不足（当前 {state.resources.clean}），将只配已有部分。</p>
-            )}
-            <div className="actions">
-              <button className="ghost" onClick={() => { apply(pending.codexId, false); setPending(null); }}>否</button>
-              <button disabled={state.resources.clean < pending.plan.cost}
-                onClick={() => { apply(pending.codexId, true); setPending(null); }}>是</button>
-            </div>
-          </div>
-        </div>
+        <InfoModal
+          title={`药材不足 · ${pending.label}`}
+          testId="recipe-herb-short"
+          art={MODAL_ART.brew}
+          onClose={() => setPending(null)}
+          actions={<>
+            <button data-testid="recipe-short-yes"
+              disabled={state.resources.clean < pending.plan.cost}
+              onClick={() => { apply(pending.codexId, true); setPending(null); }}>是</button>
+            <button className="ghost" data-testid="recipe-short-no"
+              onClick={() => { apply(pending.codexId, false); setPending(null); }}>否</button>
+          </>}>
+          <p>缺少 {gapText}，是否从药材店自动购买（约 {pending.plan.cost} 灵石）？</p>
+          {state.resources.clean < pending.plan.cost && (
+            <p className="warn-text">香火不足（当前 {state.resources.clean}），将只配已有部分。</p>
+          )}
+        </InfoModal>
       )}
     </div>
   );

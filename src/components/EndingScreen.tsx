@@ -77,7 +77,7 @@ export function EndingScreen({ state, onRestart, onFreeRoam }: Props) {
             <button className="ghost" onClick={onRestart}>再走一遍</button>
           </div>
           <p className="muted ending-hint">
-            自由经营保留当前月数、资源、灵仆与运单，可随时再申请听证改写结局。
+            自由经营保留当前月数、资源、灵仆与运单；结局已定，不再另行申请听证。
           </p>
         </div>
       </div>

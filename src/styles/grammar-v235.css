@@ -85,13 +85,7 @@
   .app-shell.in-game .nav-rail .nav-group-title { border-bottom: 1px dashed rgba(176, 139, 62, .28); }
 }
 
-/* ---- v2.37 V37-01：坊内动态「动画」勾选框说明行 ---- */
-.workshop-anim-note {
-  margin: 0 0 2px;
-  font-size: var(--fs-micro);
-  line-height: 1.55;
-  text-shadow: none;
-}
+/* v2.49 V49-02：坊内动画说明行样式已同步移除 */
 
 /* ---- v2.38 V38-02：灵墟一阶后药圃 4 块地，2×2 排布（3 块时仍走 .grid-3） ---- */
 .grid-3.garden-grid-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -104,6 +98,9 @@
 
 /* ---- v2.38 V38-05：「详细说明」弹窗 ---- */
 .info-modal { position: relative; max-width: 660px; }
+/* v2.48 V48-02（甲方案）：无顶部切片的说明类弹窗取消 176px 空白槽，
+   保留回纹角花 / 铜轴 / 纸面，只把内容上提到正常位置。 */
+.modal[data-art].info-modal-compact { padding-top: 40px; }
 .info-modal-close {
   position: absolute; top: 8px; right: 10px;
   width: 28px; height: 28px; padding: 0; line-height: 1;

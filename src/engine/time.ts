@@ -1,11 +1,12 @@
 import type { GameState, MonthLogEntry, Shipment, Action } from '../types/game';
 import { monthLabel } from './data';
+import { advanceTrusteeRuns, advanceTrusteeWork } from './trusteeship';
 
 export const DAYS_PER_MONTH = 30;
 
-/** 记录本月纪事一条 */
-export function addMonthLog(state: GameState, title: string, choice: string, result: string) {
-  state.monthLog.push({ day: state.day, title, choice, result });
+/** 记录本月纪事一条。dayOverride：v2.44 V44-01 托管月志视觉分散用，覆盖标注日期，默认仍取 state.day */
+export function addMonthLog(state: GameState, title: string, choice: string, result: string, dayOverride?: number) {
+  state.monthLog.push({ day: dayOverride ?? state.day, title, choice, result });
 }
 
 /** 消耗天数并推进在途；返回抵达的运单 id 与是否触发月底 */
@@ -15,10 +16,12 @@ export function spendDays(
 ): { monthEnd: boolean; arrived: string[]; overflow: number } {
   if (cost <= 0) return { monthEnd: false, arrived: [], overflow: 0 };
 
+  const fromDay = state.day;                     // v2.47 V47-06：按天排期的起点
   state.day += cost;
   const overflow = Math.max(0, state.day - DAYS_PER_MONTH);
   const monthEnd = state.day >= DAYS_PER_MONTH;
-  const realDay = state.day + (monthEnd ? overflow : 0);
+  // v2.39 V39-13：state.day 已含溢出部分，不再重复加 overflow
+  const realDay = state.day;
   const absoluteDay = (state.month - 1) * DAYS_PER_MONTH + realDay;
   const arrived: string[] = [];
   for (const s of state.shipments) {
@@ -32,6 +35,13 @@ export function spendDays(
       arrived.push(s.id);
     }
   }
+
+  // v2.47 V47-06：采购 / 开炉按天到账，排在运货之前，月志顺序为「先采购开炉、后运货」。
+  // 上界取 29：第 30 天是账期日，本月动作不排在账期当天，避免与月初重建排期抢同一天。
+  advanceTrusteeWork(state, fromDay, Math.min(realDay, DAYS_PER_MONTH - 1));
+
+  // v2.43 V43-19：托管运货跑单与现实同步推进（travel 抵达结算 / rest 后重排）
+  advanceTrusteeRuns(state, cost);
 
   if (monthEnd) state.day = DAYS_PER_MONTH;
   return { monthEnd, arrived, overflow };

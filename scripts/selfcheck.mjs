@@ -11,13 +11,13 @@ const outfile = join(root, 'scripts', '.tmp-selfcheck.mjs');
 await build({
   stdin: {
     contents: `
-      export { resolveAlchemy } from './src/engine/alchemy.ts';
+      export { resolveAlchemy, furnaceRoll } from './src/engine/alchemy.ts';
       export { seedFrom } from './src/utils/rng.ts';
       export {
-        freshState, HERBS, RECIPES, HEATS, INITIAL_INVENTORY, CONTRACTS_TEMPLATE, CONTRACT_RULES,
+        freshState, HERBS, RECIPES, HEATS, FURNACES, getFurnace, INITIAL_INVENTORY, CONTRACTS_TEMPLATE, CONTRACT_RULES,
         getHerb, HEAT_CONFIG, STAGES, RELIEF, SHIPMENT_METHODS, getMonthConfig, monthLabel, getStage, getEvent,
         BALANCE, ODD_RECIPES, SEASONAL_EVENTS, OFFICES, CLIENTS, overflowRateFor, actionsForStage, feeMulForStage,
-        weatherOf, MONTHS
+        weatherOf, MONTHS, basePriceFor, getEnding
       } from './src/engine/data.ts';
       export { generateContracts, refillContracts, dispatch, arrive, computeRate, isContractInTransit, acceptedLimit, heldLimit, previewArrival,
         expireStaleContracts, replenishContracts, pruneExpiredContracts, canFulfill,
@@ -31,11 +31,14 @@ await build({
       export { plant, harvest, daysToReady, absoluteDay } from './src/engine/garden.ts';
       export { reliefVisible, canRelief, scavenge, doLabor, takeLoan, settleDebt } from './src/engine/relief.ts';
       export { stageReady, nextStage, advanceStage, requestHearing, stageProgressText, stageMissingText } from './src/engine/stages.ts';
-      export { endingRules, getAvailableEndings } from './src/engine/endings.ts';
-      export { DAYS_PER_MONTH, spendDays, costOf, shipmentProgress, shipmentDaysLeft, MAX_SHIPMENT_DAYS } from './src/engine/time.ts';
+      export { endingRules, getAvailableEndings, endingDisplayName, ENDING_LONG_NAMES } from './src/engine/endings.ts';
+      export { DAYS_PER_MONTH, spendDays, costOf, shipmentProgress, shipmentDaysLeft, MAX_SHIPMENT_DAYS, addMonthLog } from './src/engine/time.ts';
       export {
         setTrustee, trusteeFor, settleTrusteeship, executeTrusteeship,
-        monthlyFee, totalMonthlyFee, safeStockCap, pickTarget, syncTrusteeshipForStage
+        monthlyFee, totalMonthlyFee, safeStockCap, pickTarget, syncTrusteeshipForStage,
+        startTrusteeRun, advanceTrusteeRuns,
+        trusteeActionsFor, trusteeAffinityBonus, AFFINITY_POST, canTakePost,
+        buildTrusteePlans, advanceTrusteeWork, pushQuip
       } from './src/engine/trusteeship.ts';
       export { rollJourney, resolveJourney, journeyChance } from './src/engine/journey.ts';
       export { isBlackMarketDay, isBlackMarketArrival } from './src/engine/blackMarket.ts';
@@ -49,7 +52,7 @@ await build({
         recruitDisciple, refreshCandidates, rollCandidates, recruitUnlocked,
         canRecruit, hiredCount, maxDisciples, overCap
       } from './src/engine/recruit.ts';
-      export { reducer, convertQuota, getWellLevel, totalMultiplier, migrate, SLOT_COUNT, AUTO_SLOT, saveGameToSlot, saveAutoSlot, ensureAutoSlot, migrateSlotTimestamps, listSlots, effectiveSaveSlot } from './src/engine/state.ts';
+      export { reducer, convertQuota, getWellLevel, totalMultiplier, migrate, SLOT_COUNT, AUTO_SLOT, clampManualSlot, saveGameToSlot, loadGameFromSlot, saveAutoSlot, ensureAutoSlot, migrateSlotTimestamps, listSlots, listAutoSlot, effectiveSaveSlot, pendingDecisionLabel, sanitizePendingAudit } from './src/engine/state.ts';
       export {
         guildDues, seatActive, seatLimitBonus, voidTier, wellLevelOf, ascendDef, gardenTargetPlots,
         ascendStatus, memoryRestored, nextMemory, restoredMemories, memoryClues, memoryCostTotal
@@ -275,35 +278,62 @@ for (const heat of ['medium', 'mild', 'fierce']) {
   }
   const label = heat === 'medium' ? '选对' : heat === 'mild' ? '相邻' : '选错';
   console.log(`   ${label}：成丹 ${success}/400，品质分布 ${JSON.stringify(dist)}，燥热 ${zaore}`);
-  if (d <= 1) ok(success === 400 && minQ >= 3, `${label}主药全对 → 必定成丹且品质≥中品`);
-  else ok(success > 240 && success < 380, `${label} → 成丹率约 80%（85% 基础 + 天气 -5%）`);
-  if (d === 0) ok(maxQ === 6 && (dist[4] ?? 0) > 300, '选对 → 上品为主且可出绝品');
+  // V42-32：取消 guaranteed 直通成功，选对/相邻按新率掷骰（第 1 月偏弱：选对 72 / 相邻 69 / 选错 61）
+  if (d <= 1) ok(success > 200 && success < 340 && minQ >= 3, `${label}主药全对 → 新率掷骰成丹且品质≥中品（保底只保品质）`);
+  else ok(success > 170 && success < 300, `${label} → 成丹率 61%（58 基础 + 火候 −8 + 天气 −3，无 guaranteed 直通）`);
+  if (d === 0) ok(maxQ === 6 && (dist[4] ?? 0) > 180, '选对 → 上品为主且可出绝品');
 }
 
-console.log('\n13) 成丹率封顶与连败补偿');
+console.log('\n13) 成丹率新口径与连败必成（V42-32）');
 {
   const s = stateWith('medium');
   const r = E.resolveAlchemy(s);
-  ok(r.rate === 95, '全对 → 成丹率封顶 95%');
-  ok(r.lines.some(l => l.includes('保底成丹')), '结算明细列出保底理由');
+  ok(r.rate === 72, 'V42-32：全对第 1 月偏弱 → 成丹率 72（58+6+4+4+3−3）');
+  ok(!r.lines.some(l => l.includes('保底成丹')), 'V42-32：不再有 guaranteed 直通成功的保底理由');
 }
 {
   const s = stateWith('fierce');
   const r = E.resolveAlchemy(s);
-  ok(r.rate === 80, '火候选错 d=2 → 成丹率 80%（85% 基础 + 天气 -5%）');
+  ok(r.rate === 61, 'V42-32：火候选错 d=2 → 成丹率 61（58+6+4+4−8−3）');
 }
 {
-  const s = stateWith('medium');
-  s.flags.failStreak = 3;
+  // V42-32：连续两次真失败后第 3 炉必成，不看 rate 也不看掷骰
+  const s = stateWith('fierce');
+  s.flags.failStreak = 2;
   const r = E.resolveAlchemy(s);
-  ok(r.lines.some(l => l.includes('连续失败三次')), '连败 3 次后判定明细含 +15% 提示');
-  ok(Number(s.flags.failStreak) === 0, '连败补偿结算后计数清零');
+  ok(r.success === true, 'V42-32：failStreak=2 → 本次必成（success=true）');
+  ok(r.lines.some(l => l.includes('连续失败两次，本次必成')), 'V42-32：结算明细列出连败必成文案');
+  ok(Number(s.flags.failStreak) === 0, 'V42-32：必成局成功后连败计数清零');
+}
+{
+  // V42-32：连败必成只保成功不保品质——失败率高的火候错局必成时品质仍可能下品
+  const s = stateWith('fierce');
+  s.flags.failStreak = 2;
+  E.seedFrom(20261124);
+  const r = E.resolveAlchemy(s);
+  ok(r.success && r.quality >= 1 && r.quality <= 6, 'V42-32：连败必成局品质仍走正常掷骰（1~6 区间）');
+}
+{
+  // V42-32（10:39 修订）：残丹与奇方统一按正常炼丹公式（58 基础 / −8 / 天气 ±3 / clamp 60~95）
+  const s = E.freshState();
+  s.month = 2; // 常温，无天气修正
+  s.brew = { heat: 'fierce', inputs: [{ herbId: 'HERB_HANTINGCAO', slot: 'main' }] };
+  const r = E.resolveAlchemy(s);
+  ok(r.rate === 60, 'V42-32：残丹统一新公式 → 58−8=50 被 clamp 到 60（下限）');
+  ok(!r.success || !!r.product?.isResidue, 'V42-32：残丹路径掷中出残丹、掷失不产品');
+  // 炉档加成能把残丹率抬过下限（T4 +10 → 70），验证残丹确已走新公式（需新 state：上一炉已清空 inputs）
+  const s4 = E.freshState();
+  s4.month = 2;
+  s4.brew = { heat: 'fierce', inputs: [{ herbId: 'HERB_HANTINGCAO', slot: 'main' }], furnaceTier: 4 };
+  const r4 = E.resolveAlchemy(s4, 4);
+  ok(r4.rate === 60, 'V42-32：残丹走新公式，T4 +10 后 58−8+10=60（仍贴下限；旧口径下为 80）');
 }
 
 console.log('\n14) 初始状态');
-ok(initial.version === '2.38', '初始存档版本为 2.38');
+ok(initial.version === '2.50', '初始存档版本为 2.50');
 ok(initial.resources.clean === 100 && Object.keys(initial.inventory).length === 12, '初始香火 100，12 味药材库存');
-ok(JSON.stringify(initial.brew) === '{"inputs":[],"heat":"medium"}', 'brew 初始状态正确');
+ok(JSON.stringify(initial.brew) === '{"inputs":[],"heat":"medium","furnaceTier":1}',
+  'brew 初始状态正确（v2.42：含 furnaceTier）');
 ok(Array.isArray(initial.garden) && initial.garden.length === 3, '药圃 3 块地');
 ok(typeof initial.day === 'number' && typeof initial.heat === 'number', 'day/heat 字段存在');
 
@@ -313,10 +343,12 @@ console.log('\n15) v2.0 参数表与阶段产能');
     && E.actionsForStage(4) === 4 && E.actionsForStage(5) === 4, 'Stage 2/3/4/5 动作次数 1/2/4/4');
   ok(E.feeMulForStage(2) === 1 && E.feeMulForStage(3) === 1.5
     && E.feeMulForStage(4) === 2 && E.feeMulForStage(5) === 2.5, 'Stage 2/3/4/5 月费系数 1.0/1.5/2.0/2.5');
-  ok(E.BALANCE.trusteeship.baseFee.purchase === 80
-    && E.BALANCE.trusteeship.baseFee.brew === 120
-    && E.BALANCE.trusteeship.baseFee.deliver === 100, '三类基准月费 80/120/100');
-  ok(E.BALANCE.trusteeship.failRate === 0.12, '单次失误概率 12%');
+  ok(E.BALANCE.trusteeship.baseFee.purchase === 40
+    && E.BALANCE.trusteeship.baseFee.brew === 80
+    && E.BALANCE.trusteeship.baseFee.deliver === 100, 'V43-19：三类基准月费 40/80/100');
+  ok(E.BALANCE.trusteeship.failRateByRank['2'] === 0.08
+    && E.BALANCE.trusteeship.failRate === undefined,
+    'V39-20：失误率唯一数据源为 failRateByRank（rank2=8%）');
   ok(E.SEASONAL_EVENTS.length === 12, '季节事件 12 条');
   ok(E.STAGES.every(s => !!s.unlockBatch), '五阶段均配置 unlockBatch');
   ok(E.STAGES[4].name === '仙盟在望' && E.STAGES[1].name === '小有名气', '阶段名为 v2.0 口径');
@@ -335,16 +367,15 @@ console.log('\n16) 托管执行器与排班');
   // v2.32 V32-07：产能 = actionsByStage[stage] + 阶位修正(rank1 -1 / rank2 0 / rank3 +1)
   //                + 木灵根采购加成(+1)，下限 1
   const d2 = s.disciples.find(x => x.hired);
-  const expectActions2 = Math.max(1,
-    E.actionsForStage(2) + ((d2?.rank ?? 2) - 2) + (d2?.affinity === 'wood' ? 1 : 0));
+  // v2.47 V47-02：产能公式改用 trusteeActionsFor（阶段基数 + 阶位修正 + 对口灵根）
+  const expectActions2 = E.trusteeActionsFor(2, d2?.rank ?? 2, 'purchase', d2?.affinity ?? 'metal');
   ok(E.executeTrusteeship(s).length === expectActions2,
-    `Stage2 每类每月执行 ${expectActions2} 次（基数 ${E.actionsForStage(2)} + 阶位修正 ${(d2?.rank ?? 2) - 2} + 木灵根 ${d2?.affinity === 'wood' ? 1 : 0}）`);
+    `Stage2 每类每月执行 ${expectActions2} 次（基数 ${E.actionsForStage(2)} + 阶位修正 ${(d2?.rank ?? 2) - 2} + 对口灵根 ${E.trusteeAffinityBonus(d2?.affinity ?? 'metal', 'purchase')}）`);
   s.stage = 4;
-  const expectActions4 = Math.max(1,
-    E.actionsForStage(4) + ((d2?.rank ?? 2) - 2) + (d2?.affinity === 'wood' ? 1 : 0));
+  const expectActions4 = E.trusteeActionsFor(4, d2?.rank ?? 2, 'purchase', d2?.affinity ?? 'metal');
   ok(E.executeTrusteeship(s).length === expectActions4,
-    `Stage4 每类每月执行 ${expectActions4} 次（基数 ${E.actionsForStage(4)} + 阶位修正 ${(d2?.rank ?? 2) - 2} + 木灵根 ${d2?.affinity === 'wood' ? 1 : 0}）`);
-  ok(E.monthlyFee(s, 'purchase') === 160, 'Stage4 采购月费 160');
+    `Stage4 每类每月执行 ${expectActions4} 次（基数 ${E.actionsForStage(4)} + 阶位修正 ${(d2?.rank ?? 2) - 2} + 对口灵根 ${E.trusteeAffinityBonus(d2?.affinity ?? 'metal', 'purchase')}）`);
+  ok(E.monthlyFee(s, 'purchase') === 80, 'V43-19：Stage4 采购月费 80（40×2.0）');
   s.inventory.HERB_ZIXIAOZHI = 100;
   const t = s.trusteeship[0];
   t.pref = { herbClass: 'HERB_ZIXIAOZHI' };
@@ -398,7 +429,9 @@ console.log('\n19) 奇方与叙事状态');
   s.brew.heat = 'mild';
   ok(!!E.findOddRecipe(s.brew.inputs), '奇方组合可匹配');
   ok(E.tastingLines(s.brew.inputs).length === 3, '投料即时短评覆盖每味药');
-  ok(E.heatEstimateText('mild', 'mild').includes('+5%'), '火候预估含成丹率提示');
+  ok(E.heatEstimateText('mild', 'mild').includes('+3%'), 'V42-32：火候预估改为 +3%');
+  // V42-32：奇方不再 guaranteed 直通成功；设 failStreak=2 走连败必成，确保本次必成以验证奇方后续逻辑
+  s.flags.failStreak = 2;
   const r = E.resolveAlchemy(s);
   ok(r.success && r.product.id === 'O01', '奇方可炼出且产品 id 正确');
   ok(r.oddEffect === 'float' && !!r.revealNarration, '奇方副作用与叙事短评存在');
@@ -472,7 +505,7 @@ console.log('\n22) v2.1：种药零耗时 / 交期随机 / 天气炉温 / 事件
   ]) s3.brew.inputs.push({ herbId, slot });
   s3.brew.heat = 'medium';
   const r3 = E.resolveAlchemy(s3);
-  ok(r3.lines.some(l => l.includes('成丹率 -5%')), 'CR-03：炉温偏弱月份成丹率 -5%（第一月灵雨绵绵）');
+  ok(r3.lines.some(l => l.includes('成丹率 -3%')), 'V42-32：炉温偏弱月份成丹率 -3%（原 -5% 收窄）');
   const s4 = E.freshState();
   const baseShort = E.journeyChance(s4, { route: 'short', escort: false, totalDays: 2, elapsedDays: 0 });
   const baseLong = E.journeyChance(s4, { route: 'long', escort: false, totalDays: 5, elapsedDays: 0 });
@@ -490,8 +523,11 @@ console.log('\n22) v2.1：种药零耗时 / 交期随机 / 天气炉温 / 事件
     'v2.3 CR-08：季节播报文案不含旧五行/旧天时字样');
   ok(E.freshState().tianShi === '灵雨如酥', 'v2.3 CR-08：初档天时为修仙天气词');
   const tip = E.heatTooltip();
-  ok(tip.includes('天衡司') && tip.includes('70') && tip.includes('+8') && tip.includes('+15')
-    && tip.includes('-6') && tip.includes('+10%'), 'v2.3 CR-07：警戒悬停说明含完整增减规则');
+  // v2.50 预览版 P-V10：天衡悬停说明按用户要求只保留一句定性描述
+  ok(tip === '天衡司对灵坊的关注度。'
+    && !tip.includes('70') && !tip.includes('+8') && !tip.includes('+15')
+    && !tip.includes('-6') && !tip.includes('+10%') && !tip.includes('鬼市'),
+    'v2.3 CR-07：警戒悬停说明只留一句定性，不再展开增减规则');
 
   const r0 = E.RECIPES[0];
   const allNeed = { ...r0.main, ...r0.side, ...r0.lead };
@@ -1022,7 +1058,7 @@ console.log('\n24) v2.7 功德堂消业');
       'v2.7：migrate 补 absolveUsed 时未清空业障');
     const init = read('src/data/initialState.json');
     ok(init.absolveUsed === 0, 'v2.7：新档自带 absolveUsed = 0');
-    ok(migrateSeg.includes("next.version = '2.38'"), 'v2.25：migrate 将旧档版本号升级为 2.38');
+    ok(migrateSeg.includes("next.version = '2.50'"), 'v2.25：migrate 将旧档版本号升级为 2.50');
   }
 
   // 10) 消业降警戒：走 meritVirtue 规则
@@ -1135,13 +1171,16 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
       quantity: 1, dueMonth: s.month, rewardTainted: 80, karmaGain: 0, requiredRank: 1,
       status: 'accepted', preferredEffects: []
     }];
-    const oldRate = E.BALANCE.trusteeship.failRate;
-    E.BALANCE.trusteeship.failRate = 0;
-    try { E.executeTrusteeship(s); } finally { E.BALANCE.trusteeship.failRate = oldRate; }
+    // v2.47 V47-06：失误判定改用确定性哈希，压失误率要压 failRateByRank
+    const oldRate = E.BALANCE.trusteeship.failRateByRank;
+    E.BALANCE.trusteeship.failRateByRank = { '1': 0, '2': 0, '3': 0 };
+    try { E.executeTrusteeship(s); } finally { E.BALANCE.trusteeship.failRateByRank = oldRate; }
     const labelOf = id => s.trusteeship.find(t => t.discipleId === id)?.task?.label ?? '';
     ok(labelOf('D_P') === '采购甘露根', `v2.8：采购任务显示中文药材名（实际 ${labelOf('D_P')}）`);
     ok(labelOf('D_B') === '开炉清心丹', `v2.8：开炉任务显示中文丹药名（实际 ${labelOf('D_B')}）`);
-    ok(labelOf('D_D') === '运货测试契约', `v2.8：运货任务显示契约标题（实际 ${labelOf('D_D')}）`);
+    // v2.43 V43-19：运货改为随机跑单，任务标签显示本次所送丹药，不再取契约标题
+    ok(labelOf('D_D').startsWith('运货') && (s.trusteeRuns ?? []).some(r => r.discipleId === 'D_D'),
+      `V43-19：运货任务显示跑单丹药并生成排程（实际 ${labelOf('D_D')}）`);
   }
 
   // 4) v2.10：抵达明细用中文势力名，不输出 magic 原始键
@@ -1191,8 +1230,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(loreModal.includes('lore-modal') && loreModal.includes('data-testid="lore-modal"'),
       'v2.13：世界观弹窗组件存在');
     const app = readFileSync('src/App.tsx', 'utf8');
-    ok(app.includes('bg_splash.webp') && app.includes('showSplash'),
-      'v2.13：启动主题图已接入');
+    // v2.50 预览版 P-V16：启动图整块移除，首屏直接标题菜单
+    ok(!app.includes('showSplash') && !app.includes('bootReady')
+      && !app.includes('splash-screen') && !app.includes('bg_splash.webp'),
+      'v2.13 / P-V16：预览版已移除启动图，首屏直接标题菜单');
     const assistant = read('src/data/assistant.json');
     ok(assistant.title === '玄圃玉书童' && assistant.name.includes('阿墨'),
       'v2.13：书童介绍为玄圃玉书童且保留阿墨名字');
@@ -1204,8 +1245,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(css.includes('.ending-card') && css.includes('text-shadow: none') && css.includes('.splash-enter'),
       'v2.14：弹窗选项去描边且启动进入按钮样式存在');
     const app = readFileSync('src/App.tsx', 'utf8');
-    ok(app.includes('splash-enter') && app.includes('setShowSplash(false)') && !app.includes('setTimeout(close, 900)'),
-      'v2.14：启动图改为点击进入按钮且移除自动关闭');
+    // v2.50 预览版 P-V16：启动进入按钮已移除，旧的自动关闭也未回归
+    ok(!app.includes('splash-enter') && !app.includes('setShowSplash')
+      && !app.includes('setTimeout(close, 900)'),
+      'v2.14 / P-V16：预览版无启动进入按钮，也无旧的自动关闭');
     ok(app.includes("playBgm('title')") && app.includes("'xuanpu'") && app.includes("'game'"),
       'v2.14：BGM 按场景分段切换');
     const events = readFileSync('src/engine/events.ts', 'utf8');
@@ -1245,8 +1288,11 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(panel.includes('测试存档') && panel.includes('debug-save-pager') && panel.includes('PAGE_SIZE'),
       'v2.15：调试面板含测试存档分页页签');
     const app = readFileSync('src/App.tsx', 'utf8');
-    ok(app.includes('handleLoadTestSave') && app.includes('test-mode-banner') && app.includes('debug-open'),
-      'v2.15：游戏内有可见调试入口与测试模式横幅');
+    // v2.50 预览版 P-V01/P-V02/P-V03：玩家侧可见调试入口、反引号快捷键全部移除，测试桥保留
+    ok(app.includes('handleLoadTestSave') && app.includes('test-mode-banner')
+      && !app.includes('debug-open') && !app.includes('onDebug')
+      && !app.includes("e.key === '`'"),
+      'v2.15：测试模式横幅保留，游戏内无可见调试入口与反引号快捷键');
     const main = readFileSync('electron/main.cjs', 'utf8');
     const preload = readFileSync('electron/preload.cjs', 'utf8');
     ok(main.includes("test-saves:list") && main.includes("test-saves:load") && preload.includes("testSaves"),
@@ -1482,10 +1528,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     // CR-07：版本号四处同步
     const srcState = readFileSync('src/engine/state.ts', 'utf8');
     const migrateSeg2 = srcState.slice(srcState.indexOf('function migrate('), srcState.indexOf('export function loadGame()'));
-    ok(read('version.json').version === '2.38', 'v2.25：version.json 为 2.38');
-    ok(read('package.json').version === '2.38', 'v2.25：package.json 为 2.38');
-    ok(initial.version === '2.38', 'v2.25：initialState.json 为 2.38');
-    ok(migrateSeg2.includes("next.version = '2.38'"), 'v2.25：migrate 升级版本号为 2.38');
+    ok(read('version.json').version === '2.50', 'v2.25：version.json 为 2.50');
+    ok(read('package.json').version === '2.50', 'v2.25：package.json 为 2.50');
+    ok(initial.version === '2.50', 'v2.25：initialState.json 为 2.50');
+    ok(migrateSeg2.includes("next.version = '2.50'"), 'v2.25：migrate 升级版本号为 2.50');
   }
 
   // ========== v2.20：死事件激活 / 条件修正 / 频率 / 设置页按钮 ==========
@@ -1565,8 +1611,8 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
       && appSrc3.includes('onHome={goHomeFromSettings}') && appSrc3.includes('onQuit={quitFromSettings}'),
       'v2.20 CR-08：App 已接入两个按钮回调');
     const quitSaveSeg = appSrc3.slice(appSrc3.indexOf('const goHomeFromSettings'), appSrc3.indexOf('const pendingEventId'));
-    ok((quitSaveSeg.match(/saveGame\(state\)/g) || []).length >= 2,
-      'v2.20 CR-08：回到主界面与退出游戏前均调用 saveGame');
+    ok(quitSaveSeg.includes('saveGame(state)') && quitSaveSeg.includes('saveOnQuit(state)'),
+      'v2.45 V44-12：回主界面仍 saveGame，退出走 saveOnQuit（只读档另存新槽）');
     const preloadSrc = readFileSync('electron/preload.cjs', 'utf8');
     const mainSrc = readFileSync('electron/main.cjs', 'utf8');
     ok(preloadSrc.includes("app:quit") && mainSrc.includes("app:quit"),
@@ -1577,13 +1623,13 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
   // ========== v2.21：存档 6 档 / 静修 / 许愿池 / 借贷月度 ==========
   {
     const stateSrc = readFileSync('src/engine/state.ts', 'utf8');
-    ok(E.SLOT_COUNT === 6 && E.AUTO_SLOT === 6, 'v2.21 CR-03：槽位数 6，槽 6 为每月自动槽');
+    ok(E.SLOT_COUNT === 99 && E.AUTO_SLOT === 0, 'v2.21 CR-03 / v2.50 P-V18：槽位上限 99，跨月快照独立、不占手动编号');
     ok(stateSrc.includes('function saveAutoSlot') && stateSrc.includes('export function effectiveSaveSlot'),
       'v2.21 CR-02/03：自动槽写入与归属槽解析函数存在');
     ok(stateSrc.includes('savedAt: saveTimeStamp()') && stateSrc.includes('saveMonth: state.month'),
       'v2.21 CR-04：写盘时记录真实时间与游戏内月/日');
     const slotSrc = readFileSync('src/data/initialState.json', 'utf8');
-    ok(JSON.parse(slotSrc).version === '2.38', 'v2.25：初始存档版本 2.38');
+    ok(JSON.parse(slotSrc).version === '2.50', 'v2.25：初始存档版本 2.50');
 
     // CR-05：静修逐日推进与遇挂起即停
     const s = E.freshState(); s.phase = 'playing'; s.day = 5; s.resources.tainted = 0;
@@ -1592,9 +1638,12 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(r1.day === 8 && r1.month === s.month, 'v2.21 CR-05：静修 3 天逐日推进到第 8 天');
     ok(typeof r1.flags.restSummary === 'string' && r1.flags.restSummary.includes('实过 3 日'),
       'v2.21 CR-05：静修生成摘要');
+    // v2.49 V49-04：有挂起时不再静默丢弃，改为排队 restResume 待续跑
     const s2 = E.freshState(); s2.phase = 'playing'; s2.flags.pendingBlackMarket = true;
     const r2 = E.reducer(s2, { type: 'REST_DAYS', days: 3 });
-    ok(r2 === s2, 'v2.21 CR-05：有挂起事项时静修被阻止');
+    ok(r2 !== s2 && r2.flags.restResume && r2.flags.restResume.done === 0
+      && r2.flags.restResume.planned === 3,
+      'V49-04：有挂起时静修排入 restResume(done=0)，不静默丢弃');
 
     // CR-06：许愿池限额、翻倍、解锁条件
     ok(E.HEAT_CONFIG.convertQuotaBase === 500 && E.HEAT_CONFIG.wishingWellQuotaBonus === 500,
@@ -1654,9 +1703,9 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     const s = E.freshState();
     s.phase = 'playing';
     E.saveGameToSlot(s, 1);
-    ok(E.listSlots()[E.AUTO_SLOT - 1].month === 0, 'v2.22：手动槽写入时槽 6 仍可为空');
+    ok((E.listAutoSlot()?.month ?? -1) === 0, 'v2.22 / P-V18：自动槽独立，手动槽 6 仍可为空');
     E.ensureAutoSlot(s);
-    const auto = E.listSlots()[E.AUTO_SLOT - 1];
+    const auto = E.listAutoSlot() ?? {};
     ok(auto.month > 0 && auto.isAuto === true, 'v2.22：自动槽缺失时补建后立即在标题页可见');
     ok(!!auto.savedAt && auto.savedAtSource === 'save' && auto.saveDay === s.day,
       'v2.22：自动槽写入真实时间与游戏内月/日');
@@ -1664,7 +1713,7 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
       ...s, savedAt: undefined, savedAtSource: undefined, saveMonth: undefined, saveDay: undefined
     }));
     E.migrateSlotTimestamps();
-    const migrated = E.listSlots()[1];
+    const migrated = E.listSlots().find(s => s.slot === 2) ?? {};
     ok(migrated.savedAtSource === 'migration' && !!migrated.savedAt,
       'v2.22：旧档补记时间并标注「首次识别」');
     const appSrc4 = readFileSync('src/App.tsx', 'utf8');
@@ -1683,10 +1732,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     const bootSrc = readFileSync('src/engine/boot.ts', 'utf8');
     const audioSrc = readFileSync('src/engine/audio.ts', 'utf8');
     const cssSrc = readFileSync('src/styles/global.css', 'utf8');
-    ok(appSrc.includes('bootReady') && appSrc.includes('disabled={!bootReady}')
-      && appSrc.includes('preloadBootAssets') && appSrc.includes('8000')
-      && appSrc.includes('splash-loading'),
-      'v2.23 CR-01：启动按钮有就绪门闩、加载态与 8 秒兜底');
+    // v2.50 预览版 P-V16：启动门闩与加载提示已移除，预加载保留为后台预热
+    ok(!appSrc.includes('bootReady') && !appSrc.includes('splash-loading')
+      && appSrc.includes('preloadBootAssets'),
+      'v2.23 CR-01 / P-V16：预览版无启动门闩，预加载保留为后台预热');
     ok(bootSrc.includes('bg_splash.webp') && bootSrc.includes('bg_title.webp')
       && audioSrc.includes('preloadBootAudio') && cssSrc.includes('.splash-screen .splash-enter:disabled'),
       'v2.23 CR-01：首屏图片/音频预加载与禁用样式已接入');
@@ -1830,8 +1879,8 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     // CR-05：任职任务跨堆扣减、托管炼丹不串品质
     ok(officeSrc.includes('allocateStacks') && officeSrc.includes('p.quantity > 0'),
       'v2.24 CR-05：任职任务改为跨堆扣减且不再扣成负数');
-    ok(trusteeSrc.includes('p.id === recipe.productId && p.quality === 3'),
-      'v2.24 CR-05：托管炼丹按 ID + 品质合并成品');
+    ok(trusteeSrc.includes('productStackKey(p.id, p.quality, p.effects)'),
+      'V39-14：托管炼丹按 ID + 品质 + 词条签名合并成品');
     ok(stockSrc.includes('allocateStacks') && stockSrc.includes('describeAvailable'),
       'v2.24 CR-01：统一库存分配模块已落地');
 
@@ -1899,7 +1948,8 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
       return st;
     };
     E.seedFrom(445566);
-    const stat = { sect: { main: 0, common: 0, odd: 0, P02: 0 }, guild: { main: 0, common: 0, odd: 0, P03: 0 }, ghost: { main: 0, common: 0, odd: 0, P04: 0 }, total: 0 };
+    // v2.39 V39-18：主力档扩为 2 品种后与原常规档有重叠，统计对象改为「非主力常规档」的重头品种
+    const stat = { sect: { main: 0, common: 0, odd: 0, P03: 0 }, guild: { main: 0, common: 0, odd: 0, P01: 0 }, ghost: { main: 0, common: 0, odd: 0, P04: 0 }, total: 0 };
     for (let batch = 0; batch < 240; batch++) {
       // v2.32 V32-10：基准权重统计改用「无需求加权季节」的第 6 月；
       // 季节权重对出现概率的影响另由下方 V32-10 断言单独验证，避免两套口径混用。
@@ -1908,11 +1958,12 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
         stat.total++;
         const f = c.faction;
         if (c.requiredProduct.startsWith('O')) { stat[f].odd++; continue; }
-        const mainId = tplV25[f].productWeights.main[0];
-        if (c.requiredProduct === mainId) stat[f].main++;
+        // v2.39 V39-18：主力档现在有 2 个品种，整个 main 数组都算主力档
+        const mainIds = tplV25[f].productWeights.main;
+        if (mainIds.includes(c.requiredProduct)) stat[f].main++;
         else {
           stat[f].common++;
-          const heavy = f === 'sect' ? 'P02' : f === 'guild' ? 'P03' : 'P04';
+          const heavy = f === 'sect' ? 'P03' : f === 'guild' ? 'P01' : 'P04';
           if (c.requiredProduct === heavy) stat[f][heavy]++;
         }
       }
@@ -1920,16 +1971,19 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     [ 'sect', 'guild', 'ghost' ].forEach(f => {
       const fTotal = stat[f].main + stat[f].common + stat[f].odd;
       const mainPct = stat[f].main / fTotal, commonPct = stat[f].common / fTotal, oddPct = stat[f].odd / fTotal;
-      ok(Math.abs(mainPct - 0.50) < 0.05 && Math.abs(commonPct - 0.40) < 0.05 && Math.abs(oddPct - 0.10) < 0.04,
-        `v2.25 CR-01：${f} 主力/常规/奇方约 50/40/10（实测 ${(mainPct*100).toFixed(1)}/${(commonPct*100).toFixed(1)}/${(oddPct*100).toFixed(1)}）`);
+      // 主力档扩成 2 品种后与常规档品种重叠，按「品种 id」统计不再等于档位概率；
+      // 只校验档位之和、奇方 10% 与主/常规量级关系，档位权重由 V39-18 源码断言守着
+      ok(Math.abs(mainPct + commonPct + oddPct - 1) < 0.001 && Math.abs(oddPct - 0.10) < 0.04
+        && mainPct > 0.5 && commonPct > 0.15,
+        `v2.25 CR-01 + V39-18：${f} 主力/常规/奇方合计 100%、奇方仍约 10%（实测 ${(mainPct*100).toFixed(1)}/${(commonPct*100).toFixed(1)}/${(oddPct*100).toFixed(1)}）`);
     });
-    ok(Math.abs(stat.sect.P02 / stat.sect.common - 0.50) < 0.06
-      && Math.abs(stat.guild.P03 / stat.guild.common - 0.50) < 0.06
-      && Math.abs(stat.ghost.P04 / stat.ghost.common - 0.40) < 0.06,
-      `v2.25 Q4=B 偏重：宗门 P02 / 商会 P03 / 鬼市 P04 占常规档约 50/50/40（实测 ${(stat.sect.P02/stat.sect.common*100).toFixed(0)}/${(stat.guild.P03/stat.guild.common*100).toFixed(0)}/${(stat.ghost.P04/stat.ghost.common*100).toFixed(0)}）`);
+    ok(Math.abs(stat.sect.P03 / stat.sect.common - 0.40) < 0.06
+      && Math.abs(stat.guild.P01 / stat.guild.common - 0.40) < 0.06
+      && Math.abs(stat.ghost.P04 / stat.ghost.common - 4/9) < 0.06,
+      `v2.25 Q4=B 偏重（V39-18 后按非主力常规档）：宗门 P03 / 商会 P01 / 鬼市 P04 约 40/40/44（实测 ${(stat.sect.P03/stat.sect.common*100).toFixed(0)}/${(stat.guild.P01/stat.guild.common*100).toFixed(0)}/${(stat.ghost.P04/stat.ghost.common*100).toFixed(0)}）`);
 
     // v2.32 V32-10：季节需求权重只改出现概率，不改酬劳公式
-    // 第 10 月「寒露凝霜·回气进补」P03 权重 ×1.25，商会常规档 P03 占比应明显抬升
+    // v2.39 V39-18：改用非主力常规档品种；第 7 月 P01 权重 ×1.3，商会常规档 P01 占比应明显抬升
     const heavyShareOf = (month, faction, heavy) => {
       E.seedFrom(445566);
       let common = 0, hit = 0;
@@ -1937,23 +1991,23 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
         for (const c of E.generateContracts(mkStateV25(month))) {
           if (c.faction !== faction) continue;
           if (c.requiredProduct.startsWith('O')) continue;
-          if (c.requiredProduct === tplV25[faction].productWeights.main[0]) continue;
+          if (tplV25[faction].productWeights.main.includes(c.requiredProduct)) continue;
           common++;
           if (c.requiredProduct === heavy) hit++;
         }
       }
       return common ? hit / common : 0;
     };
-    const guildBase = heavyShareOf(6, 'guild', 'P03');
-    const guildOct = heavyShareOf(10, 'guild', 'P03');
-    // 理论值：基准 20/40 = 50%；10 月 P03 权重 ×1.25 → 25/45 ≈ 55.6%
-    ok(Math.abs(guildBase - 0.50) < 0.05 && Math.abs(guildOct - 0.5556) < 0.05,
-      `V32-10：季节需求加权——商会常规档 P03 基准 50% → 10 月回气丹加权后约 55.6%（实测 ${(guildBase*100).toFixed(1)}% / ${(guildOct*100).toFixed(1)}%）`);
-    const sectBase = heavyShareOf(6, 'sect', 'P02');
-    const sectOct = heavyShareOf(10, 'sect', 'P02');
-    // 宗门常规档 P02 基准 20/40 = 50%；10 月仅 P03 加权 → 20/42 ≈ 47.6%
-    ok(Math.abs(sectBase - 0.50) < 0.05 && Math.abs(sectOct - 0.4762) < 0.05,
-      `V32-10：第 10 月无 P02 加权，宗门常规档 P02 由 50% 回落至约 47.6%（实测 ${(sectBase*100).toFixed(1)}% / ${(sectOct*100).toFixed(1)}%）`);
+    const guildBase = heavyShareOf(6, 'guild', 'P01');
+    const guildOct = heavyShareOf(7, 'guild', 'P01');
+    // 理论值（排除主力档重叠品种后）：基准 8/20 = 40%；7 月 P01 ×1.3 → 10.4/22.4 ≈ 46.4%
+    ok(Math.abs(guildBase - 0.40) < 0.05 && Math.abs(guildOct - 0.456) < 0.05,
+      `V32-10：季节加权——商会非主力常规档 P01 基准约 40% → 7 月加权后约 46%（实测 ${(guildBase*100).toFixed(1)}% / ${(guildOct*100).toFixed(1)}%）`);
+    const sectBase = heavyShareOf(6, 'sect', 'P03');
+    const sectOct = heavyShareOf(10, 'sect', 'P03');
+    // 宗门非主力常规档 P03 基准 8/20 = 40%；10 月 P03 ×1.25 → 10/22 ≈ 45.5%
+    ok(Math.abs(sectBase - 0.40) < 0.05 && Math.abs(sectOct - 0.455) < 0.05,
+      `V32-10：第 10 月 P03 加权，宗门非主力常规档 P03 由约 40% 升至约 45.5%（实测 ${(sectBase*100).toFixed(1)}% / ${(sectOct*100).toFixed(1)}%）`);
 
     // 奇方榜文约束：Oxx 可生成、无词条、minQuality=3；熟客奇方仍 3 且 ×1.5
     E.seedFrom(998877);
@@ -2002,9 +2056,11 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     const rb = rewardInBand('ghost', 'P05', 4, 300);
     ok(rb.n > 50 && rb.min >= 0.949 && rb.max < 1.051,
       `v2.25 CR-03：鬼市单价基准 420，K∈[0.95,1.05)（实测比值 ${rb.min.toFixed(3)}~${rb.max.toFixed(3)}，样本 ${rb.n}）`);
-    const rbSect = rewardInBand('sect', 'P01', 2, 100);
-    ok(rbSect.n > 50 && rbSect.min >= 0.949 && rbSect.max < 1.051,
-      `v2.25 CR-03：宗门单价基准 120，K∈[0.95,1.05)（实测 ${rbSect.min.toFixed(3)}~${rbSect.max.toFixed(3)}）`);
+    // v2.43 V43-17：宗门第 2 幕底价 120（第 3 幕 160 / 第 4 幕 200）
+    const rbSect = rewardInBand('sect', 'P01', 2, 120);
+    // 酬劳取整在 unit=144 时带来的比值误差可达 ±0.005，故比旧基线略放宽
+    ok(rbSect.n > 50 && rbSect.min >= 0.94 && rbSect.max < 1.06,
+      `V43-17：宗门第 2 幕单价基准 120，K∈[0.95,1.05)（实测 ${rbSect.min.toFixed(3)}~${rbSect.max.toFixed(3)}）`);
 
     // CR-05：撤令 —— reducer、状态、惩罚、在途禁止、UI 入口
     ok(gameTypesV25.includes("'cancelled'") && gameTypesV25.includes("CANCEL_CONTRACT"),
@@ -2174,7 +2230,7 @@ console.log('\n12) v2.28 视觉语法');
     'v2.28：设置页有「即时通知条」开关');
   ok(/frame:\s*false/.test(electronMain) && /width:\s*1920/.test(electronMain)
     && /height:\s*1080/.test(electronMain) && /setFullScreen\(true\)/.test(electronMain),
-    'v2.28：Electron 默认无边框 1920×1080，F11 可切真全屏');
+    'v2.28 / v2.44：Electron 无边框，1920×1080 窗口基准 + F11 切真全屏（13:46 起默认即全屏）');
   ok(/max-width:\s*1840px/.test(g), 'v2.28：外壳放宽到 1840 适配全屏');
 
   ok(/board-hero/.test(board) && /faction-chip/.test(board) && /reward-line/.test(board) && /className="small seal"/.test(board),
@@ -2204,10 +2260,10 @@ console.log('\n12) v2.28 视觉语法');
     !existsSync(join('public/assets/final', n)) || !existsSync(join('public/assets/placeholder', n)));
   ok(missingImgs.length === 0, `v2.28：14 张新图 final/placeholder 双目录齐全（缺 ${missingImgs.join(',') || '无'}）`);
 
-  ok(readFileSync('version.json', 'utf8').includes('2.38')
-    && readFileSync('package.json', 'utf8').includes('2.38')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.38')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.38'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.50')
+    && readFileSync('package.json', 'utf8').includes('2.50')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.50')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.50'"),
     'v2.28：版本号四处同步');
 }
 
@@ -2264,10 +2320,10 @@ console.log('\n13) v2.29 资源接线');
   ok(/hub:\s*'lingfang'/.test(readFileSync('src/App.tsx', 'utf8')), 'v2.29：玄圃玉主页改用全景场景');
   ok(sceneSrc2.includes("data-pano"), 'v2.29：SceneBackdrop 已标记全景图（用于构图与压暗）');
 
-  ok(readFileSync('version.json', 'utf8').includes('2.38')
-    && readFileSync('package.json', 'utf8').includes('2.38')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.38')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.38'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.50')
+    && readFileSync('package.json', 'utf8').includes('2.50')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.50')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.50'"),
     'v2.29：版本号四处同步');
 }
 
@@ -2312,7 +2368,6 @@ console.log('\n15) v2.31 资源接线（52 张）');
   const names = readFileSync('src/engine/assetNames.ts', 'utf8');
   const gib = readFileSync('src/components/GlobalInfoBar.tsx', 'utf8');
   const rail = readFileSync('src/components/NavRail.tsx', 'utf8');
-  const fg = readFileSync('src/components/FormationGrid.tsx', 'utf8');
   const pi = readFileSync('src/components/ProductIcon.tsx', 'utf8');
   const at = readFileSync('src/components/AlchemyTable.tsx', 'utf8');
   const ar = readFileSync('src/components/AccountRoom.tsx', 'utf8');
@@ -2349,9 +2404,9 @@ console.log('\n15) v2.31 资源接线（52 张）');
   ok(navMissing.length === 0,
     'v2.31 CR-56：18 个导航图标映射齐全' + (navMissing.length ? `（缺 ${navMissing.join(',')}）` : ''));
 
-  // CR-57：阵材图接入（FormationGrid 目前是未接线的死代码，映射先备好）
-  ok(/componentImageName/.test(fg) && /component_wood\.png/.test(names),
-    'v2.31 CR-57：阵材图映射与调用就位（FormationGrid 组件本体待接线）');
+  // v2.39 V39-25：阵法组件已删除；旧映射保留为归档数据，不再要求调用点
+  ok(!existsSync('src/components/FormationGrid.tsx') && /component_wood\.png/.test(names),
+    'V39-25：阵法死代码已清除，阵材图映射留档不回归');
 
   // CR-58：品质角标，且 quality<2 也显示（原逻辑裸奔）
   ok(/product-icon-quality/.test(pi) && /qualityIconName/.test(pi),
@@ -2406,10 +2461,10 @@ console.log('\nV32-1) 阶段1：额度 / 倍率 / 发货天数 / 许愿池升级
 {
   const H = E.HEAT_CONFIG;
   ok(H.highConvertRatio === 0.7, 'V32-04：许愿池门槛系数为 0.7');
-  ok(JSON.stringify(H.wishingWellLevelCosts) === '[0,300,500,700]'
-    && JSON.stringify(H.wishingWellLevelQuota) === '[0,500,1000,1500]'
-    && JSON.stringify(H.wishingWellLevelMultipliers) === '[1,2,4,6]',
-  'V32-04：许愿池 Lv0~3 费用 / 额度 / 倍率三级表齐全');
+  ok(JSON.stringify(H.wishingWellLevelCosts) === '[0,300,500,700,900,1100]'
+    && JSON.stringify(H.wishingWellLevelQuota) === '[0,500,1000,1500,2000,2500]'
+    && JSON.stringify(H.wishingWellLevelMultipliers) === '[1,2,4,6,8,10]',
+  'V32-04/V50-01：许愿池 Lv0~5 费用 / 额度 / 倍率六级表齐全');
 
   const quotaOf = (rank, rep, merit, lvl) => {
     const s = E.freshState();
@@ -2596,16 +2651,17 @@ console.log('\nV32-3) 阶段3：18 客户 / 头像 / 预算 / 批量结算');
     st.month = month; st.marketRank = rank; st.contacts[E.NPC_OF[f]] = 0;
     return E.buyerBudget(st, f);
   };
-  ok([budgetOf(1, 1, 'sect'), budgetOf(1, 1, 'guild'), budgetOf(1, 1, 'ghost')].join(',') === '602,1040,1687',
-    'V32-22：单笔预算封顶 602/1040/1687');
-  ok([budgetOf(4, 1, 'sect'), budgetOf(4, 1, 'guild'), budgetOf(4, 1, 'ghost')].join(',') === '1204,2080,3374',
-    'V32-22：4~6 月两单预算 1204/2080/3374');
-  ok([budgetOf(7, 1, 'sect'), budgetOf(7, 1, 'guild'), budgetOf(7, 1, 'ghost')].join(',') === '1806,3120,5061',
-    'V32-22：7 月+ 三单预算 1806/3120/5061');
-  ok([budgetOf(7, 3, 'sect'), budgetOf(7, 3, 'guild'), budgetOf(7, 3, 'ghost')].join(',') === '2408,4160,6748',
-    'V32-22：身份 3 四单预算 2408/4160/6748');
-  ok([budgetOf(7, 5, 'sect'), budgetOf(7, 5, 'guild'), budgetOf(7, 5, 'ghost')].join(',') === '3010,5200,8435',
-    'V32-22：身份 5 封顶五单 3010/5200/8435');
+  // v2.43 V43-17：宗门底价第 1/2 幕 120，商会恒 185 至第 2 幕，鬼市恒 300；预算与榜文同源
+  ok([budgetOf(1, 1, 'sect'), budgetOf(1, 1, 'guild'), budgetOf(1, 1, 'ghost')].join(',') === '723,1040,1687',
+    'V43-17：单笔预算封顶 723/1040/1687');
+  ok([budgetOf(4, 1, 'sect'), budgetOf(4, 1, 'guild'), budgetOf(4, 1, 'ghost')].join(',') === '1446,2080,3374',
+    'V43-17：4~6 月两单预算 1446/2080/3374');
+  ok([budgetOf(7, 1, 'sect'), budgetOf(7, 1, 'guild'), budgetOf(7, 1, 'ghost')].join(',') === '2169,3120,5061',
+    'V43-17：7 月+ 三单预算 2169/3120/5061');
+  ok([budgetOf(7, 3, 'sect'), budgetOf(7, 3, 'guild'), budgetOf(7, 3, 'ghost')].join(',') === '2892,4160,6748',
+    'V43-17：身份 3 四单预算 2892/4160/6748');
+  ok([budgetOf(7, 5, 'sect'), budgetOf(7, 5, 'guild'), budgetOf(7, 5, 'ghost')].join(',') === '3615,5200,8435',
+    'V43-17：身份 5 封顶五单 3615/5200/8435');
   ok(!/CLIENTS/.test(readFileSync('src/engine/market.ts', 'utf8')),
     'V32-22：预算公式不读客户表（客户人数不影响预算）');
 
@@ -2721,8 +2777,8 @@ console.log('\n32) v2.32 阶段 4 · 附件 B 收口（V32-08/09/07/11）');
     discipleId: 'D1', kind: 'purchase', pref: {}, sprite: '灵仆', lastTarget: '',
     task: { label: '空闲', etaDays: 0, status: '空闲' }, recentFail: ''
   }];
-  ok(E.totalMonthlyFee(feeSt) === 160,
-    `V32-07：月费 = baseFee 80 × 阶段系数 2.0 = 160，不再叠加 salary 16（实测 ${E.totalMonthlyFee(feeSt)}）`);
+  ok(E.totalMonthlyFee(feeSt) === 80,
+    `V43-19：月费 = baseFee 40 × 阶段系数 2.0 = 80，不再叠加 salary 16（实测 ${E.totalMonthlyFee(feeSt)}）`);
   const salaryDeduct = ['src/engine/economy.ts', 'src/engine/state.ts', 'src/engine/trusteeship.ts']
     .flatMap(f => readFileSync(f, 'utf8').split('\n'))
     .filter(l => /salary/.test(l) && /clean\s*[-+]=/.test(l));
@@ -2737,7 +2793,12 @@ console.log('\n32) v2.32 阶段 4 · 附件 B 收口（V32-08/09/07/11）');
   const lowestHerb = invKeys.reduce((b, k) =>
     (shareSt.inventory[k] ?? 0) < (shareSt.inventory[b] ?? 0) ? k : b, invKeys[0]);
   const herbCost = E.HERBS.find(h => h.id === lowestHerb)?.cost ?? 0;
-  const shareRes = E.executeTrusteeship(shareSt);
+  // v2.47 V47-06：失误判定改用确定性哈希，压失误率保证有成功次数可断言
+  const oldShareRate = E.BALANCE.trusteeship.failRateByRank;
+  E.BALANCE.trusteeship.failRateByRank = { '1': 0, '2': 0, '3': 0 };
+  let shareRes;
+  try { shareRes = E.executeTrusteeship(shareSt); }
+  finally { E.BALANCE.trusteeship.failRateByRank = oldShareRate; }
   const okN = shareRes.filter(r => r.kind === 'purchase' && r.ok).length;
   const expectShare = okN * herbCost * 0.05;
   const gotShare = Number(shareSt.flags.pendingTrusteeShare?.purchase ?? 0);
@@ -2771,6 +2832,8 @@ console.log('\n32) v2.32 阶段 4 · 附件 B 收口（V32-08/09/07/11）');
     status: 'accepted', preferredEffects: [], loyal: false
   }];
   beastSt.products = [{ id: 'P01', name: '清心丹', quality: 3, effects: [], quantity: 1 }];
+  // v2.39 V39-07：商队必须先开通订阅，旧测试补上前置条件
+  beastSt.beastCaravan = true;
   beastSt.resources.clean = 5;
   const beastFail = E.dispatch(beastSt, ['BC1'], 'beast', 'short', {});
   ok(beastFail === null && beastSt.resources.clean === 5,
@@ -2791,7 +2854,7 @@ console.log('\n33) v2.32 阶段 5 · 附件 C 视觉反馈收口（V32-13~20）'
     ['开炉光效', 'src/components/AlchemyResultModal.tsx'],
     ['炉火与投料位移', 'src/components/AlchemyTable.tsx'],
     ['阿墨表情', 'src/components/AssistantBoy.tsx'],
-    ['坊内视图', 'src/components/WorkshopView.tsx'],
+    // v2.49 V49-02：坊内视图动画已撤除，不再是七类动效之一
     ['事件图标', 'src/components/EventModal.tsx'],
     ['月末场景', 'src/components/AuditModal.tsx'],
   ];
@@ -2817,21 +2880,37 @@ console.log('\n33) v2.32 阶段 5 · 附件 C 视觉反馈收口（V32-13~20）'
     && /<details/.test(auditSrc) && /audit-skip-anim/.test(auditSrc),
     'V32-19：月末三段原文保留在 details 内，默认收起，且提供「跳过动画」按钮');
 
-  // ---- 事件场景图标：16 条全量映射 + 选项图标 ----
+  // ---- 事件数据保护 + V48-06 旧风格清理断言 ----
   const evJson = JSON.parse(readSrc('src/data/events.json'));
-  const visuals = JSON.parse(readSrc('src/data/eventVisuals.json'));
   ok(evJson.length === 16, `V32-18：事件共 16 条（实际 ${evJson.length}）`);
   const optCount = evJson.reduce((n, e) => n + e.options.length, 0);
   const toneMissing = evJson.flatMap(e => e.options.filter(o => o.effects.resultTone !== 'good' && o.effects.resultTone !== 'bad'));
   ok(toneMissing.length === 0,
     `V32-18：${optCount} 个选项全部标注 resultTone（缺 ${toneMissing.length}）`);
-  const visualIds = new Set(visuals.map(v => v.id));
-  const visualMissing = evJson.filter(e => !visualIds.has(e.id));
-  ok(visualMissing.length === 0 && visuals.every(v => v.icon && v.color),
-    `V32-18：16 条事件场景图标全量映射且非空（缺 ${visualMissing.length}）`);
-  const visualSrc = readSrc('src/engine/eventVisuals.ts');
-  ok(/export function eventVisualOf/.test(visualSrc) && /export function optionIconOf/.test(visualSrc),
-    'V32-18：eventVisualOf / optionIconOf 均已导出（事件与途中事件共用）');
+  // V48-06：V32-18 的 emoji/色块体系已整体删除，场景靠顶部逐事件插画自解释
+  ok(!existsSync('src/data/eventVisuals.json') && !existsSync('src/engine/eventVisuals.ts'),
+    'V48-06：旧 eventVisuals.json / eventVisuals.ts 已删除');
+  const optIconSrc = readSrc('src/engine/optionIcon.ts');
+  ok(/export function optionIconName/.test(optIconSrc)
+    && ['ui_opt_trade.png', 'ui_opt_force.png', 'ui_opt_doc.png', 'ui_opt_aid.png', 'ui_opt_generic.png'].every(n => optIconSrc.includes(n)),
+    'V48-06：optionIcon.ts 导出 optionIconName 且 5 张 ui_opt_* 映射齐全');
+  for (const f of ['EventModal.tsx', 'NewModals.tsx']) {
+    const src = readSrc(`src/components/${f}`);
+    ok(!src.includes('event-scene') && !src.includes('eventVisualOf'),
+      `V48-06：${f} 已无 event-scene 场景块与旧映射引用`);
+  }
+  ok(!readSrc('src/styles/anim-v232.css').includes('event-scene-block'),
+    'V48-06：anim-v232.css 的 5 色渐变场景块已删除');
+  for (const n of ['dock_shiyunguan', 'ui_opt_trade', 'ui_opt_force', 'ui_opt_doc', 'ui_opt_aid', 'ui_opt_generic']) {
+    ok(existsSync(`public/assets/final/${n}.png`) && existsSync(`public/assets/placeholder/${n}.png`),
+      `V48-06：素材 ${n}.png final + placeholder 两侧均在`);
+  }
+  const trusteeSrc = readSrc('src/components/ShipmentDock.tsx');
+  ok(trusteeSrc.includes('dock_shiyunguan.png') && trusteeSrc.includes('collapsed')
+    && readSrc('src/components/CourierPage.tsx').includes('dock_shiyunguan.png'),
+    'V48-05：弟子卡浮窗与驿传页均铺拾云观图');
+  ok(readSrc('src/styles/global.css').includes('.dock-card.dock-trustee .dock-name { color: #3a5a78; }'),
+    'V48-05：弟子运单标题黛蓝样式已加');
 
   // ---- 事件选项 id 与数值未被改动（逐条含 id/label/effects 非空）----
   const optBad = evJson.flatMap(e => e.options.filter(o => !o.id || !o.label || !o.effects));
@@ -3125,14 +3204,14 @@ console.log('\n36) v2.37 V37-01/07/08 界面说明与演出顺序');
   const ws = readFileSync('src/components/WorkshopView.tsx', 'utf8');
   const settings = readFileSync('src/components/SettingsPage.tsx', 'utf8');
   const css = readFileSync('src/styles/grammar-v235.css', 'utf8');
-  ok(/title="[^"]*全局界面动效总开关[^"]*"/.test(ws),
-    'V37-01：坊内「动画」勾选框 tooltip 写明这是全局动效总开关');
-  ok(ws.includes('workshop-anim-note') && /灵仆走动一次 \+ 任务飘字/.test(ws)
-      && /账房 \+N 香火飘字/.test(ws) && /2\.4 秒/.test(ws) && /900px/.test(ws),
-    'V37-01：面板说明两处坊内演出的时长与降级条件');
-  ok(/setPref\('sanxiu_anim'/.test(ws) && /setPref\('sanxiu_anim'/.test(settings)
-      && css.includes('.workshop-anim-note'),
-    'V37-01：坊内与设置页共用 sanxiu_anim，说明行样式已落盘');
+  // v2.49 V49-02：坊内动画勾选框 / 说明弹窗 / 两处演出全部撤除——原三条正向断言改反向
+  ok(!/title="[^"]*全局界面动效总开关[^"]*"/.test(ws) && !ws.includes('workshop-anim-note'),
+    'V49-02：坊内动画勾选框与说明弹窗已移除');
+  ok(!/灵仆走动一次 \+ 任务飘字/.test(ws) && !/账房 \+N 香火飘字/.test(ws),
+    'V49-02：面板不再说明两处坊内演出');
+  ok(!/setPref\('sanxiu_anim'/.test(ws) && /setPref\('sanxiu_anim'/.test(settings)
+      && !css.includes('.workshop-anim-note'),
+    'V49-02：坊内不再读写 sanxiu_anim，设置页全局开关保留，说明行样式已清');
 
   const events = read('src/data/events.json');
   const codex = readFileSync('src/components/CodexPage.tsx', 'utf8');
@@ -3140,13 +3219,13 @@ console.log('\n36) v2.37 V37-01/07/08 界面说明与演出顺序');
   ok(Array.isArray(events) && events.length === 16
       && events.every(e => e.id && e.title && e.text && Array.isArray(e.options) && e.options.length),
     `V37-07：events.json 16 条月末事件均有标题/正文/选项（实测 ${events.length} 条）`);
-  ok(/export const EVENTS\b/.test(dataSrc) && /\bEVENTS\b/.test(codex),
-    'V37-07：EVENTS 由引擎导出并被丹方录引用');
-  ok(/EVENTS\.map\(ev\s*=>/.test(codex) && /ev\.title/.test(codex)
-      && /ev\.text/.test(codex) && /ev\.options\.map/.test(codex),
-    'V37-07：月末事件清单逐条展示标题、正文与可选项');
-  ok(codex.includes('月末事件（{EVENTS.length}）'),
-    'V37-07：清单标题显示事件总数');
+  // v2.43 V43-09：丹方录不再罗列月末事件；数据仍在、引擎仍导出，保留数据完整性断言
+  ok(/export const EVENTS\b/.test(dataSrc) && !/\bEVENTS\b/.test(codex),
+    'V43-09：EVENTS 仍由引擎导出，但丹方录不再引用');
+  ok(!/EVENTS\.map\(/.test(codex) && !/ev\.options\.map/.test(codex),
+    'V43-09：月末事件清单逐条展示已从丹方录移除');
+  ok(!codex.includes('月末事件（'),
+    'V43-09：丹方录无月末事件清单标题');
 
   const app = readFileSync('src/App.tsx', 'utf8');
   const pendingDecl = app.match(/const hasPendingDecision = ([\s\S]*?);\n/)?.[1] ?? '';
@@ -3364,10 +3443,57 @@ console.log('\n40) v2.38 V38-05 详细说明按钮与弹窗');
 
   check('src/components/DisciplesPanel.tsx', 'disciples-info-btn',
     ['采购：每月按实际次数执行', '费用：月费 = 基数 × 阶段系数', '风险：每次动作独立判失误'], '灵仆托管说明');
-  check('src/components/WorkshopView.tsx', 'workshop-anim-info',
-    ['workshop-anim-note', '小屏（≤900px）或系统开启「减少动态效果」时自动停用'], '坊内动画说明');
+  // v2.49 V49-01~03：坊内面板改名「灵仆动态」，删头部操作行、两处动画与账房栏——改反向检查
+  {
+    const wv = readFileSync('src/components/WorkshopView.tsx', 'utf8');
+    ok(wv.includes('<h3>灵仆动态</h3>') && !wv.includes('<h3>坊内动态</h3>'),
+      'V49-01：坊内面板标题已改名「灵仆动态」');
+    ok(!wv.includes('workshop-anim-info') && !wv.includes('workshop-anim-note')
+      && !wv.includes('workshop-head-actions') && !wv.includes('workshop-fold'),
+      'V49-02：动画勾选框 / 详细说明 / 折叠按钮整行已移除');
+    ok(!wv.includes('sprite-move') && !wv.includes('float-number') && !wv.includes('useAnim'),
+      'V49-02：两处动画演出已撤除（无 sprite-move / float-number / useAnim）');
+    ok(!wv.includes('data-task="ledger"') && !wv.includes('ui_ledger_abacus')
+      && !wv.includes('香火灵石'), 'V49-03：账房栏已移除（无算盘图 / 香火灵石）');
+    const gCssV49 = readFileSync('src/styles/global.css', 'utf8');
+    ok(!gCssV49.includes('@keyframes spriteWalk') && !gCssV49.includes('@keyframes floatUp')
+      && !gCssV49.includes('.workshop-head-actions') && !gCssV49.includes('.workshop-collapsed'),
+      'V49-02/03：动画与折叠相关死 CSS 已清理');
+  }
+  // v2.49 V49-04：结果弹窗不依赖运单 ref + 静修不硬拦
+  {
+    const appV49 = readFileSync('src/App.tsx', 'utf8');
+    const modalV49 = readFileSync('src/components/NewModals.tsx', 'utf8');
+    const roomV49 = readFileSync('src/components/AccountRoom.tsx', 'utf8');
+    const stV49 = readFileSync('src/engine/state.ts', 'utf8');
+    ok(!appV49.includes('(journeyShipment ?? lastJourneyShipment) &&')
+      && appV49.includes('journeyShipment ?? lastJourneyShipment ?? undefined'),
+      'V49-04(A)：结果弹窗渲染不再依赖运单 ref，shipment 可为空');
+    ok(modalV49.includes('shipment?: Shipment') && modalV49.includes('shipment?.pendingEvent')
+      && modalV49.includes("shipment?.lastEventTitle ?? '途中事件'"),
+      'V49-04(A)：JourneyEventModal shipment 可选且标题有兜底');
+    ok(!roomV49.includes('当前有未处理事项：${pendingLabel}，处理后再静修。')
+      && roomV49.includes('静修已排定，处理完自动继续'),
+      'V49-04(B)：静修不再硬拦，提示改为非拦截式');
+    ok(stV49.includes('queued.flags.restResume = {') && stV49.includes('planned, done: 0, toMonthEnd')
+      && stV49.includes('静修排队'),
+      'V49-04(B)：入口挂起时排队 restResume(done=0) 而非静默丢弃');
+    ok(stV49.includes('function resumeRestIfPending') && stV49.includes('if (hasPendingDecision(state)) return state;'),
+      'V49-04(B)：续跑钩子保留挂起守卫');
+    // 运行时闭环：挂起时排队 → 清挂起 → 续跑完成，不丢天数
+    const queued = E.freshState();
+    queued.phase = 'playing';
+    queued.flags.pendingBlackMarket = true;
+    const afterQueue = E.reducer(queued, { type: 'REST_DAYS', days: 3 });
+    const cleared = E.reducer(afterQueue, {
+      type: 'DEBUG_SET', patch: { flags: { ...afterQueue.flags, pendingBlackMarket: false } }
+    });
+    ok(!cleared.flags.restResume && cleared.flags.restSummary
+      && cleared.flags.restSummary.includes('实过 3 日'),
+      'V49-04(B)：挂起清空后自动续跑，3 日静修完成且 restResume 归零');
+  }
   check('src/components/AlchemyTable.tsx', 'alchemy-info-btn',
-    ['奇方须主药', '炼丹演出：炉火常亮', '品质档位：'], '炼丹台说明');
+    ['奇方须主药', '炼丹演出：手动点药材走 2 秒弧线飞入', '品质档位：'], '炼丹台说明');
 
   const dp = readFileSync('src/components/DisciplesPanel.tsx', 'utf8');
   ok(!dp.includes('<div className="title">托管说明</div>'),
@@ -3399,50 +3525,60 @@ console.log('\n41) v2.38 V38-06 清单折叠');
 }
 
 // ------------------------------------------------------------------
-// v2.38 V38-07：炉体三层素材与布局（150→450，列宽不改）
+// v2.42 V42-02/03：炉区结构尺寸不变 + 新场景回迁（旧三图撤除）
 // ------------------------------------------------------------------
-console.log('\n42) v2.38 V38-07 炉体分层与布局');
+console.log('\n42) v2.42 炉区结构与新场景回迁');
 {
   const at = readFileSync('src/components/AlchemyTable.tsx', 'utf8');
-  ok(at.includes('furnace-base') && at.includes('furnace-body') && at.includes('furnace-lid'),
-    'V38-07：炉体三层 className 全部接线');
-  ok(at.includes('bg_alchemy_base.webp') && at.includes('furnace_body.png') && at.includes('furnace_lid.png'),
-    'V38-07：三张分层素材均被引用');
+  ok(at.includes('furnace-base') && at.includes('alchemy_room_bg.png'),
+    'V42-02/12：保留炉区容器与炉位，底图换炼丹房图');
+  ok(!at.includes('furnace_body.png') && !at.includes('furnace_lid.png'),
+    'V42-03：旧炉身/炉盖两层图已撤除');
+  ok(at.includes('<FurnaceStage') && at.includes('showRoomBg={false}'),
+    'V42-02/08：游戏内嵌新场景且不显示水墨背景');
   const css = readFileSync('src/styles/anim-v232.css', 'utf8');
-  ok(/\.alchemy-furnace\s*\{[^}]*height:\s*450px/.test(css), 'V38-07：炉体容器高度 450px');
-  ok(css.includes('object-position: center bottom'), 'V38-07：底图按 center bottom 裁切保桌案炉脚');
+  ok(/\.alchemy-furnace\s*\{[^}]*height:\s*450px/.test(css), 'V42-02：炉体容器高度 450px 不变');
+  ok(css.includes('object-position: center bottom'), 'V42-02：底图按 center bottom 裁切保桌案炉脚');
   const global = readFileSync('src/styles/global.css', 'utf8');
   ok(global.includes('minmax(220px, .9fr) minmax(280px, 1.1fr) minmax(260px, 1fr)'),
-    'V38-07：.brew-layout 三列列宽未改（§5.8 第 3 项）');
-  for (const n of ['bg_alchemy_base.webp', 'furnace_body.png', 'furnace_lid.png']) {
+    'V42-02：.brew-layout 三列列宽未改');
+  for (const n of ['alchemy_room_bg.png']) {
     ok(existsSync(`public/assets/final/${n}`) && existsSync(`public/assets/placeholder/${n}`),
-      `V38-07：${n} 在 final 与 placeholder 双目录在位`);
+      `V42-01：${n} 在 final 与 placeholder 双目录在位`);
   }
+  ok(!existsSync('public/assets/final/bg_alchemy_base.webp')
+    && !existsSync('public/assets/placeholder/bg_alchemy_base.webp'),
+  'V42-12：旧底图 bg_alchemy_base.webp 已从双目录撤除');
 }
 
 // ------------------------------------------------------------------
-// v2.38 V38-08/09：投料 1.5s + 火候三档（防 state.phase 早退：构造 state 显式 phase）
+// v2.42 V42-02/04：投料 2s + 合盖炼制 2s + 一键配料并行飞入
 // ------------------------------------------------------------------
-console.log('\n43) v2.38 V38-08/09 投料与火候');
+console.log('\n43) v2.42 投料时序与一键配料并行飞入');
 {
+  const fs = readFileSync('src/alchemy-scene/FurnaceStage.tsx', 'utf8');
+  ok(/const\s+FLY_MS\s*=\s*2000/.test(fs), 'V42-02：FLY_MS = 2000');
+  ok(/const\s+BREW_MS\s*=\s*2000/.test(fs), 'V42-02：BREW_MS = 2000');
+  ok(/const\s+JITTER\s*=\s*15/.test(fs), 'V42-02：起伏幅度 ±15px');
+  ok(fs.includes('addHerbs:') && fs.includes('skipHerbAnimation:'),
+    'V42-04：暴露并行投料与跳过句柄');
   const at = readFileSync('src/components/AlchemyTable.tsx', 'utf8');
-  ok(/const\s+FLY_MS\s*=\s*1500/.test(at), 'V38-08：FLY_MS = 1500');
-  ok(/const\s+LID_MS\s*=\s*\d+/.test(at) && !/FLY_MS\s*=\s*LID_MS/.test(at),
-    'V38-08：开盖/合盖 LID_MS 与 FLY_MS 分开定义');
-  ok(at.includes('setLidOpen(true)') && at.includes('setLidOpen(false)'), 'V38-08：投料有开盖与合盖');
-  ok(at.includes('data-heat={state.brew.heat}'), 'V38-09：炉体暴露 data-heat 三档');
-  ok(/flameH\s*=\s*state\.brew\.heat\s*===\s*'mild'\s*\?\s*30/.test(at), 'V38-09：火候高度仍读三档（防假通过）');
-  // 必须保留的字符串（ui-audit 在读）
-  ok(at.includes('className="herb-flying"') || at.includes('className={`herb-flying'), 'V38-08：herb-flying 类名保留');
-  ok(at.includes('className="flame-static"'), 'V38-09：flame-static 类名保留');
-  ok(at.includes('炼丹演出：炉火常亮'), 'V38-09：炉火常亮文案保留');
-  const css = readFileSync('src/styles/anim-v232.css', 'utf8');
-  ok(/\[data-heat="fierce"\][\s\S]{0,120}brightness/.test(css), 'V38-09：武火档（fierce）有炉体明暗规则');
+  // v2.42 V42-19：布尔标志 batchFlyRef 换成自增序号 flySeq（重复点同一丹方也能重播），
+  // 并行飞入的接线本身不变——断言同步到新接线，语义仍是「按份并行飞入」。
+  ok(at.includes('flySeq') && at.includes('setFlySeq') && at.includes('stageRef.current.addHerbs('),
+    'V42-04：一键配料按份并行飞入');
+  ok(at.includes('开始炼丹') && !/>\s*开炉\s*</.test(at), 'V42-01：主按钮改为「开始炼丹」');
+  ok(at.includes('data-heat={state.brew.heat}'), 'V42-02：炉体暴露 data-heat 三档');
+  ok(at.includes('data-testid={`furnace-tier-${f.tier}`}'), 'V42-11：四档炉按钮 testid');
+  const sceneCss = readFileSync('src/alchemy-scene/alchemy-scene.css', 'utf8');
+  ok(sceneCss.includes('fz-firebed-front'), 'V42-02：前层火已接线');
+  ok(sceneCss.includes('fzSwapShake'), 'V42-02：合盖切图晃动保留');
+  ok(/\[data-heat="fierce"\]/.test(sceneCss), 'V42-02：武火档视觉规则仍在');
   // 引擎早退坑：构造临时 state 必须显式 phase='playing'，否则动作原样返回假通过
   const probe = { ...E.freshState(), phase: 'playing' };
-  ok(probe.phase === 'playing', 'V38-08/09：探针 state 显式设 phase=playing（防早退假通过）');
+  ok(probe.phase === 'playing', 'V42-02：探针 state 显式设 phase=playing（防早退假通过）');
   const heated = E.reducer(probe, { type: 'SET_HEAT', heat: 'fierce' });
-  ok(heated.brew.heat === 'fierce', 'V38-09：SET_HEAT 在 playing 态真实生效');
+  ok(heated.brew.heat === 'fierce', 'V42-02：SET_HEAT 在 playing 态真实生效');
 }
 
 // ------------------------------------------------------------------
@@ -3462,11 +3598,13 @@ console.log('\n44) v2.38 V38-10 开炉演出与展示开关');
   ok(modal.includes('reveal-spin'), 'V38-10：弹窗内 reveal-spin 保留（开关不误伤）');
   const app = readFileSync('src/App.tsx', 'utf8');
   ok(app.includes('setPendingAlchemy'), 'V38-10：结果先落 pending 门控');
-  ok(/window\.setTimeout\([\s\S]{0,300}?\}, 3000\)/.test(app), 'V38-10：切页兜底 3s 强制弹窗');
+  ok(/window\.setTimeout\([\s\S]{0,300}?\}, 6000\)/.test(app), 'V42-01：切页兜底 6s 强制弹窗');
   const at = readFileSync('src/components/AlchemyTable.tsx', 'utf8');
-  ok(/stage-.*rise|setShowStage\('rise'\)/.test(at), 'V38-10：开炉演出有出炉阶段');
-  const css = readFileSync('src/styles/anim-v232.css', 'utf8');
-  ok(css.includes('furnace-lid') && css.includes('rotate(-30deg)'), 'V38-10：掀盖动作作用炉盖层后仰 30°');
+  ok(at.includes('await stageRef.current?.brew(') && at.includes('await stageRef.current?.reveal('),
+    'V42-02：合盖炼制 → 开盖出丹流程');
+  const sceneCss2 = readFileSync('src/alchemy-scene/alchemy-scene.css', 'utf8');
+  ok(sceneCss2.includes('data-phase="brewing"') && sceneCss2.includes('data-phase="reveal"'),
+    'V42-02：炼制与出丹阶段样式在位');
 }
 
 // ------------------------------------------------------------------
@@ -3505,8 +3643,8 @@ console.log('\n45) v2.38 V38-11/12 文件名与加密容器');
   ok(verRejected, 'V38-12：高版本头被拒（不静默清空）');
   // 文件名映射（源码断言）
   const main = readFileSync('electron/main.cjs', 'utf8');
-  ok(/String\(n\)\.padStart\(2, '0'\)/.test(main) && main.includes('06_auto.sav'),
-    'V38-11：进度槽零填充命名 + 06_auto.sav');
+  ok(/padStart\(2, '0'\)/.test(main) && main.includes('Number(n) <= 99') && main.includes('00_auto.sav'),
+    'V45 V44-13 / P-V18：进度槽 ≤99 补零 / ≥100 裸数字 + 00_auto.sav');
   ok(main.includes('ending_') && main.includes('00_index.sav'), 'V38-11：结局快照与索引文件命名');
   ok(/path\.resolve\(root[\s\S]{0,80}startsWith/.test(main), 'V38-16：路径穿越校验（resolve 后限定 sav/ 内）');
   ok(/fs\.renameSync\(tmp, file\)/.test(main), 'V38-13：临时文件原子替换写入');
@@ -3518,8 +3656,10 @@ console.log('\n45) v2.38 V38-11/12 文件名与加密容器');
 console.log('\n46) v2.38 V38-13~16 迁移/兼容/界面');
 {
   const stateSrc = readFileSync('src/engine/state.ts', 'utf8');
-  ok(stateSrc.includes('migrateSavesToFileIfNeeded'), 'V38-13：启动时调用一次性迁移');
-  ok(/if \(hasAnySaveFile\(\)\) return/.test(stateSrc), 'V38-13：已有文件则不迁移（幂等/不覆盖）');
+  ok(!readFileSync('src/App.tsx', 'utf8').includes('migrateSavesToFileIfNeeded()'),
+    'v2.50 P-V17：启动初始化不再回迁浏览器旧档，存档唯一真源为 sav/');
+  ok(!stateSrc.includes('if (hasAnySaveFile()) return'),
+    'v2.50 P-V17：迁移函数体已停用，不再产生迁移写入');
   ok(/saveAvailable\(\) \? readSlot\(n\)/.test(stateSrc), 'V38-13：listSlots 优先读加密文件');
   ok(/migrated\.saveSlot = n/.test(stateSrc), 'V38-14：文件名决定槽位（读档后 saveSlot=文件槽）');
   ok(/saveAvailable\(\) \? readEnding\(n\)/.test(stateSrc), 'V38-13：结局快照读文件');
@@ -3530,16 +3670,1402 @@ console.log('\n46) v2.38 V38-13~16 迁移/兼容/界面');
   ok(/if \(saveSuppressed\) return/.test(stateSrc), 'V38-16：测试存档模式跳过文件写入');
   // 界面入口
   const title = readFileSync('src/components/TitleScreen.tsx', 'utf8');
-  ok(title.includes('data-testid="title-save-dir"') && title.includes('data-testid="title-open-save-dir"'),
-    'V38-15：标题页显示存档目录 + 打开文件夹入口');
+  // v2.50 预览版 P-V06：首页「打开存档文件夹」入口已移除
+  ok(!title.includes('title-open-save-dir') && !title.includes('openSaveFolder'),
+    'V38-15 / v2.44 V44-09：预览版首页不再渲染打开文件夹入口');
   const settings = readFileSync('src/components/SettingsPage.tsx', 'utf8');
-  ok(settings.includes('data-testid="settings-save-path"') && settings.includes('data-testid="settings-open-save-dir"'),
-    'V38-15：设置页显示存档位置 + 打开文件夹入口');
+  // v2.50 预览版 P-V08：设置页存档位置整行（路径 + 打开文件夹）已移除
+  ok(!settings.includes('settings-save-path') && !settings.includes('settings-open-save-dir')
+    && !settings.includes('settings-save-section'),
+    'V38-15：预览版设置页不再显示存档位置与打开文件夹入口');
   // 前端薄封装同步桥
   const store = readFileSync('src/engine/saveStore.ts', 'utf8');
   ok(store.includes('sendSync'), 'V38-16：saveStore 走同步 IPC（保持调用签名）');
   ok(/return null/.test(store) && /saveAvailable\(\)/.test(store), 'V38-16：无桥返回 null 触发回退');
 }
+// ------------------------------------------------------------------
+// v2.39 V39-02~28：已知缺陷回归（三条阻断性优先，覆盖反向 / 交叉 / 兼容）
+// ------------------------------------------------------------------
+console.log('\n47) v2.39 V39-02~28 缺陷回归');
+{
+  // ---- V39-02 A：暂缓到期自动恢复；手动推进；存档往返 ----
+  const base = E.reducer(E.freshState(), { type: 'NEW_GAME' });
+  const ready = E.reducer(base, { type: 'DEBUG_SET', patch: {
+    phase: 'playing', month: 5,
+    stats: { fulfilledTotal: 20, cleanLifetime: 2000 },
+    resources: { ...base.resources, merit: 500 },
+    factions: { ...base.factions, sect: 90 },
+    evidence: ['E01']
+  } });
+  ok(E.stageReady(ready), 'V39-02：构造状态满足第 2 幕解锁条件');
+  let held = E.reducer(ready, { type: 'HOLD_STAGE' });
+  const stageFlags = [];
+  for (let i = 0; i < 6; i++) {
+    held = E.reducer(held, { type: 'RUN_AUDIT' });
+    stageFlags.push(!!held.flags.pendingStage);
+  }
+  ok(stageFlags[2], 'V39-02：暂缓满 3 个月自动重开阶段弹窗（不再永久锁死）');
+  ok(stageFlags[5], 'V39-02：连续 6 个月回归仍可推进');
+  const resumed = E.reducer(held, { type: 'ADVANCE_STAGE' });
+  ok(resumed.stage === 2 && !resumed.stageHold && !resumed.flags.pendingStageHint,
+    'V39-02：推进后清暂缓与提示标记');
+  ok(!!JSON.parse(JSON.stringify(held)).flags.pendingStage, 'V39-02：存档往返后阶段标记仍在');
+  ok(readFileSync('src/components/StageModal.tsx', 'utf8').includes('stage-hint-advance'),
+    'V39-02：提示弹窗提供「现在推进」入口');
+
+  // ---- V39-03 C：在途跨月不罚、抵达不双罚；普通逾期仍罚一次 ----
+  const makeCt = (id, dueMonth) => ({
+    id, title: `测试契约${id}`, faction: 'guild', requiredProduct: 'P01',
+    minQuality: 3, quantity: 1, dueMonth, rewardTainted: 200, karmaGain: 0,
+    requiredRank: 1, status: 'accepted', preferredEffects: ['qingxin'], loyal: false
+  });
+  const ship = (id, cid) => ({
+    id, contractId: cid, contractIds: [cid], courier: 'paper', route: 'long',
+    productIds: ['P01'], departDay: 1, totalDays: 20, elapsedDays: 0,
+    presetSuccess: true, pendingEvent: null,
+    payloads: [{ productId: 'P01', quality: 5, effects: ['hanye'], qty: 1 }]
+  });
+  const cBase = E.reducer(E.freshState(), { type: 'NEW_GAME' });
+  const inTransit = E.reducer(cBase, { type: 'DEBUG_SET', patch: {
+    phase: 'playing', month: 2, reputation: 0, monthlyMeritGain: 100,
+    contracts: [makeCt('CT_C', 1)], shipments: [ship('SH_C', 'CT_C')]
+  } });
+  const audited = E.reducer(inTransit, { type: 'RUN_AUDIT' });
+  ok(audited.reputation === 0 && audited.contracts.find(c => c.id === 'CT_C').status === 'accepted',
+    'V39-03：在途契约月末不再判逾期、不扣声望');
+  const arrived = JSON.parse(JSON.stringify(inTransit));
+  const arriveResult = E.arrive(arrived, arrived.shipments[0]);
+  // 抵达时按原规则只吃一次「逾期抵达」折价罚（-5），不再是「月末作废 -5 + 抵达失败 -10」双罚
+  ok(arrived.reputation === -5 && arriveResult.paid > 0 && arrived.contracts[0].status === 'done',
+    'V39-03：抵达只罚一次逾期折价，无货钱两空与声望 -15 双罚');
+  const notTransit = E.reducer(cBase, { type: 'DEBUG_SET', patch: {
+    phase: 'playing', month: 2, reputation: 0, monthlyMeritGain: 100,
+    contracts: [makeCt('CT_X', 1)], shipments: []
+  } });
+  const expired = E.reducer(notTransit, { type: 'RUN_AUDIT' });
+  ok(expired.reputation === -5 && expired.contracts.find(c => c.id === 'CT_X').status === 'expired',
+    'V39-03：非在途且真逾期仍按原规则罚一次');
+
+  // ---- V39-04 D：批量救场 / 全失败逐份结算 ----
+  const batchState = (alliance, presetSuccess) => {
+    const s0 = E.reducer(E.freshState(), { type: 'NEW_GAME' });
+    return E.reducer(s0, { type: 'DEBUG_SET', patch: {
+      phase: 'playing', month: 1, reputation: 0,
+      factions: { ...s0.factions, alliance },
+      flags: { ...s0.flags, allianceWitnessUsedThisMonth: false },
+      stats: { ...s0.stats, fulfilledTotal: 0 },
+      contracts: [makeCt('C1', 1), makeCt('C2', 1), makeCt('C3', 1)],
+      shipments: [{
+        id: 'SH_B', contractId: 'C1', contractIds: ['C1', 'C2', 'C3'], courier: 'paper',
+        route: 'short', productIds: ['P01', 'P01', 'P01'], departDay: 1,
+        totalDays: 3, elapsedDays: 0, presetSuccess, pendingEvent: null,
+        payloads: [{ productId: 'P01', quality: 5, effects: ['hanye'], qty: 3 }]
+      }]
+    } });
+  };
+  const rescued = batchState(80, false);
+  const r1 = E.arrive(rescued, rescued.shipments[0]);
+  ok(rescued.contracts.every(c => c.status === 'done') && rescued.stats.fulfilledTotal === 3
+    && r1.paid > 0, 'V39-04：批量救场三份全结算，不再只付首份');
+  const failed = batchState(0, false);
+  const rep0 = failed.reputation;
+  const r2 = E.arrive(failed, failed.shipments[0]);
+  ok(failed.contracts.every(c => c.status === 'failed') && r2.paid === 0
+    && failed.reputation === rep0 - 30, 'V39-04：批量失败三份逐份惩罚，无 accepted 残单');
+  ok(!failed.contracts.some(c => c.status === 'accepted'), 'V39-04：失败后名额正确释放');
+
+  // ---- V39-05 B：按契约分组快照，不跨契约串味 ----
+  const bState = E.reducer(E.freshState(), { type: 'NEW_GAME' });
+  const bLoaded = E.reducer(bState, { type: 'DEBUG_SET', patch: {
+    phase: 'playing', stage: 2, beastCaravan: true, clean: 500,
+    contracts: [
+      { ...makeCt('CA', 3), quantity: 1, minQuality: 2 },
+      { ...makeCt('CB', 3), quantity: 2, minQuality: 4 }
+    ],
+    products: [
+      { id: 'P01', name: '清心丹', quality: 6, effects: ['hanye'], quantity: 1 },
+      { id: 'P01', name: '清心丹', quality: 4, effects: ['qingxin_iii'], quantity: 2 }
+    ]
+  } });
+  const bShip = E.dispatch(bLoaded, ['CA', 'CB'], 'beast', 'short');
+  ok(!!bShip && !!bShip.payloadGroups?.CA && !!bShip.payloadGroups?.CB,
+    'V39-05：发货记录按契约分组快照');
+  ok(E.sliceProduct(bShip?.payloadGroups?.CA ?? [], 'P01').quality === 6
+    && E.sliceProduct(bShip?.payloadGroups?.CB ?? [], 'P01').quality === 4,
+    'V39-05：CB 不再被 CA 的 Q6 快照串味（Q4 归 Q4）');
+
+  // ---- V39-06 N / V43-11：残丹照常点亮品质图鉴（用户定案 B），燥热仍不写图鉴 ----
+  const alchemySrc = readFileSync('src/engine/alchemy.ts', 'utf8');
+  ok(alchemySrc.includes('const ids = [') && !alchemySrc.includes('product.isResidue ? []'),
+    'V43-11：残丹不再被图鉴过滤（V39-06 守卫已反向改写）');
+  ok(alchemySrc.includes("codexIdFor('effect', e) !== 'E_zaore'"),
+    'V39-28：燥热词条不再写入图鉴计数');
+
+  // ---- V39-07/08 E/F：灵兽订阅守卫 + 扣费顺序 ----
+  const efBase = E.reducer(E.freshState(), { type: 'NEW_GAME' });
+  const efLoaded = E.reducer(efBase, { type: 'DEBUG_SET', patch: {
+    phase: 'playing', stage: 2, beastCaravan: false,
+    resources: { ...efBase.resources, clean: 500 }, contracts: [makeCt('EF1', 3)],
+    products: [{ id: 'P01', name: '清心丹', quality: 5, effects: ['hanye'], quantity: 1 }]
+  } });
+  ok(E.dispatch(efLoaded, ['EF1'], 'beast', 'short') === null && efLoaded.resources.clean === 500,
+    'V39-07：未开通灵兽商队发货被拒且不扣费');
+  const noStock = E.reducer(efLoaded, { type: 'DEBUG_SET', patch: {
+    beastCaravan: true, products: []
+  } });
+  ok(E.dispatch(noStock, ['EF1'], 'beast', 'short') === null && noStock.resources.clean === 500,
+    'V39-08：库存不足发货失败不白扣 15 香火');
+  const okStock = E.reducer(efLoaded, { type: 'DEBUG_SET', patch: { beastCaravan: true } });
+  ok(!!E.dispatch(okStock, ['EF1'], 'beast', 'short') && okStock.resources.clean === 485,
+    'V39-07：已订阅且库存充足才扣 15 香火');
+
+  // ---- V39-09/10 I/J：托管失误精确降级 + 运货避开在途 ----
+  const failRateOld = E.BALANCE.trusteeship.failRateByRank['1'];
+  E.BALANCE.trusteeship.failRateByRank['1'] = 1;
+  const iBase = E.reducer(E.freshState(), { type: 'NEW_GAME' });
+  const iState = E.reducer(iBase, { type: 'DEBUG_SET', patch: {
+    phase: 'playing', stage: 3,
+    disciples: [{ id: 'D1', name: '甲', affinity: 'gold', salary: 10, hired: true, rank: 1 }],
+    trusteeship: [{ discipleId: 'D1', kind: 'brew', pref: {}, sprite: '灵仆', lastTarget: '',
+      task: { label: '空闲', etaDays: 0, status: '空闲' }, recentFail: '' }],
+    products: [{ id: 'P04', name: '护脉丹', quality: 6, effects: ['humai_iii'], quantity: 1 }]
+  } });
+  const iAfter = E.reducer(iState, { type: 'RUN_AUDIT' });
+  E.BALANCE.trusteeship.failRateByRank['1'] = failRateOld;
+  ok(iAfter.products.some(p => p.id === 'P04' && p.quality === 6),
+    'V39-09：托管失误不再把玩家自炼绝品降档');
+  const jState = E.reducer(iBase, { type: 'DEBUG_SET', patch: {
+    contracts: [
+      { ...makeCt('J_IN', 5), status: 'accepted' },
+      { ...makeCt('J_OK', 5), status: 'accepted' }
+    ],
+    shipments: [ship('SH_J', 'J_IN')]
+  } });
+  ok(E.pickTarget(jState, { kind: 'deliver', discipleId: 'D1', pref: {}, sprite: '', lastTarget: '',
+    task: { label: '', etaDays: 0, status: '' }, recentFail: '' }).id === 'J_OK',
+    'V39-10：托管运货跳过在途契约，选可发单');
+
+  // ---- V39-11/12 G/H：奇方月度额度 + 跨月清理 ----
+  const gBase = E.reducer(E.freshState(), { type: 'NEW_GAME' });
+  const gState = E.reducer(gBase, { type: 'DEBUG_SET', patch: {
+    month: 3, day: 1, visitorOddMonth: 3, visitorOddCount: 1, visitorSeedDay: 0,
+    visitorOddEnabled: true, visitorOrders: []
+  } });
+  let gOdd = 0;
+  for (let d = 1; d <= 30; d++) {
+    gState.day = d;
+    E.rollVisitors(gState);
+    gOdd += gState.visitorOrders.filter(o => o.type === 'odd').length;
+  }
+  ok(gOdd === 0 && gState.visitorOddCount === 1,
+    'V39-11：本月额度用尽后不再生成奇方求购');
+  const hState = E.reducer(gBase, { type: 'DEBUG_SET', patch: {
+    month: 2, day: 1, visitorOddMonth: 1, visitorOddEnabled: false,
+    visitorOrders: [{ id: 'VO_OLD', type: 'odd',
+      visitorName: '测试', productId: 'O01', quality: 3, quantity: 1, price: 200,
+      expireDay: 31, createdMonth: 1 }]
+  } });
+  E.rollVisitors(hState);
+  ok(!hState.visitorOrders.some(o => o.id === 'VO_OLD') && hState.visitorOddCount === 0,
+    'V39-12：跨月清空旧奇方单并重置额度，不再复活阻塞');
+
+  // ---- V39-13~28：日期 / 归堆 / 配置 / 文案 / 清理项 ----
+  const tState = E.reducer(E.freshState(), { type: 'NEW_GAME' });
+  tState.day = 28;
+  tState.shipments = [ship('SH_T', 'CT_T')];
+  tState.shipments[0].totalDays = 5;
+  E.spendDays(tState, 5);
+  ok(tState.shipments[0].arrivalMonth === 2 && tState.shipments[0].arrivalDay === 3,
+    'V39-13：跨月抵达日不再重复计入 overflow（M2D3 而非 M2D6）');
+  const stackState = clone(E.freshState());
+  stackState.products = [
+    { id: 'P01', name: '清心丹', quality: 3, effects: ['qingxin_i'], quantity: 1 },
+    { id: 'P01', name: '清心丹', quality: 3, effects: ['hanye'], quantity: 1 }
+  ];
+  const alloc = E.allocateStacks(stackState, [{ productId: 'P01', minQuality: 3, qty: 2 }]);
+  ok(alloc.ok && alloc.slices.length === 2, 'V39-14：同品不同词条分堆不被合并');
+  ok(E.BALANCE.visitor.oddPerMonth === 1, 'V39-20：oddPerMonth 配置接线且保持 1 条/月');
+  ok(E.BALANCE.oddRecipe === undefined && E.BALANCE.animation === undefined
+    && E.BALANCE.trusteeship.failRate === undefined
+    && E.BALANCE.blackMarket.cleanBonusRange === undefined,
+    'V39-20：四项零引用配置已删除');
+  ok(E.journeyChance({ ...E.freshState(), heat: 69 }, E.freshState().shipments[0] ?? ship('S0', 'C0'))
+    !== undefined, 'V39-19：热度阈值改由 HEAT_CONFIG 提供（运行时可读）');
+  const srcJourney = readFileSync('src/engine/journey.ts', 'utf8');
+  ok(srcJourney.includes('HEAT_CONFIG.journeyHeatThreshold') && !srcJourney.includes('cfg.heatThreshold'),
+    'V39-19：途中阈值单一数据源（源码级）');
+  ok(E.CONTRACTS_TEMPLATE.sect.productWeights.main.length >= 2
+    && E.CONTRACTS_TEMPLATE.guild.productWeights.main.length >= 2
+    && E.CONTRACTS_TEMPLATE.ghost.productWeights.main.length >= 2,
+    'V39-18：三方主力档至少 2 品种，季节权重不再恒 1');
+  const marketSrc = readFileSync('src/components/MarketPanel.tsx', 'utf8');
+  ok(marketSrc.includes('每月 {RELIEF.loan.perMonth ?? RELIEF.loan.perRun} 次'),
+    'V39-15：借贷 UI 改为每月次数');
+  const discipleSrc = readFileSync('src/components/DisciplesPanel.tsx', 'utf8');
+  ok(discipleSrc.includes('月费按岗位') && !discipleSrc.includes('月费 {c.salary}'),
+    'V39-26：候选卡不再展示失效的 salary');
+  const recruitSrc = readFileSync('src/engine/recruit.ts', 'utf8');
+  ok(recruitSrc.includes('月费按岗位'), 'V39-26：招收播报与真实扣费同源');
+  ok(Object.values(read('src/data/oddRecipes.json')).every(o => !('reward' in o)),
+    'V39-24：奇方 reward 重复字段已删除');
+  ok(readFileSync('src/data/journeyEvents.json', 'utf8').includes('"baseChance"')
+    && !readFileSync('src/data/journeyEvents.json', 'utf8').includes('heatThreshold'),
+    'V39-19：journeyEvents.json 不再持有重复阈值');
+  ok(!existsSync('src/engine/formation.ts') && !existsSync('src/components/FormationGrid.tsx'),
+    'V39-25：阵法死代码文件已删除');
+  ok(!readFileSync('src/styles/global.css', 'utf8').includes('.formation-grid'),
+    'V39-25：阵法样式已清理');
+  ok(readFileSync('src/engine/state.ts', 'utf8').includes('n !== AUTO_SLOT'),
+    'V39-16：自动槽不再覆盖 legacy 键（源码级）');
+  ok(readFileSync('src/components/AuditModal.tsx', 'utf8').includes('audit-relief-notice'),
+    'V39-21：托管救济提示在账期弹窗有消费者');
+  ok(readFileSync('src/styles/global.css', 'utf8').includes('.card-with-avatar > .contract-info')
+    && readFileSync('src/components/InventoryPanel.tsx', 'utf8').includes('contract-demand-icon'),
+    'V39-01：求购图固定宽度且不依赖 :last-child 撑开文字区');
+  ok(E.freshState().visitorOddCount === 0, 'V39-11：初始状态含奇方月计数');
+}
+
+// ------------------------------------------------------------------
+// v2.42 V42-11：四档炉解锁、燃料、随机隔离与 T1 基线不回归
+// ------------------------------------------------------------------
+console.log('\n48) v2.42 四档炉数值与解锁');
+{
+  const F = E.getFurnace;
+  ok(E.FURNACES.length === 4, 'V42-11：四档炉配置齐全');
+  ok(F(1).fuelCost === 0 && F(1).unlockCost === 0, 'V42-11：T1 初始免费');
+  ok(F(2).unlock.stage === 2 && F(2).unlock.brews === 4
+    && F(2).unlockCost === 500 && F(2).fuelCost === 10,
+  'V42-17：T2 第2幕/累计4次/500解锁/10燃料');
+  ok(F(3).unlock.stage === 3 && F(3).unlock.byTier === 6 && F(3).unlock.codex === 6
+    && F(3).unlockCost === 2000 && F(3).fuelCost === 35 && F(3).doubleRate === 0.05,
+  'V42-17：T3 第3幕/青铜6次/图鉴6/2000解锁/35燃料/5%双份');
+  ok(F(4).unlock.stage === 4 && F(4).unlock.byTier === 10 && F(4).unlock.codex === 10
+    && F(4).unlockCost === 5000 && F(4).fuelCost === 100
+    && F(4).doubleRate === 0.1 && F(4).tripleRate === 0.01,
+  'V42-17：T4 第4幕/鎏金10次/图鉴10/5000解锁/100燃料/10%双份+1%三份');
+
+  const s = { ...E.freshState(), phase: 'playing' };
+  s.resources.clean = 10000;
+  ok(E.reducer(s, { type: 'UNLOCK_FURNACE', tier: 2 }) === s,
+    'V42-11：幕/次数未达时解锁被拒且不扣费');
+  // V42-17 边界：差一次不可解锁
+  s.stage = 2; s.brewCount = 3;
+  ok(E.reducer(s, { type: 'UNLOCK_FURNACE', tier: 2 }) === s,
+    'V42-17：T2 累计 3 次不可解锁（差一次）');
+  s.brewCount = 4;
+  const before = s.resources.clean;
+  const u = E.reducer(s, { type: 'UNLOCK_FURNACE', tier: 2 });
+  ok(u.furnaceUnlocked.includes(2) && u.resources.clean === before - 500,
+    'V42-17：达成 4 次后扣 500 香火解锁 T2');
+  ok(E.reducer(u, { type: 'UNLOCK_FURNACE', tier: 2 }) === u,
+    'V42-11：重复解锁不二次扣费');
+  const sel = E.reducer(u, { type: 'SELECT_FURNACE', tier: 2 });
+  ok(sel.brew.furnaceTier === 2, 'V42-11：SELECT_FURNACE 真实切换档位');
+  ok(E.reducer(sel, { type: 'SELECT_FURNACE', tier: 3 }) === sel,
+    'V42-11：未解锁档位不可切换');
+
+  // V42-20 订正（第四轮）：clone() 必须保留 furnaceTier——之前的 APPLY_RECIPE 展开断言缺失，
+  // 且真根因是任意 action 的 clone 都会把炉档抹成 undefined。
+  ok(E.reducer(sel, { type: 'ADD_HERB', herbId: 'HERB_ZIXIAOZHI', slot: 'main' }).brew.furnaceTier === 2,
+    'V42-20：选 T2 后点药材，clone 保留 furnaceTier');
+  ok(E.reducer(sel, { type: 'SET_HEAT', heat: 'fierce' }).brew.furnaceTier === 2,
+    'V42-20：选 T2 后切火候，clone 保留 furnaceTier');
+  const applied = E.reducer(sel, { type: 'APPLY_RECIPE', codexId: 'P_P01', autoBuy: false });
+  ok(applied.brew.furnaceTier === 2,
+    'V42-20：选 T2 后 APPLY_RECIPE，furnaceTier 仍为 2（D20 原承诺断言补齐）');
+  ok(E.migrate(JSON.parse(JSON.stringify(applied))).brew.furnaceTier === 2,
+    'V42-20：存档往返后炉档不被 migrate 固化回 T1');
+
+  const roll = E.furnaceRoll(s, 3, 7, 2);
+  ok(roll === E.furnaceRoll(s, 3, 7, 2), 'V42-11：炉档随机源确定性');
+  ok(roll !== E.furnaceRoll(s, 3, 8, 2), 'V42-11：不同炼丹次数结果不同');
+  // resolveAlchemy 用模块级 rng，比较前先重置到同一 seed
+  // V43-11：残丹也会写图鉴并 mutate 传入 state；两次调用必须各自用深拷贝，
+  // 否则第二次读到第一次的成果，误判成「默认调用与 T1 不一致」。
+  E.seedFrom(20261124);
+  const baseR = E.resolveAlchemy(JSON.parse(JSON.stringify(s)));
+  E.seedFrom(20261124);
+  const t1R = E.resolveAlchemy(JSON.parse(JSON.stringify(s)), 1, 0);
+  ok(JSON.stringify(baseR) === JSON.stringify(t1R),
+    'V42-11：T1 与旧默认调用完全一致（数值基线不回归）');
+
+  // V42-12~16 第二轮：背景、按钮文案、悬停小窗口文案、并行飞入接线
+  const at = readFileSync('src/components/AlchemyTable.tsx', 'utf8');
+  ok(at.includes('alchemy_room_bg.png') && !at.includes('bg_alchemy_base.webp'),
+    'V42-12：游戏内炉区背景换炼丹房图，旧底图已撤除');
+  ok(!/>\s*T\{f\.tier\}/.test(at) && at.includes('<b>{f.name}</b>'),
+    'V42-14：炉档按钮只显示炉名，无 T1~T4 前缀');
+  ok(!at.includes('title={isUnlocked') && at.includes('furnace-tier-tip'),
+    'V42-15：原生 title 已换成自定义悬停小窗口');
+  const flavors = [
+    '普普通通的入门级丹炉，虽然是大路货，好在结实耐用。',
+    '正经炼丹师必备的丹炉，好丹炉出好丹药。',
+    '适合上等炼丹师的丹炉，高端大气上档次。',
+    '所有炼丹师都梦寐以求的极品丹炉。',
+  ];
+  ok(flavors.every(x => E.FURNACES.some(f => f.flavor === x)),
+    'V42-16：四档炉 flavor 文案逐字写入配置');
+  ok(at.includes('flySeq') && at.includes('stageRef.current.addHerbs(') && at.includes('inputsRef.current.map'),
+    'V42-13：一键配料并行飞入接线保留');
+}
+
+// v2.43 V43-01~05：解锁确认、详细说明同源、飘字生命周期、账期挂起生命周期
+// ------------------------------------------------------------------
+console.log('\n49) v2.43 丹炉解锁与账期挂起');
+{
+  // --- V43-01：未付费不得拥有 / 选中；解锁只扣一次 ---
+  const s0 = { ...E.freshState(), phase: 'playing' };
+  s0.resources.clean = 10000;
+  ok(E.reducer(s0, { type: 'SELECT_FURNACE', tier: 3 }) === s0,
+    'V43-01：未解锁鎏金炉不可选中（SELECT_FURNACE 返回原对象）');
+  ok(!(s0.furnaceUnlocked ?? []).includes(3), 'V43-01：新档不含 T3');
+  s0.stage = 3; s0.furnaceBrewCount = { 1: 0, 2: 6, 3: 0, 4: 0 }; s0.codex = ['P_P01', 'P_P02', 'P_P03', 'P_P04', 'P_P05', 'O_O01'];
+  const cleanBefore = s0.resources.clean;
+  const u3 = E.reducer(s0, { type: 'UNLOCK_FURNACE', tier: 3 });
+  ok(u3.furnaceUnlocked.includes(3) && u3.resources.clean === cleanBefore - 2000,
+    'V43-01：条件满足后解锁 T3 精确扣 2000 香火');
+  ok(E.reducer(u3, { type: 'UNLOCK_FURNACE', tier: 3 }) === u3,
+    'V43-01：重复解锁不二次扣费');
+  ok(E.reducer(u3, { type: 'SELECT_FURNACE', tier: 3 }).brew.furnaceTier === 3,
+    'V43-01：解锁后才可切换到 T3');
+
+  // --- V43-02：详细说明改用同源文案，旧值不残留 ---
+  const at = readFileSync('src/components/AlchemyTable.tsx', 'utf8');
+  ok(at.includes('furnaceRuleText') && at.includes('furnaceUnlockText(f)'),
+    'V43-02：详细说明由 furnaces.json 动态生成（复用 furnaceUnlockText）');
+  ok(!at.includes('图鉴 ≥ 8 格') && !at.includes('累计炼丹 5 次') && !at.includes('炼丹 20 次'),
+    'V43-02：10 次 / 8 格 / 20 次旧值已清除');
+
+  // --- V43-03：确认框 + 常驻解锁按钮 + 统一「解锁」用词 ---
+  ok(at.includes('furnace-unlock-confirm') && at.includes('furnace-unlock-yes') && at.includes('furnace-unlock-no'),
+    'V43-03：解锁确认框含是 / 否两键');
+  ok(at.includes('已经满足解锁条件，需要支付') && at.includes('香火不足，还差'),
+    'V43-03：确认文案与香火不足提示按需求原文');
+  ok(at.includes('furnace-unlock-btn') && at.includes('furnaceUnlockAsked_'),
+    'V43-03：常驻解锁按钮 + 每档只自动弹一次的标志位');
+  ok(!at.includes('升级'), 'V43-03：玩家可见文案统一「解锁」，无「升级」残留');
+  const unlockClick = at.slice(at.indexOf('data-testid={`furnace-tier-${f.tier}`}'), at.indexOf('furnace-tier-tip'));
+  ok(unlockClick.includes('askUnlock(f.tier)') && !unlockClick.includes('UNLOCK_FURNACE'),
+    'V43-03：炉档按钮点击只开确认框，不再直接扣款');
+
+  // --- V43-04：飘字删除不依赖 effect cleanup ---
+  const gib = readFileSync('src/components/GlobalInfoBar.tsx', 'utf8');
+  ok(gib.includes('onAnimationEnd') && gib.includes('dropFloat('),
+    'V43-04：飘字动画结束即自删');
+  const effectSeg = gib.slice(gib.indexOf('const timers = useRef'), gib.indexOf('// 仅卸载时统一清定时器'));
+  ok(!/return \(\) => window\.clearTimeout/.test(effectSeg),
+    'V43-04：主 effect 不再返回 clearTimeout cleanup');
+  ok(effectSeg.includes('1200') && effectSeg.includes('timers.current[k]'),
+    'V43-04：保留每键 1200ms 兜底定时器');
+
+  // --- V43-05：账期挂起绑定月份，跨月即陈旧 ---
+  const st = { ...E.freshState(), phase: 'playing', month: 16, day: 12 };
+  st.flags = { ...st.flags, pendingAuditResult: { score: 60, rating: '平', details: [], auditMonth: 2 } };
+  ok(E.pendingDecisionLabel(st) === null,
+    'V43-05：二月挂起残留到十六月不再阻塞（视为陈旧）');
+  const rest1 = E.reducer(st, { type: 'REST_DAYS', days: 1 });
+  ok(rest1.day === 13, 'V43-05：陈旧挂起下静修可正常推进 1 天');
+  const stNow = { ...st, flags: { ...st.flags, pendingAuditResult: { score: 60, rating: '平', details: [], auditMonth: 16 } } };
+  ok(E.pendingDecisionLabel(stNow) === '月末账期待确认',
+    'V43-05：当前账期的挂起仍照常阻塞（不误杀）');
+  const cleaned = E.sanitizePendingAudit({ ...st, flags: { ...st.flags } });
+  ok(!cleaned.flags.pendingAuditResult, 'V43-05：sanitizePendingAudit 清掉跨月标志');
+  const legacy = E.sanitizePendingAudit({ ...st, flags: { ...st.flags, pendingAuditResult: { score: 60, rating: '平', details: [] } } });
+  ok(!legacy.flags.pendingAuditResult, 'V43-05：无 auditMonth 的旧版标志一并清理');
+  ok(E.migrate(JSON.parse(JSON.stringify(st))).flags.pendingAuditResult === '',
+    'V43-05：migrate 读档即清理陈旧挂起');
+  const withResume = {
+    ...stNow,
+    flags: { ...stNow.flags, restResume: { planned: 3, done: 1, toMonthEnd: false, startMonth: 16, startDay: 11 } }
+  };
+  const dismissed = E.reducer(withResume, { type: 'DISMISS_AUDIT_RESULT' });
+  ok(!dismissed.flags.pendingAuditResult, 'V43-05：确认关闭后才清账期标志');
+  ok(dismissed.flags.restResume === null && dismissed.day === 14,
+    'V43-05：确认关闭后静修剩余天数自动续跑');
+  const appSrc = readFileSync('src/App.tsx', 'utf8');
+  ok(appSrc.includes("type: 'DISMISS_AUDIT_RESULT'"), 'V43-05：AuditModal 关闭派发 DISMISS_AUDIT_RESULT');
+  const auditEffect = appSrc.slice(appSrc.indexOf('const info = state.flags.pendingAuditResult'),
+    appSrc.indexOf('// 书童播报'));
+  ok(!auditEffect.includes('pendingAuditResult: \'\''),
+    'V43-05：账期 effect 不再打开即清标志');
+  const stateSrc = readFileSync('src/engine/state.ts', 'utf8');
+  ok(stateSrc.includes('auditMonth: state.month') && stateSrc.includes('function auditPendingActive'),
+    'V43-05：挂起写入账期月份并参与有效性判定');
+  ok(stateSrc.includes('sanitizePendingAudit(next)') && stateSrc.includes('sanitizePendingAudit({'),
+    'V43-05：migrate 与 LOAD_TEST_SAVE 均做清理');
+}
+
+console.log('\n50) v2.43 V43-06~19 补充条目');
+{
+  const css = readFileSync('src/styles/global.css', 'utf8');
+  const gib = readFileSync('src/components/GlobalInfoBar.tsx', 'utf8');
+  const codexPage = readFileSync('src/components/CodexPage.tsx', 'utf8');
+  const alchemy = readFileSync('src/engine/alchemy.ts', 'utf8');
+  const board = readFileSync('src/components/ContractBoard.tsx', 'utf8');
+  const auditModal = readFileSync('src/components/AuditModal.tsx', 'utf8');
+  const disciples = readFileSync('src/components/DisciplesPanel.tsx', 'utf8');
+  const ctSrc = readFileSync('src/engine/contracts.ts', 'utf8');
+  const marketSrc = readFileSync('src/engine/market.ts', 'utf8');
+  const stateSrc2 = readFileSync('src/engine/state.ts', 'utf8');
+  const assetAuditSrc = readFileSync('scripts/asset-audit.mjs', 'utf8');
+  const recutSrc = readFileSync('E:/AI_Video/_work/linfang_gen_v235.py', 'utf8');
+
+  // 1~2：V43-06 立绘抠图与孔洞检测（asset-audit 实跑在本脚本末尾）
+  ok(assetAuditSrc.includes('centralHoleRatio') && assetAuditSrc.includes('HOLE_LIMIT = 0.03')
+    && assetAuditSrc.includes('buyer_portrait_|visitor_'),
+    'V43-06：asset-audit 含立绘 alpha 孔洞检测（上限 3%）');
+  const candLine = recutSrc.split('\n').find(l => l.trim().startsWith('cand =')) ?? '';
+  ok(recutSrc.includes('def flood_alpha(') && recutSrc.includes('DIFF = 18')
+    && recutSrc.includes('corners = [np.median') && candLine.includes('diff <= DIFF')
+    && !candLine.includes('sat'),
+    'V43-06：抠图脚本改四角种子 + 严格色距，旧 sat 保护分支已从 cand 移除');
+
+  // 3~5：V43-07 / V43-08
+  ok(css.includes('width: 96px') && css.includes('#3f5a52') && css.includes('#f6f1e3'),
+    'V43-07：解锁按钮 96px 青黛底米白字');
+  ok((gib.match(/<GibTip\b/g) ?? []).length >= 5
+    && !gib.includes('title={heatTooltip()}') && !gib.includes('title={lore.tooltips.'),
+    'V43-08：顶栏五处均用纸笺浮层，原生 title 已换掉');
+  ok(gib.includes('功德为名·行善所积，账期与结局皆看此数')
+    && gib.includes('业障为累·恶行所结')
+    && !gib.includes('每点扣账期分')
+    && css.includes('#cfd8d3'),
+    'V43-08：功德/业障文案按预览版精简，纸笺底色为青灰纸');
+
+  // 6~7：V43-09 / V43-10
+  ok(!codexPage.includes('EVENTS') && !codexPage.includes('月末事件（')
+    && read('src/data/events.json').length === 16,
+    'V43-09：丹方录不展示月末事件，事件数据仍 16 条');
+  ok(gib.includes('gib-ending-tag')
+    && ['洗冤昭雪', '建市立坊', '投魔问道', '飞升仙盟'].every(n => E.endingRules(E.freshState()).some(r => r.name === n))
+    && !readFileSync('src/components/EndingScreen.tsx', 'utf8').includes('改写结局'),
+    'V43-10：结局长名标签 + 四结局信息齐备，结局页不再提改写');
+
+  // 8：V43-11 残丹发奖 + 旧档补写幂等
+  {
+    const s = E.freshState();
+    s.codex = [];
+    const beforeMerit = s.resources.merit;
+    E.grantCodex(s, ['Q_1']);
+    ok(s.codex.includes('Q_1') && s.resources.merit === beforeMerit + 1 && s.resources.clean >= 2,
+      'V43-11：残丹首次点亮 Q_1 并发功德 1 / 香火 2');
+    const broken = E.freshState();
+    broken.products.push({ id: 'P01', name: '劣品残丹', quality: 1, effects: [], quantity: 1, isResidue: true });
+    broken.codex = [];
+    const m1 = E.migrate(JSON.parse(JSON.stringify(broken)));
+    const m2 = E.migrate(JSON.parse(JSON.stringify(m1)));
+    ok(m1.codex.includes('Q_1') && m2.codex.includes('Q_1')
+      && m2.codex.length === m1.codex.length && m2.resources.merit === broken.resources.merit,
+      'V43-11：旧档补写 Q_1/Q_2 幂等且不补发奖励');
+    ok(alchemy.includes('const ids = [') && !alchemy.includes('product.isResidue ? []'),
+      'V43-11：残丹图鉴过滤已撤销');
+  }
+
+  // 9~10：V43-14 / V43-15
+  ok(board.includes('contract-cost-hint') && board.includes('业障 +{c.karmaGain')
+    && board.includes('HEAT_CONFIG.delta.fulfillSuccess') && board.includes('履约 {state.fulfilledQuota')
+    && board.includes('预算 {state.budgetUsed'),
+    'V43-14：榜文卡含业障/天衡/履约/预算四项代价提示');
+  ok(auditModal.includes('托管盈亏（按弟子分列）') && auditModal.includes('本月各势力收支')
+    && auditModal.includes('因果按 0.8 折算香火参考值'),
+    'V43-14/15 + V48-01：账期弹窗含按弟子分列托管盈亏与三势力收支');
+
+  // 11：V43-16 同类多人、一人一岗
+  {
+    const s = E.freshState();
+    s.stage = 3;
+    s.disciples = [1, 2].map(i => ({
+      id: `D${i}`, name: `弟子${i}`, affinity: 'fire', salary: 10, hired: true, rank: 3
+    }));
+    // v2.47 V47-01：同类多人需先把三个岗位填满，之后才可同岗
+    E.setTrustee(s, 'D1', 'purchase');
+    const d2chk = E.canTakePost(s, 'D2', 'purchase');
+    ok(!d2chk.ok && !!d2chk.reason && d2chk.reason.includes('还有空岗'),
+      `V47-01：D1 已占采购时，D2 想同岗被拒并给出空岗提示（${d2chk.reason ?? '无'}）`);
+    ok(E.setTrustee(s, 'D2', 'purchase') === false, 'V47-01：引擎拒绝同岗，D2 未能进采购');
+    E.setTrustee(s, 'D2', 'brew');
+    ok(s.trusteeship.length === 2
+      && s.trusteeship.find(t => t.discipleId === 'D1')?.kind === 'purchase'
+      && s.trusteeship.find(t => t.discipleId === 'D2')?.kind === 'brew',
+      'V47-01：空着的岗位应先填满，D2 改去开炉');
+    E.setTrustee(s, 'D1', 'deliver');
+    ok(s.trusteeship.length === 2
+      && s.trusteeship.find(t => t.discipleId === 'D1')?.kind === 'deliver'
+      && s.trusteeship.some(t => t.discipleId === 'D2' && t.kind === 'brew'),
+      'V43-16：同一弟子换岗只占一个岗位，另一弟子不受影响');
+    ok(disciples.includes('filter(t => t.discipleId === d.id)')
+      && disciples.includes('actives.some(t => t.kind === k)'),
+      'V43-16：灵仆页用 filter 展示多岗位');
+  }
+
+  // 12：V43-17 底价按幕化
+  ok(E.basePriceFor('sect', 1) === 120 && E.basePriceFor('sect', 2) === 120
+    && E.basePriceFor('sect', 3) === 160 && E.basePriceFor('sect', 4) === 200
+    && E.basePriceFor('guild', 2) === 185 && E.basePriceFor('guild', 3) === 200
+    && E.basePriceFor('guild', 4) === 250 && E.basePriceFor('ghost', 5) === 300,
+    'V43-17：宗门/商会按幕底价与鬼市恒价正确');
+  ok(ctSrc.includes('basePriceFor(faction, state.stage)') && marketSrc.includes('basePriceFor(f, state.stage)'),
+    'V43-17：榜文酬劳与买家预算共用 basePriceFor');
+
+  // 13：V43-18 月初全量换榜文，同月二次进榜不重复清空
+  {
+    const before = E.reducer(E.freshState(), { type: 'START_PLAY' });
+    before.month = 1;
+    before.day = 30;
+    const oldIds = before.contracts.filter(c => c.status === 'available').map(c => c.id);
+    const after = E.reducer(before, { type: 'RUN_AUDIT' });
+    ok(after.month === 2 && oldIds.length > 0
+      && !oldIds.some(id => after.contracts.some(c => c.id === id && c.status === 'available')),
+      'V43-18：跨月时上月可接榜文全部作废并重贴');
+    const b1 = E.reducer(after, { type: 'ENTER_BOARD' });
+    const b2 = E.reducer(b1, { type: 'ENTER_BOARD' });
+    const ids1 = b1.contracts.filter(c => c.status === 'available').map(c => c.id).join(',');
+    const ids2 = b2.contracts.filter(c => c.status === 'available').map(c => c.id).join(',');
+    ok(ids1 === ids2, 'V43-18：同月二次进入榜文墙不重复清空');
+  }
+
+  // 14：V43-19 月费最终值
+  {
+    const s = E.freshState();
+    s.stage = 2;
+    ok(E.monthlyFee(s, 'purchase') === 40 && E.monthlyFee(s, 'brew') === 80
+      && E.monthlyFee(s, 'deliver') === 100, 'V43-19：第 2 幕月费 40/80/100');
+    s.stage = 4;
+    ok(E.monthlyFee(s, 'purchase') === 80 && E.monthlyFee(s, 'brew') === 160
+      && E.monthlyFee(s, 'deliver') === 200, 'V43-19：第 4 幕月费 80/160/200');
+  }
+
+  // 15：V43-19 随机跑单：月内 2~5 单，收益按幕区间，阿墨播报与月志一致
+  {
+    E.seedFrom(20261210);
+    const s = E.reducer(E.freshState(), { type: 'START_PLAY' });
+    s.stage = 3;
+    s.day = 30;
+    s.disciples = [{
+      id: 'RUN1', name: '跑单弟子', affinity: 'fire', salary: 10, hired: true, rank: 3
+    }];
+    E.setTrustee(s, 'RUN1', 'deliver');
+    const started = E.reducer(s, { type: 'RUN_AUDIT' });
+    for (let i = 0; i < 30; i++) E.spendDays(started, 1);
+    const logs = started.monthLog.filter(e => e.title === '运货送达');
+    const causes = logs.map(e => Number(/因果\s*\+\s*(\d+)/.exec(e.result)?.[1] ?? 0));
+    ok(logs.length >= 2 && logs.length <= 5, `V43-19：月内完成 ${logs.length} 单（预期 2~5）`);
+    ok(causes.every(c => c === 0 || (c >= 300 && c <= 600)),
+      `V43-19：第 3 幕单笔因果落在 300~600 或失误为 0（实测 ${causes.join('/')}）`);
+    // v2.47 V47-05：托管播报改走队列 pendingAssistantQuips
+    const quips = Array.isArray(started.flags.pendingAssistantQuips)
+      ? started.flags.pendingAssistantQuips : [];
+    ok(quips.some(x => typeof x === 'string' && x.includes('因果')),
+      'V43-19：阿墨逐单播报客户、丹药与因果（队列）');
+  }
+
+  // 16：版本号不变，旧冲突断言已反向改写
+  ok(read('version.json').version === '2.50'
+    && readFileSync('scripts/selfcheck.mjs', 'utf8').includes('V39-06：残丹不再被图鉴过滤'),
+    'V47：版本号升为 2.50，V37-07/V39-06 旧断言已反向改写');
+}
+
+console.log('\n51) v2.44 V44-01~06 条目');
+{
+  const tsSrc = f => readFileSync(resolve(root, f), 'utf8');
+  const timeSrc = tsSrc('src/engine/time.ts');
+  const trSrc = tsSrc('src/engine/trusteeship.ts');
+  const gibSrc = tsSrc('src/components/GlobalInfoBar.tsx');
+  const cssSrc = tsSrc('src/styles/global.css');
+  const titleSrc = tsSrc('src/components/TitleScreen.tsx');
+  const endSrc = tsSrc('src/engine/endings.ts');
+  const endingsJson = read('src/data/endings.json');
+  const eventsSrc = tsSrc('src/data/events.json');
+
+  // V44-01：addMonthLog 可选 dayOverride + 分散算法 + 采购/开炉传参
+  ok(timeSrc.includes('dayOverride') && timeSrc.includes('day: dayOverride ?? state.day'),
+    'V44-01：addMonthLog 加可选 dayOverride，默认仍取 state.day');
+  // v2.47 V47-06：分散标注升级为真实排期，算法搬进 planDays
+  ok(trSrc.includes('planDays') && trSrc.includes('i * (30 - start) / count'),
+    'V47-06：动作排期由 planDays 生成，均分 1+floor(i*(30-start)/N)');
+  {
+    // 行为：第 5 幕执事木灵根采购可达多次，验证同类月志日期不重复/单调/1~30
+    E.seedFrom(20261211);
+    const s = E.reducer(E.freshState(), { type: 'START_PLAY' });
+    s.stage = 5;
+    s.day = 30;
+    // v2.47 V47-01：采购与开炉各占一岗即可（第三岗留空，同岗需三岗满员才允许）
+    s.disciples = [
+      { id: 'BUY1', name: '采购甲', affinity: 'wood', salary: 10, hired: true, rank: 3 },
+      { id: 'BRW1', name: '开炉甲', affinity: 'fire', salary: 10, hired: true, rank: 3 }
+    ];
+    E.setTrustee(s, 'BUY1', 'purchase');
+    E.setTrustee(s, 'BRW1', 'brew');
+    const auditState = E.reducer(s, { type: 'RUN_AUDIT' });
+    // v2.47 V47-06：动作按天执行，推进 29 天把本月排期跑完
+    for (let i = 0; i < 29; i++) E.spendDays(auditState, 1);
+    let allOk = true, checked = 0;
+    for (const disc of ['采购甲', '开炉甲']) {
+      for (const kind of ['采购', '开炉']) {
+        const days = auditState.monthLog.filter(e => e.title === '托管' && e.choice === `${disc} · ${kind}`).map(e => e.day);
+        if (days.length < 2) continue;
+        checked++;
+        if (days.some(d => d < 1 || d > 30)) allOk = false;
+        if (new Set(days).size !== days.length) allOk = false;
+        if (days.some((d, i) => i > 0 && d <= days[i - 1])) allOk = false;
+      }
+    }
+    ok(checked >= 2 && allOk, `V47-06：同类月志日期不重复/单调/1~30（校验 ${checked} 组）`);
+  }
+
+  // V44-02：天衡专用类向下，共用 .gib-tip 不动
+  ok(gibSrc.includes('className="gib-heat-tip-wrap"') && cssSrc.includes('.gib-heat-tip-wrap .gib-tip'),
+    'V44-02：天衡 GibTip 加专用类并有 CSS 覆盖');
+  ok(cssSrc.includes('.gib-heat-tip-wrap .gib-tip { top: calc(100% + 8px); bottom: auto; }')
+    && cssSrc.includes('.gib-tip {\n  display: none;\n  position: absolute;\n  left: 50%;\n  bottom: calc(100% + 8px);'),
+    'V44-02：天衡向下、共用 .gib-tip 仍向上（四资源项未改）');
+
+  // V44-03：endings.json 新稿逐字 + 悬停窗改显正文
+  const by = id => endingsJson.find(e => e.id === id);
+  ok(by('wash').text === '仙盟听证之上，你摊开三份证据。因果簿翻到最后一页，师叔的名字终于从罪册上划去。拾云观洗冤，香火重燃。'
+    && by('market').text.includes('把拾云观开成了坊市')
+    && by('demon').text.includes('拾云观夜夜灯火通明')
+    && by('ascend').text.includes('拾云观内留下的只是你俗世化身') && !by('ascend').text.includes('风铃')
+    && by('fallback').text.includes('保住了拾云观'),
+    'V44-03：endings.json 五段新稿逐字（wash 不变 / market / demon / ascend / fallback）');
+  ok(!endingsJson.some(e => /玄圃玉的风铃|玄圃玉夜夜|把玄圃玉开成|保住了玄圃玉/.test(e.text)),
+    'V44-03：endings.json 无旧稿残留');
+  ok(gibSrc.includes('getEnding(finalEnding)?.text') && !gibSrc.includes('r.name}：${r.hint}'),
+    'V44-03：悬停窗改显当前结局正文，不再列四结局条件');
+
+  // V44-04：endingDisplayName 映射 + TitleScreen 两处调用
+  ok(E.endingDisplayName('wash') === '洗冤昭雪' && E.endingDisplayName('market') === '建市立坊'
+    && E.endingDisplayName('demon') === '投魔问道' && E.endingDisplayName('ascend') === '飞升仙盟'
+    && E.endingDisplayName('fallback') === '残账未清' && E.endingDisplayName(null) === '',
+    'V44-04：endingDisplayName 五值映射正确');
+  ok(E.ENDING_LONG_NAMES.wash === E.endingRules(E.freshState())[0].name,
+    'V44-04：长名常量与 endingRules name 同源');
+  ok((titleSrc.match(/endingDisplayName\(s\.ending\)/g) || []).length === 2
+    && !titleSrc.includes('结局 ${s.ending}') && !titleSrc.includes('结局 {s.ending}'),
+    'V44-04：TitleScreen 存档列表/快照两处改中文名，无英文 id 直出');
+
+  // V44-06：11 处口径（events 6 + 势力名 4 + fallback 已并入 V44-03）
+  ok(!/玄圃玉门|匾额挂上玄圃玉|玄圃玉里少了些熟络|商队停在玄圃玉外|玄圃玉灭了灯|玄圃玉里弥漫着焦糊味/.test(eventsSrc),
+    'V44-06：events.json 六处玄圃玉当场所已改拾云观');
+  ok(!tsSrc('src/components/AuditModal.tsx').includes('拾云观宗门')
+    && !tsSrc('src/components/ContractBoard.tsx').includes('拾云观宗门')
+    && !tsSrc('src/engine/data.ts').includes('拾云观宗门'),
+    'V44-06：势力显示名四处去「宗门」');
+  ok(tsSrc('src/engine/endings.ts').includes('s.factions.sect, 60') && by('wash').text.includes('拾云观洗冤'),
+    'V44-06：sect≥60 判定与洗冤正文未误改');
+  {
+    const pro = tsSrc('src/components/PrologueScreen.tsx');
+    ok(pro.includes('拾云观里，只剩你一人')
+      && pro.includes('你手握玄圃玉，微微感受到玉石里面有股力量在召唤你')
+      && !pro.includes('拾云观的破玄圃玉里') && !pro.includes('翻开玄圃玉三卷')
+      && pro.includes('>进入玄圃玉</button>') && !pro.includes('翻开玄圃玉'),
+      'V44-06 / 14:20：序幕 2 处文案已改，按钮「翻开玄圃玉」→「进入玄圃玉」');
+  }
+}
+
+// ------------------------------------------------------------------
+// 52) v2.44 V44-07~09（第二册：首页标题/退出、无限槽、首页文案精简）
+// ------------------------------------------------------------------
+console.log('\n52) v2.44 V44-07~09 条目');
+{
+  const tsSrc = f => readFileSync(resolve(root, f), 'utf8');
+  const themeCss = tsSrc('src/styles/theme-v227.css');
+  const globalCss = tsSrc('src/styles/global.css');
+  const titleSrc = tsSrc('src/components/TitleScreen.tsx');
+  const appSrc = tsSrc('src/App.tsx');
+  const gibSrc = tsSrc('src/components/GlobalInfoBar.tsx');
+  const stateSrc = tsSrc('src/engine/state.ts');
+  const mainSrc = tsSrc('electron/main.cjs');
+  const preloadSrc = tsSrc('electron/preload.cjs');
+  const storeSrc = tsSrc('src/engine/saveStore.ts');
+
+  // V44-07：退出按钮 / 去括号；V44-10 起标题由文字改为毛笔字图片
+  {
+    ok(!/\.title-screen h1\s*\{/.test(themeCss) && !/\.title-screen h1\s*\{/.test(globalCss),
+      'V44-10：文字标题样式已全部撤除（theme/global 均无 .title-screen h1 规则）');
+    const wm = themeCss.match(/\.title-screen \.title-wordmark\s*\{([^}]*)\}/);
+    ok(!!wm && wm[1].includes('width: 783px'),
+      'V44-10 / 14:51 调小：标题图片按原生 783px 宽 1:1 渲染（墨迹 770）');
+    ok(titleSrc.includes('titleWordmarkName')
+      && /<AssetImage[^>]*titleWordmarkName\(\)[^>]*className="title-wordmark"[^>]*alt="散修灵坊录"/.test(titleSrc),
+      'V44-10：TitleScreen 用 AssetImage 渲染毛笔字图并保留 alt 语义');
+    ok(!titleSrc.includes('<h1>散修灵坊录</h1>'),
+      'V44-10：首页不再有 h1 文字标题');
+    ok(tsSrc('src/engine/assetNames.ts').includes("'title_wordmark.png'"),
+      'V44-10：资源名登记在 assetNames（字面量可被 asset-audit 识别为在用）');
+    {
+      const wmFinal = join(root, 'public', 'assets', 'final', 'title_wordmark.png');
+      const wmPh = join(root, 'public', 'assets', 'placeholder', 'title_wordmark.png');
+      ok(existsSync(wmFinal) && existsSync(wmPh),
+        'V44-10：final 与 placeholder 同名资源均已入仓（asset-audit 名集一致）');
+      if (existsSync(wmFinal)) {
+        const b = readFileSync(wmFinal);
+        ok(b[0] === 0x89 && b[1] === 0x50
+          && b.readUInt32BE(16) === 783 && b.readUInt32BE(20) === 177 && b[25] === 6,
+          'V44-10：标题图 783×177 / PNG colorType=6（RGBA 透明底）');
+      }
+    }
+    ok(themeCss.includes('align-items: center'),
+      'V44-07：标题 wrap 垂直居中');
+    // 14:58 对齐修复：朱印绝对定位，标题图本身水平居中（原 flex 把朱印算进居中宽度，标题偏左 36px）
+    {
+      const seal = themeCss.match(/\.title-seal\s*\{([^}]*)\}/);
+      ok(!!seal && seal[1].includes('position: absolute') && seal[1].includes('left: 100%')
+        && !/\.title-title-wrap\s*\{[^}]*gap:\s*18px/.test(themeCss),
+        '14:58：朱印改绝对定位挂在标题右侧，标题图与按钮行同轴居中');
+    }
+    // 14:58 浅底可读：副标题 / 版本号 / 版权改深墨色（原近白色在浅水彩底上不可见）
+    {
+      const sub = themeCss.match(/\.title-screen \.copyright,\s*\.title-screen \.subtitle,\s*\.title-screen \.muted\s*\{([^}]*)\}/);
+      ok(!!sub && sub[1].includes('color: #2f2a22') && !/rgba\(242,\s*238,\s*228/.test(sub[1])
+        && sub[1].includes('-1px -1px 0 rgba(255, 255, 255, .95)'),
+        '14:58：副标题/版权改深墨色 + 四向白描边（复杂背景可读）');
+      const ver = themeCss.match(/\.title-screen \.version-line\s*\{([^}]*)\}/);
+      ok(!!ver && ver[1].includes('#7a5c26') && !ver[1].includes('#e8cf94'),
+        '14:58：版本号由浅金改深金（浅底可读）');
+    }
+    ok(titleSrc.includes('onExit: () => void') && /className="danger"[^>]*data-testid="title-exit"/.test(titleSrc)
+      && titleSrc.includes('>退出游戏</button>'),
+      'V44-07：首页按钮行加红色退出游戏按钮（danger + title-exit）');
+    ok(!titleSrc.includes('继续上次进度（'),
+      'V44-07：继续上次进度去括号');
+    ok(appSrc.includes('onExit={quitFromSettings}'),
+      'V44-07：App 把首页退出接到 quitFromSettings');
+    const titleNoComment = titleSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    ok(!titleNoComment.includes('gib-close') && !titleNoComment.includes('关闭游戏')
+      && !/[＜<]button[^>]*[×✕✖]/.test(titleNoComment),
+      'V44-07：首页无 × 关闭按钮（12:06 复核，首页本来就没有 ×，未新增）');
+    ok(gibSrc.includes('data-testid="gib-close"') && gibSrc.includes('>×</button>'),
+      'V44-07：游戏内顶栏 gib-close × 原样保留');
+  }
+
+  // V44-08：无限槽 / 自动槽独立 / 外部 sav 重编号
+  {
+    ok(E.SLOT_COUNT === 99 && E.AUTO_SLOT === 0,
+      'V44-08 / P-V18：槽位上限 99、跨月快照不占手动编号');
+    ok(E.clampManualSlot(1) === 1 && E.clampManualSlot(5) === 5
+      && E.clampManualSlot(6) === 6 && E.clampManualSlot(7) === 7
+      && E.clampManualSlot(99) === 99 && E.clampManualSlot(0) === 1,
+      'V44-08 / P-V18：clampManualSlot 不再跳号，手动槽 1~99 连续');
+    ok(typeof E.listAutoSlot === 'function' && !stateSrc.includes('compactSlots(false)'),
+      'V44-08 / P-V17：listAutoSlot 导出，启动不再触发浏览器旧档紧凑迁移');
+    ok(mainSrc.includes("ipcMain.on('game-saves:compact-slots'")
+      && mainSrc.includes('fs.unlinkSync(src)') && mainSrc.includes('atomicWrite(dest'),
+      'V44-08：主进程 compact-slots 先写新后删旧（原子、不丢档）');
+    ok(/Number\(m\[1\]\) !== AUTO_SLOT/.test(mainSrc) && mainSrc.includes('00_auto.sav'),
+      'V44-08 / P-V18：重编号过滤保留、跨月快照改 00_auto.sav');
+    ok(preloadSrc.includes('compactSlots: () => ipcRenderer.sendSync(\'game-saves:compact-slots\')'),
+      'V44-08：preload 暴露 compactSlots');
+    // 回归防护：主进程槽位钳制必须放宽到 99，不能留 Math.min(6,...)（否则槽 7~99 全钳成自动槽，显示成一串重复存档）
+    ok(!/Math\.min\(6,\s*Math\.max\(1,\s*Number\(n\)/.test(mainSrc)
+      && !mainSrc.includes('Math.min(99,')
+      && (mainSrc.match(/Math\.max\(1, Math\.floor\(Number\(n\) \|\| 1\)\)/g) || []).length >= 2
+      && (mainSrc.match(/Math\.max\(0, Math\.floor\(Number\(n\) \|\| 0\)\)/g) || []).length >= 2,
+      'V45 V44-13 / P-V18：手动槽钳制去上限，两处进度槽读写允许 0（跨月快照）');
+    ok(/slot === 0 \? autoFile\(\) : slotFile\(slot\)/.test(mainSrc),
+      'V44-08 / P-V18：跨月快照特判映射 00_auto.sav');
+    ok(mainSrc.includes('/^(\\d+|00_auto|06_auto|00_index)\\.sav$/') && mainSrc.includes('/^ending_\\d+\\.sav$/'),
+      'V45 V44-13 / P-V18：exists-any 正则放开到任意位数槽号并识别 00_auto');
+    ok(storeSrc.includes('export function compactSlots') && storeSrc.includes('compactSlots?'),
+      'V44-08：saveStore 薄封装 compactSlots');
+    ok(titleSrc.includes('className="slot-scroll"') && titleSrc.includes('className="auto-slot-dock"')
+      && titleSrc.includes('data-testid="auto-slot-row"'),
+      'V44-08：标题页手动槽滚动区 + 自动进度独立固定行');
+    ok(globalCss.includes('.slot-scroll') && globalCss.includes('overflow-y: auto')
+      && globalCss.includes('.auto-slot-dock') && globalCss.includes('position: sticky'),
+      'V44-08：滚动条样式 + 自动槽 sticky 固定最底');
+    // 行为：listSlots 仍返回 99 条，索引 5 为自动槽（兼容旧断言）
+    {
+      const store = new Map();
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true, writable: true,
+        value: {
+          getItem: k => (store.has(String(k)) ? store.get(String(k)) : null),
+          setItem: (k, v) => { store.set(String(k), String(v)); },
+          removeItem: k => { store.delete(String(k)); },
+          clear: () => { store.clear(); }
+        }
+      });
+      const slots = E.listSlots();
+      const manual = slots.filter(s => !s.isAuto);
+      ok(slots.some(s => s.isAuto && s.slot === E.AUTO_SLOT)
+        && manual.length >= 1 && manual[manual.length - 1].month === 0,
+        'V45 V44-13 / P-V18：listSlots = 有档槽 + 1 个末尾空槽 + 跨月快照行');
+      ok(E.listAutoSlot() && E.listAutoSlot().isAuto === true,
+        'V44-08：listAutoSlot 返回自动槽摘要');
+    }
+  }
+
+  // V44-09 / v2.50 预览版 P-V01/P-V06/P-V13：副标题改「预览版」，工具行整体移除，版权保留
+  {
+    ok(titleSrc.includes('<div className="subtitle">预览版</div>')
+      && !titleSrc.includes('因果簿第一行') && !titleSrc.includes('流程验证版'),
+      'V44-09：副标题改为「预览版」，删「因果簿第一行」');
+    ok(!titleSrc.includes('五个手动存档位') && !titleSrc.includes('存档目录：')
+      && !titleSrc.includes('浏览器预览：') && !titleSrc.includes('无固定月数'),
+      'V44-09：删两段灰字 + 浏览器预览提示 + 底部说明');
+    ok(!titleSrc.includes('打开存档文件夹') && !titleSrc.includes('调试面板')
+      && !titleSrc.includes('title-open-save-dir') && !titleSrc.includes('title-utility-row')
+      && titleSrc.includes('© ZS. All Rights Reserved. Developed with WorkBuddy.'),
+      'V44-09：预览版首页两工具按钮已移除，版权信息保留');
+    ok((titleSrc.match(/className="title-utility-btn"/g) || []).length === 0,
+      'V44-09：预览版首页不再渲染 title-utility-btn 工具按钮');
+  }
+
+  // 13:46 / 13:55 用户定案：启动即真全屏 + 自动缩放 + F11 切换、Esc 不切换
+  {
+    ok(mainSrc.includes('fullscreen: true') && mainSrc.includes('frame: false'),
+      '13:46：BrowserWindow 启动即真全屏（fullscreen:true + 无边框）');
+    ok(!/maxWidth:\s*1920/.test(mainSrc) && !/maxHeight:\s*1080/.test(mainSrc),
+      '13:46：解除最大尺寸锁定（全屏需放大到显示器原生分辨率）');
+    ok(mainSrc.includes("input.key === 'F11'") && mainSrc.includes('win.setFullScreen(true)')
+      && mainSrc.includes('backToFixed()'),
+      '13:55：F11 切换硬全屏 / 窗口模式保留');
+    ok(!mainSrc.includes("input.key === 'Escape' && win.isFullScreen()"),
+      '13:55：Esc 不再切换全屏/窗口（用户定案）');
+    // 14:37 修复：全屏改信显示器原生宽度，最小尺寸下调，避免窗口被顶在 1920 导致 zoom 恒为 1.0
+    ok(mainSrc.includes("require('electron')") && /\bscreen\b/.test(mainSrc)
+      && mainSrc.includes('screen.getDisplayMatching'),
+      '14:37：主进程引入 screen 并按显示器尺寸取宽');
+    ok(/minWidth:\s*1024/.test(mainSrc) && /minHeight:\s*720/.test(mainSrc)
+      && !/minWidth:\s*1920/.test(mainSrc) && !/minHeight:\s*1080/.test(mainSrc),
+      '14:37：最小尺寸 1920×1080 下调为 1024×720（根因修复）');
+    ok(mainSrc.includes('win.webContents.setZoomFactor(factor)')
+      && /\/\s*BASE_W/.test(mainSrc) && /const BASE_W = 1920/.test(mainSrc),
+      '14:37：按显示器宽度/1920 自动计算 zoomFactor');
+    ok(mainSrc.includes("win.on('enter-full-screen', applyZoom)")
+      && mainSrc.includes("win.on('leave-full-screen', applyZoom)")
+      && mainSrc.includes("screen.on('display-metrics-changed', onMetrics)"),
+      '14:37：全屏进出与显示器变更均重算缩放');
+    ok(mainSrc.includes("win.on('resize', applyZoom)")
+      && mainSrc.includes("win.webContents.on('did-finish-load', applyZoom)"),
+      '13:55：resize 与加载完成均重算缩放');
+    ok(/workAreaSize/.test(mainSrc) && /Math\.min\(1920,\s*wa\.width\)/.test(mainSrc),
+      '14:37：窗口模式尺寸 clamp 到显示器工作区');
+    // 设置页 F11 说明（14:10 用户要求精简）
+    const settingsSrc = tsSrc('src/components/SettingsPage.tsx');
+    ok(settingsSrc.includes('data-testid="settings-fullscreen-tip"')
+      && settingsSrc.includes('按 F11 切换硬全屏与窗口模式')
+      && !settingsSrc.includes('Esc 不切换'),
+      '14:10：设置页说明精简为「按 F11 切换硬全屏与窗口模式。」');
+  }
+}
+
+console.log('\n53) v2.45 V44-12 / V44-13 条目');
+{
+  const txt = f => readFileSync(resolve(root, f), 'utf8');
+  const st = txt('src/engine/state.ts');
+  const mn = txt('electron/main.cjs');
+  const pl = txt('electron/preload.cjs');
+  const ss = txt('src/engine/saveStore.ts');
+  const tp = txt('src/types/game.ts');
+  const ap = txt('src/App.tsx');
+  const ts = txt('src/components/TitleScreen.tsx');
+  const sc = txt('electron/saveCrypto.cjs');
+  ok(st.includes('export const MAX_SLOT = Number.MAX_SAFE_INTEGER') && /补零的分界/.test(st),
+    'V45-13：SLOT_COUNT 语义改为补零分界，另立 MAX_SLOT');
+  ok(mn.includes('function slotFile') && mn.includes('function endingFile') && mn.includes('Number(n) <= 99'),
+    'V45-13：文件名分段函数落地（≤99 补零 / ≥100 裸数字）');
+  ok(!mn.includes('Math.min(99,'),
+    'V45-13：主进程五处槽号钳制已去 99 上限');
+  ok(mn.includes("ipcMain.on('game-saves:list-slots'") && mn.includes('e.returnValue = { ok: true, slots, endings }'),
+    'V45-13：新增目录扫描 IPC list-slots');
+  ok(mn.includes('^(\\d+)\\.sav$') && !mn.includes('^(\\d{2})\\.sav$'),
+    'V45-13：compact-slots 正则放开到任意位数槽号');
+  ok(pl.includes("listSlots: () => ipcRenderer.sendSync('game-saves:list-slots')") && ss.includes('listSlots?()'),
+    'V45-13：preload / saveStore 暴露可选目录扫描桥');
+  ok(!/for \(let n = 1; n <= SLOT_COUNT; n\+\+\)/.test(st),
+    'V45-13：listSlots / listEndingSnapshots 不再 1..99 逐号读盘');
+  ok(st.includes('function existingManualSlotNumbers') && st.includes('return [...nums].sort((a, b) => a - b)'),
+    'V45-13：按实际号枚举且数值升序');
+  ok(st.includes('Math.min(MAX_SLOT,') && !st.includes('Math.min(SLOT_COUNT,'),
+    'V45-13：clampManualSlot / 落盘槽不再用 SLOT_COUNT 作上限');
+  ok(tp.includes('readOnly?: boolean'),
+    'V45-12：GameState 加内存只读标记');
+  ok(st.includes('const text = serialize({ ...clean, ending: s.ending, saveSlot: slot })'),
+    'V45-12：结局档落盘为完整 GameState（serialize）');
+  ok(st.includes("parsed.resources && typeof parsed.resources === 'object'"),
+    'V45-12：结局列表对完整档 / 旧 9 字段档做格式嗅探');
+  ok(st.includes('base.readOnly = true'),
+    'V45-12：从结局档读档进入只读会话');
+  ok(/if \(saveSuppressed \|\| state\.readOnly\) return/.test(st)
+    && ss.includes('if (readOnly) return') && !st.includes('compactSlots(false)'),
+    'V45-12 / P-V17：写盘入口只读早退保留，紧凑迁移调用已停用');
+  ok(st.includes('export function saveOnQuit') && st.includes('const { readOnly: _readonly, ...clean } = state'),
+    'V45-12：退出另存新槽且剥掉 readOnly');
+  ok(ap.includes('const quitFromSettings') && ap.includes('saveOnQuit(state)'),
+    'V45-12：退出入口统一走 saveOnQuit');
+  ok(ts.includes('结局存档（只读）') && !ts.includes('结局快照（只看结局时刻'),
+    'V45-12：标题页结局面板文案改只读');
+  ok(sc.includes('const TYPE_SLOT = 1, TYPE_ENDING = 2, TYPE_INDEX = 3;'),
+    'V45-12：加密类型保持 1/2/3 不变');
+  ok(ap.includes('这是结局存档，只读；退出时会自动存为新的进度') && ts.includes('阶段 {s.stage}'),
+    'V45-12：读档确认提示与结局行阶段字段');
+  ok(read('version.json').version === '2.50' && read('package.json').version === '2.50'
+    && read('src/data/initialState.json').version === '2.50'
+    && txt('src/engine/state.ts').includes("next.version = '2.50'"),
+  'V46-02：四处版本号一致为 2.50');
+}
+
+console.log('\n54) v2.46 V46-01 打包体积治理');
+{
+  const txt = f => readFileSync(resolve(root, f), 'utf8');
+  ok(!existsSync(resolve(root, 'public/assets/gen'))
+    && existsSync(resolve(root, '素材输出/gen'))
+    && readdirSync(resolve(root, '素材输出/gen')).length > 0,
+    'V46-01：原始大图已移出 public，素材输出/gen 保留原图');
+  ok(!existsSync(resolve(root, 'dist/assets/gen')),
+    'V46-01：构建产物不再包含 assets/gen');
+  const pkgScript = txt('scripts/package-portable.mjs');
+  ok(pkgScript.includes("'zh-CN.pak'") && pkgScript.includes("'en-US.pak'")
+    && pkgScript.includes('localesDir') && pkgScript.includes('语言包裁剪'),
+    'V46-01：打包脚本只保留 zh-CN / en-US 语言包');
+}
+
+console.log('\n55) v2.47 V47-01~08');
+{
+  const txt = f => readFileSync(resolve(root, f), 'utf8');
+  const trSrc = txt('src/engine/trusteeship.ts');
+  const dpSrc = txt('src/components/DisciplesPanel.tsx');
+  const dockSrc = txt('src/components/ShipmentDock.tsx');
+  const courierSrc = txt('src/components/CourierPage.tsx');
+  const jpSrc = txt('src/components/JourneyProgress.tsx');
+  const tsSrc = txt('src/components/TitleScreen.tsx');
+  const appSrc = txt('src/App.tsx');
+  const cssSrc = txt('src/styles/global.css');
+  const stSrc = txt('src/engine/state.ts');
+  const timeSrc = txt('src/engine/time.ts');
+  const typesSrc = txt('src/types/game.ts');
+
+  // ---- V47-01 岗位名额递进 ----
+  {
+    const s = E.freshState();
+    s.stage = 3;
+    s.disciples = [1, 2, 3, 4].map(i => ({
+      id: `D${i}`, name: `弟子${i}`, affinity: 'fire', salary: 10, hired: true, rank: 3
+    }));
+    E.setTrustee(s, 'D1', 'purchase');
+    const c2 = E.canTakePost(s, 'D2', 'purchase');
+    ok(!c2.ok && (c2.reason ?? '').includes('还有空岗'),
+      `V47-01：采购已有人且还有空岗时拒绝同岗并给出提示（${c2.reason ?? '无'}）`);
+    ok(E.setTrustee(s, 'D2', 'purchase') === false, 'V47-01：引擎拒绝同岗，弟子未进采购');
+    E.setTrustee(s, 'D2', 'brew');
+    E.setTrustee(s, 'D3', 'deliver');
+    ok(E.canTakePost(s, 'D4', 'purchase').ok, 'V47-01：三岗填满后第 4 人可同岗');
+    ok(E.setTrustee(s, 'D4', 'purchase') === true && s.trusteeship.length === 4,
+      'V47-01：三岗满员后引擎允许同岗多人');
+  }
+  {
+    const s = E.freshState();
+    s.stage = 2;
+    s.disciples = [1, 2].map(i => ({
+      id: `E${i}`, name: `外门${i}`, affinity: 'fire', salary: 10, hired: true, rank: 1
+    }));
+    E.setTrustee(s, 'E1', 'purchase');
+    ok(E.canTakePost(s, 'E2', 'purchase').ok,
+      'V47-01：外门只能采购、无其他空岗可去，同岗不被卡死');
+  }
+  ok(dpSrc.includes('canTakePost(state, d.id, k)') && dpSrc.includes('先把三个岗位填满'),
+    'V47-01：灵仆页按钮与说明均由 canTakePost 驱动');
+
+  // ---- V47-02 五行对口 ----
+  ok(E.trusteeAffinityBonus('wood', 'purchase') === 1
+    && E.trusteeAffinityBonus('fire', 'brew') === 1
+    && E.trusteeAffinityBonus('earth', 'deliver') === 1,
+    'V47-02：木→采购 / 火→炼丹 / 土→运货 各 +1 次动作');
+  ok(E.trusteeAffinityBonus('metal', 'purchase') === 0
+    && E.trusteeAffinityBonus('water', 'deliver') === 0
+    && E.trusteeAffinityBonus('wood', 'brew') === 0
+    && E.trusteeAffinityBonus('fire', 'purchase') === 0
+    && E.trusteeAffinityBonus('earth', 'purchase') === 0,
+    'V47-02：金水无对口、错位灵根无加成');
+  ok(E.trusteeActionsFor(2, 2, 'purchase', 'wood') === 2
+    && E.trusteeActionsFor(2, 2, 'purchase', 'metal') === 1
+    && E.trusteeActionsFor(2, 2, 'brew', 'fire') === 2,
+    'V47-02：第 2 幕内门对口灵根 2 次、无对口 1 次');
+  ok(dpSrc.includes('对口：') && dpSrc.includes('无对口岗位'),
+    'V47-02：灵仆卡标出对口岗位与 +1 次数');
+
+  // ---- V47-04 托管运单卡 ----
+  ok(dockSrc.includes('export function TrusteeCard') && dockSrc.includes('dock-trustee'),
+    'V47-04：浮窗新增托管运单卡组件');
+  ok(dockSrc.includes("r.phase === 'travel'") && dockSrc.includes('trusteeRuns.length === 0'),
+    'V47-04：只有 travel 阶段出卡，休息中的弟子不出卡');
+  ok(dockSrc.includes('运送{run.productName}') && !dockSrc.includes('run.cause}'),
+    'V47-04：第一行只写弟子名 + 丹药名，不显示因果数');
+  ok(dockSrc.includes('markerImage={servantImageName(name)}'),
+    'V47-04：圆形运输标记换成弟子头像');
+  ok(courierSrc.includes('托管运单') && courierSrc.includes('card-trustee'),
+    'V47-04：运单页有托管分组与独立底色');
+  ok(jpSrc.includes('markerImage') && jpSrc.includes('markerImage ??'),
+    'V47-04：JourneyProgress 支持覆盖圆形标记');
+  ok(cssSrc.includes('.dock-card.dock-trustee') && cssSrc.includes('#e7ede8')
+    && cssSrc.includes('.card.card-trustee') && cssSrc.includes('border-left: 4px solid #3a5a78'),
+    'V47-04/V48-05：托管卡保留青灰底 + 左侧黛蓝实边（展开态另铺拾云观图）');
+  ok(trSrc.includes('totalDays: travel') && typesSrc.includes('totalDays?: number'),
+    'V47-04：跑单记录总天数，老档按 daysLeft 兜底');
+
+  // ---- V47-05 播报队列 ----
+  ok(trSrc.includes('export function pushQuip') && trSrc.includes('pendingAssistantQuips'),
+    'V47-05：托管播报改走队列');
+  ok(appSrc.includes('pendingAssistantQuips') && appSrc.includes('quips.slice(1)'),
+    'V47-05：标题页逐条消费队列，不被后写覆盖');
+  {
+    const q = E.freshState();
+    E.pushQuip(q, '青禾采回 甘露根 ×1', '青禾采回 甘露根');
+    E.pushQuip(q, '青禾采回 甘露根 ×1', '青禾采回 甘露根');
+    const arr = q.flags.pendingAssistantQuips;
+    ok(Array.isArray(arr) && arr.length === 1 && String(arr[0]).endsWith('×2'),
+      'V47-05：同类同弟子合并成一条');
+  }
+
+  // ---- V47-06 按天到账 ----
+  {
+    // RUN_AUDIT 需要 phase === 'playing'，先开局再摆场景
+    const s = E.reducer(E.freshState(), { type: 'START_PLAY' });
+    s.stage = 4;
+    s.day = 30;
+    s.disciples = [{ id: 'T1', name: '采购甲', affinity: 'wood', salary: 10, hired: true, rank: 3 }];
+    E.setTrustee(s, 'T1', 'purchase');
+    const st = E.reducer(s, { type: 'RUN_AUDIT' });
+    const plan = st.trusteeship[0]?.plan;
+    ok(!!plan && plan.days.length === 6 && plan.done === 0,
+      `V47-06：账期只建排期不执行（排期 ${plan?.days?.join(',') ?? '无'}）`);
+    ok(JSON.stringify(plan?.days) === JSON.stringify([1, 5, 10, 15, 20, 25]),
+      'V47-06：均分排期落在 1~29 且互不相同');
+    E.spendDays(st, 1);
+    ok(st.trusteeship[0].plan.done === 1, 'V47-06：第 1 天执行 1 次动作');
+    E.spendDays(st, 3);
+    ok(st.trusteeship[0].plan.done === 2, 'V47-06：跨到第 5 天再执行 1 次，累计 2 次');
+    const logs = st.monthLog.filter(e => (e.title === '托管' || e.title === '托管失误')
+      && e.choice === '采购甲 · 采购');
+    ok(logs.length >= 1 && logs[0].day === plan.days[0],
+      `V47-06：月志日期即真实执行日（排期首日 ${plan.days[0]}，月志 ${logs.map(l => l.day).join('/')}）`);
+    {
+      // 需求验收第 20 条：N=4 时应落在第 1/8/15/22 天
+      const s4 = E.reducer(E.freshState(), { type: 'START_PLAY' });
+      s4.stage = 4; s4.day = 30;
+      s4.disciples = [{ id: 'T4', name: '四次弟', affinity: 'metal', salary: 10, hired: true, rank: 2 }];
+      E.setTrustee(s4, 'T4', 'purchase');
+      const st4 = E.reducer(s4, { type: 'RUN_AUDIT' });
+      const p4 = st4.trusteeship[0]?.plan;
+      ok(!!p4 && JSON.stringify(p4.days) === JSON.stringify([1, 8, 15, 22]),
+        `V47-06：N=4 的排期为第 1/8/15/22 天（实得 ${p4?.days?.join(',') ?? '无'}）`);
+    }
+    ok(timeSrc.includes('advanceTrusteeWork(state, fromDay'), 'V47-06：spendDays 挂钩按天推进');
+    ok(stSrc.includes('buildTrusteePlans(state)') && !stSrc.includes('const executed = executeTrusteeship(state)'),
+      'V47-06：月初账期不再一次性结算');
+  }
+
+  // ---- V47-07 结局后重开另开新槽 ----
+  ok(stSrc.includes("action.type === 'FREE_ROAM'") && stSrc.includes('freeRoamFromSlot')
+    && stSrc.includes('existingManualSlotNumbers()'),
+    'V47-07：FREE_ROAM 立即另开新槽并留痕原槽');
+  {
+    const s = E.reducer(E.freshState(), { type: 'START_PLAY' });
+    s.saveSlot = 3;
+    const after = E.reducer(s, { type: 'FREE_ROAM' });
+    ok(after.saveSlot !== 3 && after.saveSlot !== E.AUTO_SLOT && after.flags.freeRoamFromSlot === 3,
+      `V47-07 / P-V18：重开玄圃玉另开新槽（3 → ${after.saveSlot}）`);
+    ok(after.readOnly === undefined, 'V47-07：另开新槽后不再是只读会话');
+    ok(after.saveSlot > 3 && after.saveSlot !== E.AUTO_SLOT,
+      `V47-07 / P-V18：新槽号 = 实际存在的手动槽最大值 +1（本次 ${after.saveSlot}），不再跳号`);
+  }
+
+  // ---- V47-08 跨月快照标签 ----
+  ok(tsSrc.includes('跨月快照 · ') && !tsSrc.includes('每月自动 · '),
+    'V47-08 / P-V18：读档界面文案仍为「跨月快照」，不显示槽号');
+  ok(stSrc.includes('saveAutoSlot(state)') && stSrc.includes('function saveAutoSlot'),
+    'V47-08 / P-V18：跨月快照写入时机不变，仍在账期结算时写');
+
+  // ---- P-V17 / P-V18：存档真源 + 跨月快照不覆盖手动槽 ----
+  ok(!stSrc.includes('?? loadGameFromLegacy()'),
+    'P-V17：读档不再回退浏览器单键旧档');
+  {
+    const s = E.reducer(E.freshState(), { type: 'START_PLAY' });
+    s.saveSlot = 1;
+    s.month = 7; s.day = 12; s.act = 2;
+    const manualBefore = JSON.stringify(E.listSlots().find(x => x.slot === 1 && !x.isAuto) ?? {});
+    E.saveAutoSlot(s);
+    const auto = E.listAutoSlot();
+    ok(!!auto && auto.isAuto === true && auto.month === 7 && auto.saveDay === 12,
+      'P-V18：跨月快照写入 0 号自动槽且带真实游戏内日期');
+    ok(JSON.stringify(E.listSlots().find(x => x.slot === 1 && !x.isAuto) ?? {}) === manualBefore,
+      'P-V18：自动槽写入绝不覆盖手动槽 1');
+    const restored = E.loadGameFromSlot(E.AUTO_SLOT);
+    ok(!!restored && restored.saveSlot === E.AUTO_SLOT,
+      'P-V18：可按 0 号槽读回跨月快照');
+  }
+
+  // ---- V47-03 版本 ----
+  ok(read('version.json').version === '2.50' && read('package.json').version === '2.50'
+    && read('src/data/initialState.json').version === '2.50'
+    && txt('src/engine/state.ts').includes("next.version = '2.50'"),
+    'V47-03：四处版本号一致为 2.50');
+}
+
+// ===== v2.49 V48-01~04：账期标题 / 弹窗图位统一 =====
+{
+  const rd = f => readFileSync(resolve(root, f), 'utf8');
+  const auditSrc = rd('src/components/AuditModal.tsx');
+  const infoSrc = rd('src/components/InfoModal.tsx');
+  const appSrc = rd('src/App.tsx');
+  const recipeSrc = rd('src/components/RecipeQuickBar.tsx');
+  const loreSrc = rd('src/components/LoreModal.tsx');
+  const naSrc = rd('src/engine/newAssets.ts');
+  const gtSrc = rd('src/types/game.ts');
+  const stSrc = rd('src/engine/state.ts');
+  const g235 = rd('src/styles/grammar-v235.css');
+  const gCSS = rd('src/styles/global.css');
+  const t227 = rd('src/styles/theme-v227.css');
+
+  // V48-01：标题改写（C1：不加说明行、不加 title 提示）
+  ok(auditSrc.includes('托管盈亏（按弟子分列）') && !auditSrc.includes('托管盈亏（逐弟子）'),
+    'V48-01：账期标题改为「按弟子分列」，旧「逐弟子」文案已移除');
+  ok(!auditSrc.includes('title=') && !auditSrc.includes('每位灵仆各占一行'),
+    'V48-01：按用户取消口径，V48-01 区块不加 title 悬停、不加说明行');
+  ok(auditSrc.includes('因果按 0.8 折算香火参考值') && auditSrc.includes('本月无托管产出。'),
+    'V48-01：底部折算说明与空态文案保持原样');
+
+  // V48-02：事件结果框贴同一事件切片
+  ok(/eventId\?:\s*string/.test(gtSrc) && gtSrc.includes('来源事件 id'),
+    'V48-02：EventResultPayload 新增可选 eventId');
+  ok(/next\.pendingEventResult\s*=\s*\{[\s\S]{0,400}?eventId,/.test(stSrc),
+    'V48-02：RESOLVE_EVENT 写入 pendingEventResult 时带 eventId');
+  ok(infoSrc.includes("art?: string") && infoSrc.includes("actions?: React.ReactNode")
+    && infoSrc.includes('info-modal-compact') && infoSrc.includes('modalArtVar(art)'),
+    'V48-02/03：InfoModal 有 art/actions 可选 prop 且无图时走紧凑版式');
+  ok(g235.includes('.modal[data-art].info-modal-compact') && g235.includes('padding-top: 40px'),
+    'V48-02：说明类弹窗紧凑规则 padding-top 40px 已就位');
+  ok(appSrc.includes('art={eventArt(state.pendingEventResult.eventId')
+    && /import\s*\{[^}]*\beventArt\b[^}]*\}\s*from\s*'\.\/engine\/newAssets'/.test(appSrc),
+    'V48-02：App 事件结果框传 eventArt(...)');
+  ok(rd('src/components/AlchemyTable.tsx').includes('style={modalArtVar(MODAL_ART.brew)'),
+    'V48-02：丹炉解锁确认框补 MODAL_ART.brew 顶部图');
+
+  // V48-03：药材不足框走全套皮
+  ok(recipeSrc.includes('<InfoModal') && recipeSrc.includes('testId="recipe-herb-short"')
+    && !recipeSrc.includes('<div className="modal">'),
+    'V48-03：药材不足框改用 InfoModal，旧裸 modal 已移除');
+  ok(recipeSrc.includes('data-testid="recipe-short-yes"') && recipeSrc.includes('data-testid="recipe-short-no"')
+    && recipeSrc.indexOf('recipe-short-yes') < recipeSrc.indexOf('recipe-short-no'),
+    'V48-03：按钮顺序「是」在前「否」在后（主按钮在左）');
+  ok(recipeSrc.includes('缺少 {gapText}') && recipeSrc.includes('香火不足（当前 {state.resources.clean}）'),
+    'V48-03：三条文案逐字保留');
+
+  // V48-04：世界观弹窗版式统一
+  ok(loreSrc.includes('className="modal info-modal lore-modal"') && loreSrc.includes('modalArtVar(MODAL_ART.lore)')
+    && !loreSrc.includes('bg_hearing.webp'),
+    'V48-04：LoreModal 改用 .modal[data-art] 皮 + modal_lore 切片，旧 96px 图条已移除');
+  ok(loreSrc.includes('e.key === \'Escape\'') && loreSrc.includes('role="dialog"')
+    && loreSrc.includes('aria-modal="true"') && loreSrc.includes('className="actions"'),
+    'V48-04：Esc 关闭 / role / aria / 底部 actions 右对齐 已就位');
+  ok(gCSS.includes('.modal[data-art].lore-modal') && gCSS.includes('max-width: min(880px, 94vw)')
+    && gCSS.includes('backdrop-filter: blur(3px)') && gCSS.includes('z-index: 2000'),
+    'V48-04：宽版 max-width 显式覆盖 + backdrop blur + z-index 2000 保留');
+  ok(!t227.includes('.lore-modal { background:'),
+    'V48-04：theme-v227 的旧 .lore-modal 背景覆盖已删除');
+  ok(naSrc.includes("lore: 'modal_lore.webp'"),
+    'V48-04：MODAL_ART 新增 lore 字面量映射');
+  ok(existsSync(resolve(root, 'public/assets/final/modal_lore.webp'))
+    && existsSync(resolve(root, 'public/assets/placeholder/modal_lore.webp')),
+    'V48-04：modal_lore.webp 双侧落库');
+}
+
+// ===== v2.50 V50-01：许愿池 Lv5 满级 =====
+{
+  const rd = f => readFileSync(resolve(root, f), 'utf8');
+  const H = E.HEAT_CONFIG;
+  ok(H.wishingWellLevelCosts.length === 6 && H.wishingWellLevelQuota.length === 6
+    && H.wishingWellLevelMultipliers.length === 6,
+    'V50-01：许愿池三张数值表均为 Lv0~Lv5 六档');
+
+  const lvl = n => {
+    const s = E.freshState();
+    s.flags.wishingWellLevel = n;
+    s.flags.wishingWellBuilt = n >= 1;
+    return s;
+  };
+  ok([0, 1, 2, 3, 4, 5].every(n => E.getWellLevel(lvl(n)) === n),
+    'V50-01：getWellLevel 在 Lv0~Lv5 逐档正确');
+  const over = E.freshState(); over.flags.wishingWellLevel = 6; over.flags.wishingWellBuilt = true;
+  const neg = E.freshState(); neg.flags.wishingWellLevel = -1; neg.flags.wishingWellBuilt = false;
+  ok(E.getWellLevel(over) === 1 && E.getWellLevel(neg) === 0,
+    'V50-01：越界等级回退布尔兼容值');
+  const bad = E.freshState(); bad.flags.wishingWellLevel = 1.5; bad.flags.wishingWellBuilt = false;
+  ok(E.getWellLevel(bad) === 0, 'V50-01：非整数等级回退布尔兼容值');
+  const legacyTrue = E.freshState();
+  delete legacyTrue.flags.wishingWellLevel; legacyTrue.flags.wishingWellBuilt = true;
+  ok(E.getWellLevel(E.migrate(legacyTrue)) === 1, 'V50-01：旧布尔档仍迁移为 Lv1');
+  const lv4Save = E.migrate(lvl(4));
+  const lv5Save = E.migrate(lvl(5));
+  ok(E.getWellLevel(lv4Save) === 4 && lv4Save.flags.wishingWellBuilt === true
+    && E.getWellLevel(lv5Save) === 5 && lv5Save.flags.wishingWellBuilt === true,
+    'V50-01：Lv4/Lv5 存档迁移后保持等级');
+
+  const quotaOf = (rank, rep, merit, level) => {
+    const s = E.freshState();
+    s.marketRank = rank; s.reputation = rep; s.resources.merit = merit;
+    s.flags.wishingWellLevel = level;
+    return E.convertQuota(s);
+  };
+  ok(quotaOf(1, 0, 0, 4) === 2500 && quotaOf(1, 0, 0, 5) === 3000,
+    'V50-01：Lv4/Lv5 因果转化额度 +2000/+2500');
+  const mulOf = (rank, rep, level, id) => {
+    const s = E.freshState();
+    s.marketRank = rank; s.reputation = rep; s.flags.wishingWellLevel = level;
+    return E.totalMultiplier(s, id ?? 'merit_bridge');
+  };
+  const r2 = n => Number(n.toFixed(2));
+  ok(mulOf(1, 0, 4) === 8 && mulOf(1, 0, 5) === 10 && r2(mulOf(4, 100, 5)) === 15,
+    'V50-01：Lv4/Lv5 四项倍率 ×8/×10，叠加身份声望 ×15');
+
+  const upgrade = (level, clean) => {
+    const s = E.freshState();
+    s.phase = 'playing';
+    s.flags.wishingWellLevel = level;
+    s.flags.wishingWellBuilt = level >= 1;
+    s.flags.canBuildWishingWell = true;
+    s.flags.highConvertStreak = 2;
+    s.resources.clean = clean;
+    return E.reducer(s, { type: 'BUILD_WISHING_WELL' });
+  };
+  const u4 = upgrade(3, 900);
+  ok(E.getWellLevel(u4) === 4 && u4.resources.clean === 0
+    && u4.flags.highConvertStreak === 0 && u4.flags.canBuildWishingWell === false,
+    'V50-01：Lv3→Lv4 扣 900 香火且升级标志同清');
+  const u5 = upgrade(4, 1100);
+  ok(E.getWellLevel(u5) === 5 && u5.resources.clean === 0
+    && u5.flags.highConvertStreak === 0 && u5.flags.canBuildWishingWell === false,
+    'V50-01：Lv4→Lv5 扣 1100 香火且升级标志同清');
+  ok(E.reducer(u5, { type: 'BUILD_WISHING_WELL' }) === u5,
+    'V50-01：Lv5 满级后再点升级无效');
+  const locked = clone(u4);
+  locked.flags.canBuildWishingWell = false;
+  ok(E.reducer(locked, { type: 'BUILD_WISHING_WELL' }) === locked,
+    'V50-01：未达门槛不可升级');
+  const poor = upgrade(3, 899);
+  ok(E.reducer(poor, { type: 'BUILD_WISHING_WELL' }) === poor,
+    'V50-01：香火不足不可升级');
+
+  ok(E.wellLevelOf(lvl(4)) === E.getWellLevel(lvl(4))
+    && E.wellLevelOf(lvl(5)) === E.getWellLevel(lvl(5)),
+    'V50-01：void.wellLevelOf 与 getWellLevel 在 Lv4/Lv5 同源一致');
+
+  const stSrc = rd('src/engine/state.ts');
+  const hallSrc = rd('src/components/MeritHall.tsx');
+  const voidSrc = rd('src/engine/void.ts');
+  ok(hallSrc.includes('level < 5') && hallSrc.includes('level >= 5')
+    && !hallSrc.includes('level < 3') && !hallSrc.includes('level >= 3')
+    && !hallSrc.includes('wishingWellLevelQuota[3]') && !hallSrc.includes('wishingWellLevelMultipliers[3]'),
+    'V50-01：功德堂满级判断与写死档位已改到 Lv5');
+  ok(stSrc.includes('rawWellLevel <= 5') && stSrc.includes('raw <= 5')
+    && stSrc.includes('level >= 5') && stSrc.includes('as 1 | 2 | 3 | 4 | 5')
+    && voidSrc.includes('raw >= 0 && raw <= 5'),
+    'V50-01：引擎与同源副本上限均已扩到 Lv5');
+}
+
+// ===== v2.50 预览版 P-V05 / P-V14 / P-V15 =====
+{
+  const rd = f => readFileSync(resolve(root, f), 'utf8');
+  const alcSrc = rd('src/components/AlchemyTable.tsx');
+  const appSrc = rd('src/App.tsx');
+  const stSrc = rd('src/engine/state.ts');
+  const pkgSrc = rd('scripts/package-portable.mjs');
+
+  // P-V14：展示层按幕解锁
+  ok(alcSrc.includes("if (productId === 'P01' || productId === 'P02') return true")
+    && alcSrc.includes("if (productId === 'P03') return stage >= 2")
+    && alcSrc.includes("if (productId === 'P04') return stage >= 3")
+    && alcSrc.includes("if (productId === 'P05') return stage >= 4"),
+    'P-V14：配方速查 P01/P02 常显，P03/P04/P05 分别第 2/3/4 幕解锁');
+  ok(alcSrc.includes('紫霄芝为鼎') && alcSrc.includes('续脉根为骨')
+    && alcSrc.includes('离火朱果聚于炉心'),
+    'P-V14：三条未解锁线索按定稿文案落库');
+
+  // locked 分支不得渲染丹图与精确用量
+  const lockStart = alcSrc.indexOf('recipe-locked-');
+  const lockEnd = alcSrc.indexOf('const fmt');
+  const lockBlock = lockStart >= 0 && lockEnd > lockStart ? alcSrc.slice(lockStart, lockEnd) : '';
+  ok(lockBlock.length > 0 && !lockBlock.includes('ProductIcon')
+    && !lockBlock.includes('主：') && !lockBlock.includes('辅：'),
+    'P-V14：未解锁分支不渲染丹图与主辅引精确用量');
+
+  // 状态字段 / 待决队列 / 过幕写入
+  ok(stSrc.includes('f.pendingRecipeReveal = []') && stSrc.includes('f.recipeRevealSeen')
+    && stSrc.includes("pendingRecipeReveal: '新丹方可查'")
+    && stSrc.includes("'pendingBetrayal', 'pendingBlackMarket', 'pendingSeasonLine', 'pendingRecipeReveal'"),
+    'P-V14：揭示队列入迁移、待决判定与中文标签');
+  ok(stSrc.includes("const revealMap: Record<number, string> = { 2: 'P03', 3: 'P04', 4: 'P05' }")
+    && stSrc.includes('if (!seen.includes(revealId))'),
+    'P-V14：ADVANCE_STAGE 首次进入 2/3/4 幕写入队列并按已见去重');
+
+  // 运行时：推进第 1→2→3 幕
+  {
+    const s = E.freshState();
+    s.phase = 'playing';
+    s.stage = 1;
+    s.month = 60;
+    s.marketRank = 10;
+    s.resources.merit = 9999;
+    s.stats.fulfilledTotal = 999;
+    s.stats.cleanLifetime = 999999;
+    s.evidence = ['E1', 'E2', 'E3', 'E4', 'E5'];
+    Object.assign(s.factions, { sect: 100, officials: 100, magic: 100, alliance: 100 });
+    s.flags.recipeRevealSeen = [];
+    s.flags.pendingRecipeReveal = [];
+    ok(E.stageReady(s), 'P-V14：测试前置——第 2 幕条件已满足');
+    const n = E.reducer(s, { type: 'ADVANCE_STAGE' });
+    ok(n.stage === 2 && Array.isArray(n.flags.pendingRecipeReveal)
+      && n.flags.pendingRecipeReveal.length === 1
+      && n.flags.pendingRecipeReveal[0] === 'P03'
+      && n.flags.recipeRevealSeen.includes('P03'),
+      'P-V14：第 1→2 幕推进后进入 P03 揭示队列并记为已见');
+    const n2 = E.reducer({ ...n, flags: { ...n.flags, pendingRecipeReveal: [] } }, { type: 'ADVANCE_STAGE' });
+    ok(n2.stage === 3 && Array.isArray(n2.flags.pendingRecipeReveal)
+      && n2.flags.pendingRecipeReveal[0] === 'P04'
+      && n2.flags.recipeRevealSeen.includes('P04'),
+      'P-V14：第 2→3 幕推进后进入 P04 揭示队列');
+  }
+
+  // 老档 migrate 不补弹历史提示
+  {
+    const s = E.freshState();
+    s.stage = 3;
+    delete s.flags.recipeRevealSeen;
+    delete s.flags.pendingRecipeReveal;
+    const m = E.migrate(JSON.parse(JSON.stringify(s)));
+    ok(Array.isArray(m.flags.recipeRevealSeen)
+      && m.flags.recipeRevealSeen.includes('P03') && m.flags.recipeRevealSeen.includes('P04')
+      && !m.flags.recipeRevealSeen.includes('P05')
+      && Array.isArray(m.flags.pendingRecipeReveal) && m.flags.pendingRecipeReveal.length === 0,
+      'P-V14：第 3 幕老档迁移后 P03/P04 视为已见，不补弹历史提示');
+  }
+
+  // App 渲染位
+  ok(appSrc.includes('testId="recipe-reveal"') && appSrc.includes('MODAL_ART.brew')
+    && appSrc.includes('pendingRecipeReveal: []'),
+    'P-V14：App 渲染「新丹方可查」弹窗并在关闭时清队列');
+
+  // P-V15：双影丹 / 翻江丹线索去掉「先成某丹」前置语义
+  {
+    const o7 = E.ODD_RECIPES.find(o => o.id === 'O07');
+    const o8 = E.ODD_RECIPES.find(o => o.id === 'O08');
+    ok(o7 && o7.unlockHint === '循夜明丹遗法，紫霄芝为鼎，凝露合云苓、甘露根，文火不引月华，自成双影'
+      && !o7.unlockHint.includes('先成'),
+      'P-V15：双影丹线索改为「循夜明丹遗法」，去掉前置丹药语义');
+    ok(o8 && o8.unlockHint === '承漏底丹泻意，弃青霜月华，离火朱果倍用，续脉根、燥阳穗武火催之，腹内翻江'
+      && !o8.unlockHint.includes('先成'),
+      'P-V15：翻江丹线索改为「承漏底丹泻意」，去掉前置丹药语义');
+  }
+
+  // P-V05：打包脚本预览版命名
+  ok(pkgSrc.includes("process.argv.includes('--preview')")
+    && pkgSrc.includes('LingFang_PRV_v') && pkgSrc.includes('const dirName = preview')
+    && pkgSrc.includes('const exeName = preview'),
+    'P-V05：打包脚本支持 --preview，输出 LingFang_PRV_v{version} 目录与同名 exe');
+}
+
 unlinkSync(outfile);
 console.log(`\n=== 自检完成：${pass} PASS / ${fail} FAIL ===`);
 

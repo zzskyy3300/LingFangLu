@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { GameState, TrusteeKind, TrusteePref } from '../types/game';
 import { elementName, rankName, trusteeKindName, TRUSTEESHIP, actionsForStage, feeMulForStage, HERBS, RECIPES, BALANCE, getProductDef } from '../engine/data';
-import { monthlyFee, totalMonthlyFee, trusteeActionsFor } from '../engine/trusteeship';
+import { monthlyFee, totalMonthlyFee, trusteeActionsFor, canTakePost, AFFINITY_POST, trusteeAffinityBonus } from '../engine/trusteeship';
 import { canRecruit, hiredCount, maxDisciples, overCap, recruitUnlocked } from '../engine/recruit';
 import lore from '../data/lore.json';
 import { AssetImage } from './AssetImage';
@@ -27,6 +27,10 @@ export function DisciplesPanel({ state, onToggleCourier, onToggleCaravan, onProm
   const [confirmDismiss, setConfirmDismiss] = useState<string | null>(null);
   // v2.38 V38-05：托管规则说明收进「详细说明」弹窗
   const [infoOpen, setInfoOpen] = useState(false);
+  // v2.39 V39-26：salary 已不参与计费，候选卡按真实岗位月费口径展示
+  const candidateFeeText = (['purchase', 'brew', 'deliver'] as TrusteeKind[])
+    .map(k => `${trusteeKindName(k)} ${Math.round(BALANCE.trusteeship.baseFee[k] * feeMulForStage(state.stage))}`)
+    .join(' / ');
   return (
     <div className="panel">
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
@@ -43,7 +47,7 @@ export function DisciplesPanel({ state, onToggleCourier, onToggleCaravan, onProm
               onClick={() => setInfoOpen(true)}>详细说明</button>
           </div>
           <p className="muted">
-            当前阶段基数：每类每月 {actionsForStage(state.stage)} 次（外门 −1 / 内门 ±0 / 执事 +1，木灵根采购再 +1，最低 1 次） · 月费系数 ×{feeMulForStage(state.stage)}
+            当前阶段基数：每类每月 {actionsForStage(state.stage)} 次（外门 −1 / 内门 ±0 / 执事 +1，对口灵根再 +1：木→采购 / 火→炼丹 / 土→运货，最低 1 次） · 月费系数 ×{feeMulForStage(state.stage)}
             {state.trusteeship.length > 0 ? ` · 托管月费合计 ${totalMonthlyFee(state)} 香火` : ''}
           </p>
           {state.disciples.length === 0 && (
@@ -60,7 +64,9 @@ export function DisciplesPanel({ state, onToggleCourier, onToggleCaravan, onProm
             const cost = d.rank === 1 ? 60 : 140;
             const canPromote = d.hired && d.rank < 3 && state.resources.clean >= cost;
             const cfg = TRUSTEESHIP[`rank${d.rank}` as 'rank1' | 'rank2' | 'rank3'];
-            const active = state.trusteeship.find(t => t.discipleId === d.id);
+            // v2.43 V43-16：按弟子过滤（同类可多人，但一人只占一类）
+            const actives = state.trusteeship.filter(t => t.discipleId === d.id);
+            const active = actives[0];
             return (
               <div className="card" key={d.id} style={{ marginBottom: 8, borderColor: active ? 'var(--gold)' : undefined }}>
                 <div className="card-with-avatar">
@@ -72,16 +78,24 @@ export function DisciplesPanel({ state, onToggleCourier, onToggleCaravan, onProm
                     </div>
                     <div className="meta">
                       灵根：{elementName(d.affinity)}
-                      {active && <> · 每月 {trusteeActionsFor(state.stage, d.rank, active.kind, d.affinity)} 次动作
-                        （阶段 {actionsForStage(state.stage)} {d.rank - 2 >= 0 ? '+' : ''}{d.rank - 2}
-                        {active.kind === 'purchase' && d.affinity === 'wood' ? ' +1 木灵根' : ''}）</>}
+                      {/* v2.47 V47-02：对口灵根标注 +1 次数；金 / 水无对口 */}
+                      <span className={`tag${AFFINITY_POST[d.affinity] ? ' q2' : ''}`} style={{ marginLeft: 6 }}>
+                        {AFFINITY_POST[d.affinity]
+                          ? `对口：${trusteeKindName(AFFINITY_POST[d.affinity]!)} +1`
+                          : '无对口岗位'}
+                      </span>
+                      {active && (active.kind === 'deliver'
+                        ? <> · 运货自动跑单（4~8 天送达，休息 2~4 天）</>
+                        : <> · 每月 {trusteeActionsFor(state.stage, d.rank, active.kind, d.affinity)} 次动作
+                          （阶段 {actionsForStage(state.stage)} {d.rank - 2 >= 0 ? '+' : ''}{d.rank - 2}
+                          {trusteeAffinityBonus(d.affinity, active.kind) ? ` +1 ${elementName(d.affinity)}灵根对口` : ''}）</>)}
                     </div>
                   </div>
                 </div>
                 <div className="meta">
                   阶位提升开炉成功率（外门 +0 / 内门 +3% / 执事 +6%）<br />
                   可托管：{cfg.kinds.map(trusteeKindName).join('、')}（托管有失误风险，月费在账期扣除）
-                  {active && <> · 当前月费 {monthlyFee(state, active.kind)} 香火</>}
+                  {actives.length > 0 && <> · 当前月费 {actives.reduce((sum, t) => sum + monthlyFee(state, t.kind), 0)} 香火</>}
                 </div>
                 <div className="actions">
                   <button className="small" disabled={!canPromote} onClick={() => onPromote(d.id)}
@@ -110,15 +124,18 @@ export function DisciplesPanel({ state, onToggleCourier, onToggleCaravan, onProm
                   </div>
                 )}
                 <div className="divider-line" />
-                <div className="meta">托管环节（三类可同时设置）：</div>
+                <div className="meta">托管环节（先把三个岗位填满，之后才可同岗多人；一人只占一类）：</div>
                 <div className="actions">
                   {KINDS.map(k => {
-                    const allowed = cfg.kinds.includes(k);
-                    const isActive = active?.kind === k;
+                    // v2.47 V47-01：按钮状态与引擎同源，用 canTakePost 判定，不另写一套规则
+                    const chk = canTakePost(state, d.id, k);
+                    const isActive = actives.some(t => t.kind === k);
+                    const allowed = chk.ok || isActive;
                     return (
                       <button key={k} className={`small ${isActive ? '' : 'ghost'}`} disabled={!allowed}
+                        data-testid={`trustee-btn-${d.id}-${k}`}
                         onClick={() => onTrustee(d.id, isActive ? null : k)}
-                        title={allowed ? '点击切换' : '阶位不足'}>
+                        title={allowed ? (isActive ? '点击取消托管' : '点击托管') : (chk.reason ?? '不可托管')}>
                         {trusteeKindName(k)}{isActive ? ' · 已托管' : ''}
                       </button>
                     );
@@ -142,12 +159,7 @@ export function DisciplesPanel({ state, onToggleCourier, onToggleCaravan, onProm
                       </select>
                     )}
                     {active.kind === 'deliver' && (
-                      <select value={active.pref?.route ?? ''}
-                        onChange={e => onPref(d.id, { ...active.pref, route: e.target.value as TrusteePref['route'] })}>
-                        <option value="">近路优先</option>
-                        <option value="long">远路优先</option>
-                        <option value="highValue">高价值契约</option>
-                      </select>
+                      <span className="muted">自动随机接单：客户与丹药不设偏好。</span>
                     )}
                   </div>
                 )}
@@ -186,7 +198,7 @@ export function DisciplesPanel({ state, onToggleCourier, onToggleCaravan, onProm
                               <span className="tag q2" style={{ marginLeft: 6 }}>求门</span>
                             </div>
                             <div className="meta" title={lore.tooltips.disciple}>
-                              灵根：{elementName(c.affinity)} · 月费 {c.salary} 香火
+                              灵根：{elementName(c.affinity)} · 月费按岗位 {candidateFeeText} 香火
                             </div>
                           </div>
                         </div>
@@ -254,9 +266,11 @@ export function DisciplesPanel({ state, onToggleCourier, onToggleCaravan, onProm
         <InfoModal title="托管说明" testId="disciples-info" onClose={() => setInfoOpen(false)}>
           <p>采购：每月按实际次数执行，每次自动补 1 份库存最低的药材，<b>不额外花香火</b>，每次分成 = 药材进价 ×5%。</p>
           <p>开炉：每月按实际次数执行，每次炼 1 份中品丹药，<b>不另扣药材</b>，每次分成 = 丹药基础价值 ×10%。</p>
-          <p>运货：每月按实际次数执行，每次发 1 张契约（纸人近路、按基础价结算、不亲自押送），每次分成 = 实收 ×5%。</p>
-          <p>费用：月费 = 基数 × 阶段系数（采购 80 / 开炉 120 / 运货 100 香火），<b>月初</b>与上月分成、职位维持费（若任职，200 香火/月）一次扣除。</p>
-          <p>风险：每次动作独立判失误，阶位 1/2/3 为 5%/8%/10%；采购失误 −15 香火、开炉降一档品质、运货业障 +3。</p>
+          <p>运货：弟子自动随机接单送货，客户与丹药皆随机；去程 4~8 天、回程休息 2~4 天，第 2 幕每单 200~400 因果、第 3 幕起 300~600 因果，阿墨逐单播报，分成 = 实收 ×5%。</p>
+          <p>灵根对口：<b>木灵根</b>在采购、<b>火灵根</b>在炼丹、<b>土灵根</b>在运货时，每月各多 1 次动作；金、水灵根无对口岗位，换到不对口的岗位则无此加成。</p>
+          <p>名额：三个岗位（采购 / 开炉 / 运货）先各自填满，之后才可让更多人挤进同一岗位；一人只占一类。</p>
+          <p>费用：月费 = 基数 × 阶段系数（采购 40 / 开炉 80 / 运货 100 香火），<b>月初</b>与上月分成、职位维持费（若任职，200 香火/月）一次扣除。</p>
+          <p>风险：每次动作独立判失误，阶位 1/2/3 为 5%/8%/10%；采购失误 −15 香火、开炉降一档品质、运货失误则该趟 0 因果（不再额外加业障）。</p>
         </InfoModal>
       )}
     </div>

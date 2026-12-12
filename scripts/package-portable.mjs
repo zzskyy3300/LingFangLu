@@ -6,13 +6,18 @@ import { createHash } from 'node:crypto';
 /**
  * 手动组装 Windows portable（绕开 electron-builder 需要符号链接权限的签名步骤）。
  * - 从 version.json 读取版本号
- * - 输出目录: release/LingFang_v{version}/
- * - 可执行文件: LingFang_v{version}.exe
+ * - 默认输出目录: release/LingFang_v{version}/，可执行文件 LingFang_v{version}.exe
+ * - v2.50 预览版 P-V05：加 --preview 时输出 release/LingFang_PRV_v{version}/ 与 LingFang_PRV_v{version}.exe
  */
 const ROOT = dirname(fileURLToPath(new URL('.', import.meta.url)));
 const { version } = JSON.parse(readFileSync(join(ROOT, 'version.json'), 'utf-8'));
 
-const outDir = join(ROOT, 'release', `LingFang_v${version}`);
+// v2.50 预览版 P-V05：预览版与主版产物隔离，避免互相覆盖
+const preview = process.argv.includes('--preview');
+const dirName = preview ? `LingFang_PRV_v${version}` : `LingFang_v${version}`;
+const exeName = preview ? `LingFang_PRV_v${version}.exe` : `LingFang_v${version}.exe`;
+
+const outDir = join(ROOT, 'release', dirName);
 const appDir = join(outDir, 'resources', 'app');
 const electronDist = join(ROOT, 'node_modules', 'electron', 'dist');
 const webDist = join(ROOT, 'dist');
@@ -21,6 +26,20 @@ console.log(`打包版本 v${version} -> ${outDir}`);
 
 // 1. 复制 electron 运行时到输出目录
 cpSync(electronDist, outDir, { recursive: true, force: true });
+
+// 1b. v2.46 V46-01：只保留中英文 Chromium 语言包，其余删除（约省 40 MB）
+const localesDir = join(outDir, 'locales');
+if (existsSync(localesDir)) {
+  const keep = new Set(['zh-CN.pak', 'en-US.pak']);
+  let removed = 0;
+  for (const f of readdirSync(localesDir)) {
+    if (f.endsWith('.pak') && !keep.has(f)) {
+      rmSync(join(localesDir, f), { force: true });
+      removed++;
+    }
+  }
+  console.log(`语言包裁剪：保留 zh-CN / en-US，删除 ${removed} 个`);
+}
 
 // 2. 组装 resources/app（先清空旧 dist，避免被替换的音频/图片残留在包内）
 mkdirSync(appDir, { recursive: true });
@@ -81,9 +100,9 @@ if (existsSync(savesSrc)) {
   console.log(`已内置测试存档: ${savesSrc}`);
 }
 
-// 5. 重命名 electron.exe -> LingFang_v{version}.exe
+// 5. 重命名 electron.exe -> LingFang(_PRV)_v{version}.exe
 const srcExe = join(outDir, 'electron.exe');
-const dstExe = join(outDir, `LingFang_v${version}.exe`);
+const dstExe = join(outDir, exeName);
 if (existsSync(srcExe)) renameSync(srcExe, dstExe);
 
 console.log(`完成: ${dstExe}`);

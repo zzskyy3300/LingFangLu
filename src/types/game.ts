@@ -34,6 +34,25 @@ export interface InputItem {
 export interface BrewState {
   inputs: InputItem[];
   heat: Heat;
+  /** v2.42 V42-11：当前使用的丹炉档位 1~4 */
+  furnaceTier?: 1 | 2 | 3 | 4;
+}
+
+/** v2.42 V42-11：丹炉档位配置（src/data/furnaces.json） */
+export interface FurnaceDef {
+  tier: 1 | 2 | 3 | 4;
+  name: string;
+  unlock: { stage: number; brews: number; byTier: number; codex: number };
+  unlockCost: number;
+  fuelCost: number;
+  rateBonus: number;
+  qualityUp: number;
+  guaranteedUp: 'none' | 'd0' | 'd1';
+  doubleRate: number;
+  tripleRate: number;
+  /** v2.42 第二轮：悬停小窗口第一行文案 */
+  flavor: string;
+  feature: string;
 }
 
 /** v2.3 CR-02 一键配料计划 */
@@ -183,6 +202,8 @@ export interface AuditFlagValue {
   score: number;
   rating: '优' | '良' | '平' | '劣';
   details: string[];
+  /** v2.43 V43-05：该挂起所属账期（结算后进入的月份）。缺失即视为旧版/非法，读档清理 */
+  auditMonth?: number;
 }
 
 /** ===== v1.5 时间制与在途 ===== */
@@ -206,6 +227,8 @@ export interface Shipment {
   pendingEvent?: JourneyEvent | null;
   /** v2.33 V33-07：最近一次途中事件的标题（pendingEvent 清空后仍用于结果态显示） */
   lastEventTitle?: string;
+  /** v2.42 V42-18：该运单最近一次触发途中事件的绝对日（(month-1)*30+day）；同一运单每天最多触发一次 */
+  lastEventDay?: number;
   haggled?: boolean;
   haggleFactor?: number;
   /** v2.0：高价值契约是否亲自押送 */
@@ -219,6 +242,8 @@ export interface Shipment {
   failed?: boolean;
   /** v2.24 CR-03：实际发出的成品快照（品质与词条），抵达结算按此算溢价；旧运单缺失时回退查库存 */
   payloads?: { productId: string; quality: Quality; effects: string[]; qty?: number }[];
+  /** v2.39 V39-05：按契约分组的发货快照；旧运单缺失时回退 payloads */
+  payloadGroups?: Record<string, { productId: string; quality: Quality; effects: string[]; qty?: number }[]>;
 }
 
 export interface MonthLogEntry {
@@ -321,6 +346,19 @@ export interface TrusteeTask {
   etaDays: number;
   status: '采购中' | '开炉中' | '运货中' | '空闲' | '失误';
 }
+/**
+ * v2.47 V47-06：本月动作排期。月初账期（或设岗时）重建，动作按 days 里的日期
+ * 随 spendDays 逐日执行，月志写真实当天，与月底账单逐日对齐。
+ */
+export interface TrusteeshipPlan {
+  /** 排期所属月份（doAudit 里 month 已 +1，即新月） */
+  month: number;
+  /** 执行日（升序，1~29，已去重） */
+  days: number[];
+  /** 已执行数量 */
+  done: number;
+}
+
 export interface Trusteeship {
   discipleId: string;
   kind: TrusteeKind;
@@ -329,6 +367,28 @@ export interface Trusteeship {
   lastTarget?: string;
   task?: TrusteeTask;
   recentFail?: string;
+  /** v2.47 V47-06：本月排期；运货不用此字段 */
+  plan?: TrusteeshipPlan;
+  /** v2.47 V47-06：本弟子最近一次成功开炉产出，失误时降这一份 */
+  lastProductRef?: { id: string; quality: Quality; effects: string[] };
+}
+
+/**
+ * v2.43 V43-19：托管运货改为弟子自动随机跑单。
+ * travel 阶段结束结算因果并转 rest；rest 结束再排下一轮。
+ */
+export interface TrusteeRun {
+  discipleId: string;
+  phase: 'travel' | 'rest';
+  daysLeft: number;
+  /** v2.47 V47-04：本趟总天数，用于算「第 N/M 天」与百分比；老档缺失按 daysLeft 兜底 */
+  totalDays?: number;
+  clientName: string;
+  productName: string;
+  /** 本次收益（因果灵石）；失误为 0 */
+  cause: number;
+  /** 失误标记，用于阿墨播报与月志文案 */
+  failed?: boolean;
 }
 
 export interface StageUnlock {
@@ -454,9 +514,7 @@ export interface BalanceRules {
     actionsByStage: Record<string, number>;
     feeMulByStage: Record<string, number>;
     baseFee: Record<TrusteeKind, number>;
-    failRate: number;
-    failRateRange: [number, number];
-    /** v2.32 V32-07：按灵仆阶位分层失误率，旧两字段仅兼容 */
+    /** v2.39 V39-20：以阶位失误率为唯一数据源 */
     failRateByRank: Record<string, number>;
     shareRateByKind: Record<TrusteeKind, number>;
   };
@@ -467,18 +525,16 @@ export interface BalanceRules {
   escort: { chanceMul: number; fightBonus: number };
   blackMarket: {
     startDay: number; endDay: number; cleanBonus: number;
-    cleanBonusRange: [number, number]; reputationBonus: number;
+    reputationBonus: number;
     chanceMul: number; chanceCap: number; order: string[];
   };
   npcStatus: { durationMonths: number; effects: NpcEffect[] };
-  oddRecipe: { total: number; baseCount: number; linkedCount: number };
   visitor: {
     normalPerDay: number; priceMulMin: number; priceMulMax: number; expiryDays: number;
     oddPerMonth: number; oddPriceMulCap: number; oddExpiryDays: number;
   };
   stageHold: { evalPerMonth: number; evalCap: number; hintAfterMonths: number };
   office: { switchCooldownMonths: number; tasksPerMonth: number };
-  animation: { durationMsMin: number; durationMsMax: number; enabledDefault: boolean };
   /** v2.3.4：招收灵仆规则 */
   recruit: {
     unlockStage: number;
@@ -577,6 +633,8 @@ export interface GameState {
   reliefUsed: ReliefUsed;
   stats: GameStats;
   trusteeship: Trusteeship[];
+  /** v2.43 V43-19：托管运货在途/休息排程；旧档 migrate 补 [] */
+  trusteeRuns?: TrusteeRun[];
   /** v2.0 新增状态 */
   unlockBatch: string;
   npcStatus: Record<ContactKey, NpcStatus[]>;
@@ -585,6 +643,8 @@ export interface GameState {
   visitorOddEnabled: boolean;
   visitorSeedDay: number;
   visitorOddMonth: number;
+  /** v2.39 V39-11：本月已生成奇方求购条数，跨月清零；旧档 migrate 补 0 */
+  visitorOddCount: number;
   reputationBoard: ReputationEntry[];
   stageEvalBonus: number;
   herbConsumption: Record<string, number[]>;
@@ -599,10 +659,17 @@ export interface GameState {
   /** 12 味药材库存 */
   inventory: Record<string, number>;
   brew: BrewState;
-  /** 旧版九宫格字段，读档迁移时删除 */
-  formation?: FormationCell[];
+  /** v2.42 V42-11：已解锁丹炉档位；旧档 migrate 补 [1] */
+  furnaceUnlocked?: number[];
+  /** v2.42 V42-11：按档位累计开炉次数（成败都计） */
+  furnaceBrewCount?: Record<1 | 2 | 3 | 4, number>;
+  /** v2.42 V42-11：全局累计炼丹次数（T2 解锁条件） */
+  brewCount?: number;
+  /** v2.39 V39-25：旧版九宫格字段已退场，读档迁移时按内联 cast 删除 */
   /** 最近一次开炉结算，仅用于弹窗显示，不写入存档 */
   lastAlchemyResult?: AlchemyResult | null;
+  /** v2.42 V42-28：月底事件选项结算结果，App 弹信息框告知改了什么；点确认后清空 */
+  pendingEventResult?: EventResultPayload | null;
   /** v2.3 CR-06：炼丹历史，永久保留，随存档持久化 */
   alchemyLog: AlchemyLogEntry[];
   evidence: string[];
@@ -611,17 +678,35 @@ export interface GameState {
     | ArrivalFlashPayload | RestResume | null>;
   ending: string | null;
   log: string[];
-  /** v2.5 CR-08：当前使用的存档槽位（1~3） */
+  /** 当前使用的存档槽位（v2.45 起可 >99；槽 6 为每月自动槽） */
   saveSlot: number;
   /** v2.5 CR-07：结局后是否处于自由经营模式 */
   freeRoam: boolean;
   /** v2.5 CR-07：结局快照摘要（首次结局时记录） */
   endingSnapshot: EndingSnapshot | null;
+  /** v2.45 V44-12：只读会话标记，仅存内存、不写入存档文件 */
+  readOnly?: boolean;
+}
+
+/**
+ * v2.42 V42-28：月底事件选择后的结算摘要。
+ * lines 直接取 applyEventEffects 的返回（已含中文参数名与增减值），点确认后清空。
+ */
+export interface EventResultPayload {
+  /** 事件标题，如「天衡司巡查」 */
+  title: string;
+  /** 结果倾向：good 绿框 / bad 红框 */
+  tone: 'good' | 'bad';
+  /** 玩家所选项的文案 */
+  choice: string;
+  /** 参数变动明细，逐条一行 */
+  lines: string[];
+  /** v2.48 V48-02：来源事件 id，用于结果框贴同一张叙事切片；旧档缺失走 '' 兜底 */
+  eventId?: string;
 }
 
 /** v2.5 CR-07：结局快照摘要 */
-export interface EndingSnapshot {
-  ending: string;
+export interface EndingSnapshot {  ending: string;
   month: number;
   stage: number;
   merit: number;
@@ -807,9 +892,7 @@ export interface TrusteeshipRules {
 
 export interface JourneyConfig {
   baseChance: { short: number; long: number };
-  /** v2.32 V32-10：旧字段仅兼容；统一读 heatRules.journeyHeatBonus */
-  heatBonus?: number;
-  heatThreshold: number;
+  /** v2.39 V39-19：阈值与加成统一读 heatRules，本配置不再持有第二数据源 */
   events: JourneyEvent[];
 }
 
@@ -823,8 +906,7 @@ export interface ContractRules {
   loyalRank: number;
   loyalMultiplier: number;
   overflowRate: number;
-  /** v2.0：渐进折扣档位，缺省时回退 overflowRate */
-  discountTiers?: { maxRatio: number | null; rate: number; hint?: string }[];
+  /** v2.39 V39-23：折扣唯一数据源为 BALANCE.overflowDiscount，孤立 discountTiers 已删除 */
   /** v2.32 V32-22：势力预算锚定用最高品质档（显式配置，不从客户表推导） */
   budgetTopQuality: Record<ContractFaction, number>;
 }
@@ -851,6 +933,8 @@ export type Action =
   | { type: 'LEAVE_HERB_SHOP' }
   | { type: 'SELL_DREGS' }
   | { type: 'CRAFT' }
+  | { type: 'SELECT_FURNACE'; tier: 1 | 2 | 3 | 4 }
+  | { type: 'UNLOCK_FURNACE'; tier: 1 | 2 | 3 | 4 }
   | { type: 'CLEAR_ALCHEMY_RESULT' }
   | { type: 'DISPATCH'; contractIds: string[]; courier: Courier; route: Route; escort?: boolean }
   | { type: 'RESOLVE_ARRIVAL'; shipmentId: string }
@@ -865,11 +949,15 @@ export type Action =
   | { type: 'ENSURE_CANDIDATES' }
   | { type: 'RUN_AUDIT' }
   | { type: 'RESOLVE_EVENT'; optionId: string; shipmentId?: string }
+  /** v2.42 V42-28：关闭月底事件结果信息框 */
+  | { type: 'DISMISS_EVENT_RESULT' }
   | { type: 'RESOLVE_RAID'; optionId: string }
   | { type: 'RESOLVE_JOURNEY'; choiceId: string }
   | { type: 'DISMISS_JOURNEY_RESULT' }
   | { type: 'REMOVE_FAILED_SHIPMENT'; shipmentId: string }
   | { type: 'DISMISS_EVENT' }
+  /** v2.43 V43-05：玩家确认关闭月末账期弹窗后才清挂起标志并续跑静修 */
+  | { type: 'DISMISS_AUDIT_RESULT' }
   | { type: 'PLANT_HERB'; plotIndex: number; herbId: string }
   | { type: 'HARVEST_PLOT'; plotIndex: number }
   | { type: 'NAME_RECIPE'; key: string; name: string }

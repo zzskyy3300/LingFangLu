@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { GameState, Shipment, ArrivalFlashPayload } from '../types/game';
+import type { GameState, Shipment, ArrivalFlashPayload, TrusteeRun } from '../types/game';
 import { getShipmentMethod, getProductDef } from '../engine/data';
 import { contractLabel } from '../engine/contracts';
 import { getEventTitle } from '../engine/events';
 import { shipmentProgress, shipmentDaysLeft } from '../engine/time';
 import { isBlackMarketArrival } from '../engine/blackMarket';
 import { JourneyProgress } from './JourneyProgress';
+import { servantImageName } from '../engine/assetNames';
 
 /** v2.2 CR-01：运单浮窗栏。左侧边缘纵向排列，动画跟随 spendDays 推进 */
 const DOCK_KEY = 'sanxiu_dock';
@@ -99,6 +100,49 @@ function ShipmentCard({ s, state, alert, onOpen, onRemove, cardRef, collapsed }:
   );
 }
 
+/**
+ * v2.47 V47-04：托管运单卡。
+ * 不复用 ShipmentCard —— 两者字段差异太大（无契约、无运输方式、无路线），硬套会到处判空。
+ * 第一行「弟子名 · 运送丹药名」；第二行（运输方式 / 路线）整行不渲染；
+ * 圆形标记用弟子头像；末行与玩家运单同格式。
+ */
+export function TrusteeCard({ run, state, onOpen, cardRef, collapsed }: {
+  run: TrusteeRun;
+  state: GameState;
+  onOpen: () => void;
+  cardRef?: (el: HTMLDivElement | null) => void;
+  collapsed?: boolean;
+}) {
+  const d = state.disciples.find(x => x.id === run.discipleId);
+  const name = d?.name ?? run.discipleId;
+  const total = Math.max(1, run.totalDays ?? run.daysLeft);
+  const elapsed = Math.max(0, Math.min(total, total - run.daysLeft));
+  const pct = Math.round((elapsed / total) * 100);
+  // v2.48 V48-05：展开态铺拾云观专属水墨图；折叠态不注入背景，回退青灰纯色（内联背景 CSS 盖不掉，靠条件不注入）
+  const bgStyle: React.CSSProperties | undefined = collapsed
+    ? undefined
+    : { backgroundImage: `url(${import.meta.env.BASE_URL}assets/final/dock_shiyunguan.png)` };
+  return (
+    <div className={`dock-card dock-trustee${collapsed ? '' : ' dock-themed'}`} ref={cardRef}
+      style={bgStyle}
+      data-testid={`dock-trustee-${run.discipleId}`}
+      onClick={onOpen} role="button"
+      title={`${name} 正在送货，点击前往驿传`}>
+      {!collapsed && (
+        <div className="dock-title">
+          <span className="dock-name">{name} · 运送{run.productName}</span>
+        </div>
+      )}
+      <JourneyProgress pct={pct} courier="trustee" compact markerImage={servantImageName(name)} />
+      {!collapsed && (
+        <div className="dock-meta">
+          <span>行程 {pct}% · 第 {elapsed}/{total} 天 · 余 {Math.max(0, run.daysLeft)} 天</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ShipmentDock({ state, onNavigate, alertShipmentId, arrivalFlash, onRemoveFailed }: {
   state: GameState;
   onNavigate: (p: string) => void;
@@ -110,6 +154,8 @@ export function ShipmentDock({ state, onNavigate, alertShipmentId, arrivalFlash,
   const [flashes, setFlashes] = useState<ArriveFlash[]>([]);
   const prevIdsRef = useRef<Map<string, string>>(new Map()); // id -> 契约标题
   const alertCardRef = useRef<HTMLDivElement | null>(null);
+  // v2.47 V47-04：托管跑单里只有「在途」阶段的才出卡，休息中不出卡
+  const trusteeRuns = (state.trusteeRuns ?? []).filter(r => r.phase === 'travel');
   // v2.21 CR-08：折叠态，只显示驿道与货物
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; }
@@ -163,12 +209,12 @@ export function ShipmentDock({ state, onNavigate, alertShipmentId, arrivalFlash,
     };
     const raf = requestAnimationFrame(place);
     return () => cancelAnimationFrame(raf);
-  }, [state.shipments.length > 0]);
+  }, [state.shipments.length > 0, trusteeRuns.length > 0]);
 
   // 折叠/运单数变化会改变浮窗高度，按实际高度重新夹进视口（保留玩家拖过的 x）
   useEffect(() => {
     setClampedPos(posRef.current.x, posRef.current.y);
-  }, [collapsed, state.shipments.length]);
+  }, [collapsed, state.shipments.length, trusteeRuns.length]);
 
   useEffect(() => {
     const onResize = () => setClampedPos(posRef.current.x, posRef.current.y);
@@ -200,7 +246,8 @@ export function ShipmentDock({ state, onNavigate, alertShipmentId, arrivalFlash,
   }, [state.shipments, state.monthLog.length]);
 
   // v2.28：红色指示线整条删除，急报只让对应运单卡缓慢呼吸（无文字提示）
-  if (state.shipments.length === 0 && flashes.length === 0 && !arrivalFlash) return null;
+  // v2.47 V47-04：只有托管运单在途时浮窗也要显示
+  if (state.shipments.length === 0 && trusteeRuns.length === 0 && flashes.length === 0 && !arrivalFlash) return null;
 
   return (
     <>
@@ -235,6 +282,11 @@ export function ShipmentDock({ state, onNavigate, alertShipmentId, arrivalFlash,
             onOpen={() => onNavigate('courier')}
             onRemove={s.failed ? () => onRemoveFailed?.(s.id) : undefined}
             cardRef={s.id === alertShipmentId ? (el => { alertCardRef.current = el; }) : undefined} />
+        ))}
+        {/* v2.47 V47-04：托管运单卡（底色与玩家运单明显不同；休息中的弟子不出卡） */}
+        {trusteeRuns.map(r => (
+          <TrusteeCard key={`tr_${r.discipleId}`} run={r} state={state} collapsed={collapsed}
+            onOpen={() => onNavigate('courier')} />
         ))}
         {/* v2.33 V33-08：飘字置于卡片上方，避免与新到提示卡同屏遮挡 */}
         {arrivalFlash && (

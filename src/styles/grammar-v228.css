@@ -931,13 +931,6 @@ button.seal:hover:not(:disabled) {
   font-weight: var(--fw-display);
 }
 .workshop-point .wp-task { font-size: var(--fs-micro); }
-.workshop-fold {
-  background: rgba(255, 253, 247, .7);
-  border: 1px solid rgba(120, 112, 88, .26);
-  border-radius: 2px;
-  color: var(--jade-deep);
-  box-shadow: none;
-}
 
 /* ---------------------------------------------------------------
    11. 左栏装裱立轴（光荣纹样 + 色彩引导）

@@ -12,8 +12,8 @@ import { isBlackMarketPeriod } from './blackMarket';
 export function journeyChance(s: GameState, shipment: Shipment): number {
   const cfg = JOURNEY_CONFIG;
   let chance = cfg.baseChance[shipment.route];
-  // v2.32 V32-10：10(%) 来自 heatRules.journeyHeatBonus，避免与 journeyEvents 两份配置漂移
-  if (s.heat >= cfg.heatThreshold) chance += HEAT_CONFIG.journeyHeatBonus / 100;
+  // v2.39 V39-19：阈值与加成统一读 heatRules，删除 journeyEvents 的第二数据源
+  if (s.heat >= HEAT_CONFIG.journeyHeatThreshold) chance += HEAT_CONFIG.journeyHeatBonus / 100;
   if (shipment.escort) chance *= BALANCE.escort.chanceMul;
   if (isBlackMarketPeriod(s)) chance *= BALANCE.blackMarket.chanceMul;
   return Math.min(chance, BALANCE.blackMarket.chanceCap);

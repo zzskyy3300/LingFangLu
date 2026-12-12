@@ -38,7 +38,7 @@ export function runAudit(state: GameState, eventId: string | null): AuditResult 
   state.resources.clean = Math.max(0, state.resources.clean - totalFee);
   details.push(`月费扣除 ${totalFee} 香火灵石（信使 ${courierFee} / 商队 ${caravanFee}；灵仆托管月费于月初另计）`);
 
-  // 月蚀天晦业障：天时取模配置（第6月/第14月…均为月蚀天晦）
+  // 月蚀天晦业障：天时按 12 个月取模（第 6 / 18 / 30 … 月为月蚀天晦）
   const monthDef = getMonthConfig(state.month);
   if (monthDef.karmaPerMonth) {
     state.resources.karma += monthDef.karmaPerMonth;

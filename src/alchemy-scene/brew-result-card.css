@@ -1,0 +1,153 @@
+/* 「炼丹情况」结果卡 · 与舞台同一套暗青 + 鎏金口径 */
+
+.fzr-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 10, 9, .72);
+  backdrop-filter: blur(4px);
+  animation: fzrFade .28s ease-out;
+}
+@keyframes fzrFade { from { opacity: 0; } to { opacity: 1; } }
+
+.fzr-card {
+  width: 520px;
+  max-width: 92vw;
+  max-height: 88vh;
+  overflow: auto;
+  border-radius: 14px;
+  border: 1px solid rgba(200, 168, 106, .55);
+  background: linear-gradient(180deg, #1b2a25 0%, #0d1614 100%);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .78), inset 0 1px 0 rgba(255, 240, 200, .08);
+  animation: fzrIn .36s cubic-bezier(.2, 1.2, .4, 1);
+  color: #d7d2c3;
+  font-family: inherit;
+}
+@keyframes fzrIn {
+  from { opacity: 0; transform: translateY(24px) scale(.95); }
+  to { opacity: 1; transform: none; }
+}
+
+.fzr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 22px;
+  border-bottom: 1px solid rgba(200, 168, 106, .26);
+  background: linear-gradient(90deg, rgba(200, 168, 106, .14), transparent);
+}
+.fzr-head h3 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: .2em;
+  color: #f2d99b;
+  font-weight: 600;
+}
+.fzr-badge {
+  font-size: 13px;
+  letter-spacing: .12em;
+  padding: 4px 12px;
+  border-radius: 14px;
+  border: 1px solid currentColor;
+  background: rgba(0, 0, 0, .28);
+}
+.fzr-badge.q6 { color: #ffdf7a; }
+.fzr-badge.q5 { color: #d6a6ff; }
+.fzr-badge.q4 { color: #8fd4ff; }
+.fzr-badge.q3 { color: #9fe0b4; }
+.fzr-badge.q2 { color: #cfc9b8; }
+.fzr-badge.q1 { color: #9a8f80; }
+.fzr-badge.q0 { color: #b06055; }
+
+.fzr-body { padding: 18px 22px 6px; }
+
+.fzr-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 16px;
+  border-bottom: 1px dashed rgba(200, 168, 106, .24);
+}
+.fzr-icon {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 22px rgba(242, 217, 155, .35);
+}
+.fzr-icon-fail {
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  color: #9a9a94;
+  background: radial-gradient(circle at 34% 28%, rgba(180, 180, 172, .55), rgba(90, 90, 86, .35));
+  box-shadow: none;
+}
+.fzr-name {
+  font-size: 18px;
+  letter-spacing: .14em;
+  color: #f2d99b;
+}
+.fzr-desc {
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: #8b9a90;
+}
+
+.fzr-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 18px;
+  margin-top: 15px;
+}
+.fzr-cell { font-size: 13px; line-height: 1.5; }
+.fzr-cell .k { color: #8b9a90; font-size: 11px; margin-right: 8px; }
+.fzr-cell .v { color: #d7d2c3; }
+
+.fzr-effects {
+  margin-top: 15px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  border: 1px solid rgba(200, 168, 106, .18);
+  background: rgba(0, 0, 0, .26);
+}
+.fzr-effects .k { font-size: 11px; color: #8b9a90; }
+.fzr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fzr-chip {
+  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(127, 199, 168, .45);
+  color: #7fc7a8;
+  background: rgba(127, 199, 168, .08);
+}
+.fzr-chip.warn {
+  border-color: rgba(217, 96, 79, .5);
+  color: #e58b7b;
+  background: rgba(217, 96, 79, .08);
+}
+
+.fzr-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 22px 18px;
+}
+.fzr-btn {
+  padding: 9px 26px;
+  border-radius: 9px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  letter-spacing: .2em;
+  color: #1a1206;
+  border: 1px solid #e0c37d;
+  background: linear-gradient(180deg, #f2dc9f, #c99f4d);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .4);
+  transition: filter .18s, transform .18s;
+}
+.fzr-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }

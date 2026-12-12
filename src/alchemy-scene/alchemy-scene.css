@@ -1,0 +1,764 @@
+/* ============================================================================
+   炼丹炉场景动画模块 · alchemy-scene.css
+   ----------------------------------------------------------------------------
+   几何以「逻辑像素」定位在 640×600 的舞台上，外层 transform: scale() 自适应。
+
+   关键事实（新四档素材）：
+     炉体是一体封闭铸件——不开窗、不开门。火画在炉体外侧的地面上，
+     三足之间的火向上舔到腹下缘。炉身图层压在火之上，不透明部分自然遮挡，
+     火从足缝里露出来。炉口在顶上、被炉盖盖着，掀盖出丹时才亮。
+
+   层次（z-index）：
+     0 炼丹房水墨背景（仅 showRoomBg=true，游戏内沿用原底图）
+     1 环境光 / 地面投影
+     2 炉底火后层（在炉身之下，从足缝透出）
+     3 炉身精细图（有盖/无盖整图切换）
+     4 炉底火前层（在炉身之前，更矮更淡，只舔腹下缘）
+     5 炉口内壁辉光（掀盖出丹时才亮）
+     7 盖缝青烟
+     8 出丹层
+    — 飞行药材由 WAAPI 驱动、portal 到 body（fixed，z-index 140，跨栏可见）
+    20 绝品光芒动画
+   ========================================================================== */
+
+.fz-stage {
+  position: relative;
+  width: 100%;
+  min-width: 200px;
+  user-select: none;
+}
+
+.fz-scene {
+  /* —— 几何（与 types.ts 的 STAGE 一一对应） —— */
+  --stage-w: 640px;
+  --stage-h: 600px;
+  --body-left: 20px;
+  --body-top: 246.5px;
+  --body-w: 600px;
+  --body-h: 333.5px;
+  --mouth-left: 182px;
+  --mouth-top: 300px;
+  --mouth-w: 276px;
+  --mouth-h: 50px;
+  --mouth-cx: 320px;
+  --mouth-cy: 325px;
+  --bed-left: 242.5px;
+  --bed-top: 470px;
+  --bed-w: 176px;
+  --bed-h: 53px;
+  --lid-left: 158.5px;
+  --lid-top: 288px;
+  --lid-w: 323px;
+  --lid-h: 60px;
+  --pill-bottom: 275px;   /* = 600 - 325，从炉口往上量 */
+
+  /* —— 火候默认值（文火），由 data-heat 覆盖 ——
+     火候靠 5 个维度同时变化：色温 / 体量 / 溢出光 / 节奏 / 粒子。
+     两端焰高差 3 倍、色温差 2.4 倍，保证一眼可辨。 */
+  --fc1: #a8340f;
+  --fc2: #e0631c;
+  --fc3: #ffb257;
+  --fire-scale: .55;
+  --fire-w: .78;
+  --fire-dur: 1.10s;
+  --flame-b: .72; --flame-s: 1.18; --flame-h: -14deg;
+  --fire-glow: rgba(224, 99, 28, .28);
+  --ground-glow-r: 90px;
+  --ground-glow-a: .28;
+  --leg-lit: .10;
+  --scorch: 0;
+  --ember-count: 3;
+  --ember-dur: 2.6s;
+  --smoke-a: 0;
+  --warm-cast: 0;
+  --mouth-light: rgba(224, 99, 28, .38);
+  --beam-c: rgba(255, 216, 140, .75);
+  --fz-gold: #c8a86a;
+
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--stage-w);
+  height: var(--stage-h);
+  transform-origin: 0 0;
+  perspective: 1400px;
+  line-height: 0;
+  font-family: inherit;
+}
+
+/* ---------- v2.42 炼丹房背景（调试台/演示页；游戏内不渲染） ---------- */
+.fz-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 640px;
+  height: 600px;
+  object-fit: cover;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ---------- 环境光 / 地面 ---------- */
+.fz-ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  /* 待机必须是中性环境光：炉子没点火就不该有橙色光斑 */
+  background:
+    radial-gradient(ellipse 46% 26% at 50% 78%, rgba(120, 152, 140, .07), transparent 72%),
+    radial-gradient(ellipse 74% 46% at 50% 16%, rgba(72, 122, 102, .10), transparent 74%);
+  transition: background .5s ease;
+}
+.fz-scene[data-phase="brewing"] .fz-ambient,
+.fz-scene[data-phase="brewed"] .fz-ambient {
+  background:
+    radial-gradient(ellipse 54% 32% at 50% 78%, var(--mouth-light), transparent 72%),
+    radial-gradient(ellipse 74% 46% at 50% 16%, rgba(72, 122, 102, .10), transparent 74%);
+}
+
+.fz-ground {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 450px;
+  height: 58px;
+  margin-left: -225px;
+  z-index: 1;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0) 70%);
+  filter: blur(7px);
+  pointer-events: none;
+}
+
+/* ---------- 炉身 ---------- */
+.fz-body {
+  position: absolute;
+  left: var(--body-left);
+  top: var(--body-top);
+  width: var(--body-w);
+  height: var(--body-h);
+  z-index: 3;
+  object-fit: contain;
+  pointer-events: none;
+  transition: filter .4s ease;
+}
+.fz-scene[data-heat="mild"] .fz-body {
+  filter: drop-shadow(0 26px 26px rgba(0, 0, 0, .5)) brightness(.92);
+}
+.fz-scene[data-heat="medium"] .fz-body {
+  filter: drop-shadow(0 26px 26px rgba(0, 0, 0, .5)) brightness(1);
+}
+.fz-scene[data-heat="fierce"] .fz-body {
+  filter: drop-shadow(0 26px 26px rgba(0, 0, 0, .5)) brightness(1.12) saturate(1.06);
+}
+
+/* 换图瞬间的短震：有盖/无盖两张整图切换时抖几下，掩盖尺寸跳变 */
+.fz-body {
+  animation: fzSwapShake .38s cubic-bezier(.36, .07, .19, .97);
+}
+@keyframes fzSwapShake {
+  0%   { transform: translate(0, 0); }
+  15%  { transform: translate(-4px, 2px) rotate(-.5deg); }
+  32%  { transform: translate(4px, -2px) rotate(.5deg); }
+  50%  { transform: translate(-3px, 1px) rotate(-.3deg); }
+  68%  { transform: translate(2px, -1px) rotate(.2deg); }
+  84%  { transform: translate(-1px, 0); }
+  100% { transform: translate(0, 0); }
+}
+
+/* 炼制时炉身持续轻震 */
+.fz-scene[data-phase="brewing"] .fz-body,
+.fz-scene[data-phase="brewed"] .fz-body {
+  animation: fzBodyShake .18s linear infinite;
+}
+@keyframes fzBodyShake {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(1px, -.8px); }
+  50% { transform: translate(-.8px, .8px); }
+  75% { transform: translate(.8px, .6px); }
+}
+
+/* ---------- 炉底火（在炉身图层之下，从足缝透出来） ---------- */
+.fz-firebed {
+  position: absolute;
+  left: var(--bed-left);
+  /* 火区整体下移贴住炉底：素材炉腹下缘比 bed 容器低约 30px */
+  top: calc(var(--bed-top) + 30px);
+  width: var(--bed-w);
+  height: var(--bed-h);
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* 地面受光斑：火候最主要的主读出点，半径 90 → 250px */
+.fz-bed-glow {
+  position: absolute;
+  left: 50%;
+  top: 82%;
+  width: calc(var(--ground-glow-r) * 2);
+  height: calc(var(--ground-glow-r) * .72);
+  margin-left: calc(var(--ground-glow-r) * -1);
+  margin-top: calc(var(--ground-glow-r) * -.36);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, var(--fire-glow), transparent 68%);
+  filter: blur(15px);
+  opacity: 0;
+  transition: opacity .45s ease, width .45s ease, height .45s ease;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+/* 炉底火：精细图 + 程序控制。黑底贴图用 screen 混合直接吃掉黑底。 */
+.fz-bed-fire {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* 三档焰高差：从 0.55 到 1.65，一眼可辨 */
+  transform: scale(var(--fire-w), var(--fire-scale));
+  transform-origin: 50% 100%;
+  transition: transform .45s cubic-bezier(.3, .9, .4, 1);
+}
+.fz-flame {
+  position: absolute;
+  bottom: -8px;
+  width: 112px;
+  height: 150px;
+  object-fit: contain;
+  mix-blend-mode: screen;
+  opacity: 0;
+  filter: brightness(var(--flame-b)) saturate(var(--flame-s)) hue-rotate(var(--flame-h));
+  transition: opacity .38s ease, filter .38s ease;
+  /* v2.42：三簇各走一套关键帧，错峰不同步，避免"三胞胎"式齐舞 */
+  animation-duration: calc(var(--fire-dur) * 1.05);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+/* 三簇以炉子中线对称：中心分别落在 25% / 50% / 75% */
+.fz-flame.f1 { left: calc(25% - 56px); animation-name: fzFlameDanceA; animation-delay: -.15s; }
+.fz-flame.f2 { left: calc(50% - 56px); animation-name: fzFlameDanceB; animation-delay: -.45s; }
+.fz-flame.f3 { left: calc(75% - 56px); animation-name: fzFlameDanceC; animation-delay: -.75s; }
+
+@keyframes fzFlameDanceA {
+  0%   { transform: translateY(5px) scaleX(1.06) scaleY(.86) skewX(-4deg) rotate(-1.2deg); }
+  100% { transform: translateY(-6px) scaleX(.93) scaleY(1.16) skewX(4deg) rotate(1.4deg); }
+}
+@keyframes fzFlameDanceB {
+  0%   { transform: translateY(-3px) scaleX(.95) scaleY(1.08) skewX(3deg) rotate(1deg); }
+  100% { transform: translateY(6px) scaleX(1.05) scaleY(.9) skewX(-3deg) rotate(-1.6deg); }
+}
+@keyframes fzFlameDanceC {
+  0%   { transform: translateY(4px) scaleX(1.02) scaleY(.92) rotate(0deg); }
+  50%  { transform: translateY(-8px) scaleX(.9) scaleY(1.2) rotate(2deg); }
+  100% { transform: translateY(2px) scaleX(1.08) scaleY(.88) rotate(-1deg); }
+}
+
+/* v2.42 前层火：画在炉身之前，更矮更淡，只舔到炉腹下缘 */
+.fz-firebed-front {
+  position: absolute;
+  left: var(--bed-left);
+  top: calc(var(--bed-top) + 24px);
+  width: var(--bed-w);
+  height: var(--bed-h);
+  z-index: 4;
+  pointer-events: none;
+}
+.fz-firebed-front .fz-bed-fire {
+  transform: scale(calc(var(--fire-w) * .92), calc(var(--fire-scale) * .74));
+}
+.fz-firebed-front .fz-flame {
+  width: 92px;
+  height: 118px;
+  bottom: -6px;
+  filter: brightness(calc(var(--flame-b) * .92)) saturate(calc(var(--flame-s) * .9)) hue-rotate(var(--flame-h));
+}
+.fz-firebed-front .fz-flame.f1 {
+  left: calc(25% - 46px);
+  animation-name: fzFlameDanceB;
+  animation-duration: calc(var(--fire-dur) * 1.35);
+  animation-delay: -.28s;
+}
+.fz-firebed-front .fz-flame.f2 {
+  left: calc(50% - 46px);
+  animation-name: fzFlameDanceC;
+  animation-duration: calc(var(--fire-dur) * .88);
+  animation-delay: -.62s;
+}
+.fz-firebed-front .fz-flame.f3 {
+  left: calc(75% - 46px);
+  animation-name: fzFlameDanceA;
+  animation-duration: calc(var(--fire-dur) * 1.18);
+  animation-delay: -.9s;
+}
+
+.fz-scene[data-phase="brewing"] .fz-flame,
+.fz-scene[data-phase="brewed"] .fz-flame { opacity: 1; }
+.fz-scene[data-phase="brewing"] .fz-firebed-front .fz-flame,
+.fz-scene[data-phase="brewed"] .fz-firebed-front .fz-flame {
+  opacity: var(--front-flame-a, .62);
+}
+/* 关键：动画关键帧不含 opacity，但必须显式停掉，避免待机留亮斑 */
+.fz-scene[data-phase="idle"] .fz-flame,
+.fz-scene[data-phase="adding"] .fz-flame,
+.fz-scene[data-phase="reveal"] .fz-flame {
+  opacity: 0;
+  animation: none;
+}
+
+.fz-scene[data-phase="brewing"] .fz-bed-glow,
+.fz-scene[data-phase="brewed"] .fz-bed-glow { opacity: var(--ground-glow-a); }
+/* 待机 / 投料 / 出丹后不点火：地面光斑必须彻底隐藏 */
+.fz-scene[data-phase="idle"] .fz-bed-glow,
+.fz-scene[data-phase="adding"] .fz-bed-glow,
+.fz-scene[data-phase="reveal"] .fz-bed-glow { opacity: 0; }
+
+@keyframes fzFlicker {
+  0%   { transform: scaleY(.86) scaleX(1.05) skewX(-4deg) translateY(2px); }
+  50%  { transform: scaleY(1.12) scaleX(.95) skewX(4deg) translateY(-3px); }
+  100% { transform: scaleY(.94) scaleX(1.02) skewX(-2deg) translateY(1px); }
+}
+
+/* 火星：预渲染 24 颗，由 --ember-count 决定显示几颗（文 3 / 中 9 / 武 24） */
+.fz-embers { position: absolute; inset: 0; pointer-events: none; }
+.fz-ember {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fffbe4;
+  box-shadow: 0 0 12px #ffc061, 0 0 22px rgba(255, 150, 60, .8);
+  opacity: 0;
+}
+/* 24 颗各自横向位置与漂移方向不同，避免排成一条线 */
+.fz-ember:nth-child(1)  { left: 10%; --drift-x:  18px; animation-delay: -.02s; }
+.fz-ember:nth-child(2)  { left: 17%; --drift-x: -12px; animation-delay: -.34s; }
+.fz-ember:nth-child(3)  { left: 25%; --drift-x:  24px; animation-delay: -.62s; }
+.fz-ember:nth-child(4)  { left: 32%; --drift-x: -18px; animation-delay: -.88s; }
+.fz-ember:nth-child(5)  { left: 39%; --drift-x:  11px; animation-delay: -.16s; }
+.fz-ember:nth-child(6)  { left: 46%; --drift-x: -22px; animation-delay: -.72s; }
+.fz-ember:nth-child(7)  { left: 53%; --drift-x:  20px; animation-delay: -.45s; }
+.fz-ember:nth-child(8)  { left: 60%; --drift-x: -15px; animation-delay: -.23s; }
+.fz-ember:nth-child(9)  { left: 67%; --drift-x:  27px; animation-delay: -.91s; }
+.fz-ember:nth-child(10) { left: 74%; --drift-x: -19px; animation-delay: -.58s; }
+.fz-ember:nth-child(11) { left: 81%; --drift-x:  13px; animation-delay: -.12s; }
+.fz-ember:nth-child(12) { left: 88%; --drift-x: -25px; animation-delay: -.78s; }
+.fz-ember:nth-child(13) { left: 14%; --drift-x:  21px; animation-delay: -.67s; }
+.fz-ember:nth-child(14) { left: 21%; --drift-x: -17px; animation-delay: -.29s; }
+.fz-ember:nth-child(15) { left: 28%; --drift-x:  16px; animation-delay: -.95s; }
+.fz-ember:nth-child(16) { left: 35%; --drift-x: -28px; animation-delay: -.41s; }
+.fz-ember:nth-child(17) { left: 42%; --drift-x:  12px; animation-delay: -.74s; }
+.fz-ember:nth-child(18) { left: 49%; --drift-x: -14px; animation-delay: -.07s; }
+.fz-ember:nth-child(19) { left: 56%; --drift-x:  26px; animation-delay: -.52s; }
+.fz-ember:nth-child(20) { left: 63%; --drift-x: -20px; animation-delay: -.86s; }
+.fz-ember:nth-child(21) { left: 70%; --drift-x:  15px; animation-delay: -.19s; }
+.fz-ember:nth-child(22) { left: 77%; --drift-x: -23px; animation-delay: -.63s; }
+.fz-ember:nth-child(23) { left: 84%; --drift-x:  19px; animation-delay: -.36s; }
+.fz-ember:nth-child(24) { left: 91%; --drift-x: -11px; animation-delay: -.81s; }
+
+/* 超出当前火候数量的火星直接隐藏 */
+.fz-ember:nth-child(n+4)  { display: none; }
+.fz-scene[data-heat="medium"] .fz-ember:nth-child(n+4)  { display: block; }
+.fz-scene[data-heat="medium"] .fz-ember:nth-child(n+10) { display: none; }
+.fz-scene[data-heat="fierce"] .fz-ember:nth-child(n+4)  { display: block; }
+
+.fz-scene[data-phase="brewing"] .fz-ember,
+.fz-scene[data-phase="brewed"] .fz-ember {
+  animation: fzEmberRise var(--ember-dur) linear infinite;
+}
+@keyframes fzEmberRise {
+  0%   { opacity: 0; transform: translate(0, 0) scale(.6); }
+  16%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--drift-x, 14px), -92px) scale(.8); }
+}
+
+/* 武火的薄烟：从炉底两侧往上飘 */
+.fz-firebed::after {
+  content: "";
+  position: absolute;
+  left: 18%;
+  bottom: 20%;
+  width: 64%;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 90%, rgba(255, 238, 206, .42), transparent 70%);
+  filter: blur(12px);
+  opacity: 0;
+  transition: opacity .5s ease;
+  animation: fzBottomSmoke 2.4s ease-in-out infinite alternate;
+}
+.fz-scene[data-heat="fierce"][data-phase="brewing"] .fz-firebed::after,
+.fz-scene[data-heat="fierce"][data-phase="brewed"] .fz-firebed::after { opacity: var(--smoke-a); }
+@keyframes fzBottomSmoke {
+  from { transform: translateY(6px) scaleX(.92); }
+  to   { transform: translateY(-10px) scaleX(1.08); }
+}
+
+/* 炉足受光：足根被火照亮，强火时泛红 */
+.fz-leg-light {
+  position: absolute;
+  left: var(--bed-left);
+  top: calc(var(--bed-top) + var(--bed-h) * .2);
+  width: var(--bed-w);
+  height: calc(var(--bed-h) * 1.4);
+  z-index: 4;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 70%, rgba(255, 170, 78, .72), transparent 72%);
+  mix-blend-mode: screen;
+  filter: blur(12px);
+  opacity: 0;
+  transition: opacity .45s ease;
+}
+.fz-scene[data-phase="brewing"] .fz-leg-light,
+.fz-scene[data-phase="brewed"] .fz-leg-light { opacity: var(--leg-lit); }
+
+/* 炉腹下缘受烤：武火时压一层暖红 */
+.fz-scorch {
+  position: absolute;
+  left: var(--body-left);
+  top: calc(var(--body-top) + var(--body-h) * .58);
+  width: var(--body-w);
+  height: calc(var(--body-h) * .30);
+  z-index: 4;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 80%, rgba(255, 92, 32, .62), transparent 74%);
+  mix-blend-mode: screen;
+  filter: blur(16px);
+  opacity: 0;
+  transition: opacity .45s ease;
+}
+.fz-scene[data-phase="brewing"] .fz-scorch,
+.fz-scene[data-phase="brewed"] .fz-scorch { opacity: var(--scorch); }
+
+/* ---------- 炉口（掀盖出丹时才亮） ---------- */
+.fz-mouth {
+  position: absolute;
+  left: var(--mouth-left);
+  top: var(--mouth-top);
+  width: var(--mouth-w);
+  height: var(--mouth-h);
+  z-index: 5;
+  pointer-events: none;
+}
+.fz-mouth-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 58%, var(--mouth-light), transparent 74%);
+  opacity: 0;
+  filter: blur(3px);
+  transition: opacity .45s ease, background .4s ease;
+}
+.fz-scene[data-phase="reveal"] .fz-mouth-glow {
+  opacity: 1;
+  animation: fzMouthPulse 1.4s ease-in-out infinite alternate;
+}
+@keyframes fzMouthPulse {
+  from { opacity: .7; transform: scale(.98); }
+  to { opacity: 1; transform: scale(1.02); }
+}
+
+/* ---------- 盖缝青烟 ---------- */
+.fz-smoke {
+  position: absolute;
+  left: 50%;
+  bottom: var(--pill-bottom);
+  width: 0;
+  height: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+.fz-puff {
+  position: absolute;
+  left: -19px;
+  bottom: -6px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(188, 208, 198, .26), rgba(188, 208, 198, 0) 72%);
+  filter: blur(6px);
+  opacity: 0;
+  animation: fzPuffUp 2.9s ease-out forwards;
+}
+@keyframes fzPuffUp {
+  0%   { opacity: 0; transform: translate(0, 8px) scale(.4); }
+  24%  { opacity: .8; }
+  100% { opacity: 0; transform: translate(var(--drift, 10px), -190px) scale(2.8); }
+}
+
+/* ---------- 出丹层 ---------- */
+.fz-reveal {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* 成丹光芒：精细图 + 程序控制（升起 → 脉冲 → 消散），黑底用 screen 混合 */
+.fz-glow {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--pill-bottom) - 46px);
+  width: 150px;
+  height: 278px;
+  margin-left: -75px;
+  object-fit: contain;
+  mix-blend-mode: screen;
+  opacity: 0;
+  transform-origin: 50% 100%;
+  filter: brightness(1);
+  animation: fzGlowRise 2.4s ease-out forwards;
+}
+.fz-glow[data-perfect="true"] {
+  animation: fzGlowRisePerfect 2.4s ease-out forwards;
+}
+@keyframes fzGlowRise {
+  0%   { opacity: 0; transform: translateY(34px) scale(.58, .32); filter: brightness(.8); }
+  16%  { opacity: .95; }
+  40%  { opacity: .74; transform: translateY(0) scale(1, 1); filter: brightness(1); }
+  62%  { opacity: .88; transform: translateY(-4px) scale(1.05, 1.03); }
+  100% { opacity: .16; transform: translateY(-18px) scale(1.08, 1.06); filter: brightness(.75); }
+}
+@keyframes fzGlowRisePerfect {
+  0%   { opacity: 0; transform: translateY(34px) scale(.58, .32); filter: brightness(.8); }
+  14%  { opacity: 1; filter: brightness(1.85); }
+  24%  { opacity: .82; filter: brightness(1.05); }
+  42%  { opacity: .85; transform: translateY(0) scale(1.03, 1.02); }
+  64%  { opacity: .95; transform: translateY(-4px) scale(1.08, 1.06); filter: brightness(1.3); }
+  100% { opacity: .18; transform: translateY(-18px) scale(1.1, 1.08); filter: brightness(.8); }
+}
+
+.fz-pill {
+  position: absolute;
+  left: 50%;
+  bottom: var(--pill-bottom);
+  width: 88px;
+  height: 88px;
+  margin-left: -44px;
+  margin-bottom: -14px;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center;
+  opacity: 0;
+  transform: translateY(10px) scale(.18);
+  box-shadow:
+    0 0 28px rgba(255, 218, 120, .9),
+    0 0 72px rgba(255, 180, 60, .45),
+    inset 0 0 18px rgba(255, 240, 200, .5);
+  animation: fzPillRise 2.5s cubic-bezier(.2, .8, .3, 1) .18s forwards;
+}
+@keyframes fzPillRise {
+  0%   { opacity: 0; transform: translateY(12px) scale(.18) rotate(-10deg); }
+  16%  { opacity: 1; }
+  52%  { transform: translateY(-102px) scale(1.16) rotate(6deg); }
+  72%  { transform: translateY(-130px) scale(1) rotate(0deg); }
+  100% { opacity: 1; transform: translateY(-138px) scale(1.02) rotate(0deg); }
+}
+
+.fz-word {
+  position: absolute;
+  left: 50%;
+  top: 148px;
+  transform: translate(-50%, 0) scale(.5);
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: .3em;
+  white-space: nowrap;
+  color: #ffe9a8;
+  text-shadow: 0 0 26px rgba(255, 226, 150, .85), 0 4px 10px rgba(0, 0, 0, .7);
+  opacity: 0;
+  animation: fzWordPop 2.3s ease-out forwards;
+}
+.fz-scene[data-kind="fail"] .fz-word {
+  color: #cdbcab;
+  text-shadow: 0 4px 10px rgba(0, 0, 0, .85);
+}
+@keyframes fzWordPop {
+  0%   { opacity: 0; transform: translate(-50%, 6px) scale(.5); }
+  18%  { opacity: 1; transform: translate(-50%, 0) scale(1.12); }
+  30%  { transform: translate(-50%, 0) scale(1); }
+  82%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -14px) scale(1); }
+}
+
+.fz-spark {
+  position: absolute;
+  left: 50%;
+  bottom: var(--pill-bottom);
+  border-radius: 50%;
+  background: #fff6c8;
+  box-shadow: 0 0 11px #ffd166, 0 0 20px rgba(255, 200, 90, .5);
+  opacity: 0;
+  animation: fzSparkOut 1.4s ease-out forwards;
+}
+@keyframes fzSparkOut {
+  0%   { opacity: 0; transform: translate(0, 0) scale(.3); }
+  16%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--sx), var(--sy)) scale(1); }
+}
+
+/* 失败：三团浓烟错峰喷出 */
+.fz-fail-smoke {
+  position: absolute;
+  left: 50%;
+  bottom: var(--pill-bottom);
+  width: 100px;
+  height: 100px;
+  margin-left: -50px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(186, 182, 172, .92), rgba(152, 148, 140, .42) 46%, rgba(120, 118, 112, 0) 74%);
+  filter: blur(8px);
+  opacity: 0;
+  animation: fzSmokePoof 2.2s ease-out forwards;
+}
+.fz-fail-smoke.s2 { animation-delay: .16s; width: 84px; height: 84px; margin-left: -60px; }
+.fz-fail-smoke.s3 { animation-delay: .32s; width: 118px; height: 118px; margin-left: -34px; }
+@keyframes fzSmokePoof {
+  0%   { opacity: 0; transform: translate(0, 0) scale(.3); }
+  26%  { opacity: .92; }
+  100% { opacity: 0; transform: translate(8px, -156px) scale(2.6); }
+}
+
+/* 失败时炉口不该亮着（animation 会盖过 opacity，必须显式停掉） */
+.fz-scene[data-kind="fail"][data-phase="reveal"] .fz-mouth-glow {
+  opacity: 0;
+  animation: none;
+}
+
+/* ---------- 飞行药材（v2.42：13 帧弧线由 WAAPI 注入，CSS 只负责外观） ----------
+   不用 CSS @keyframes 的原因：起伏幅度是每味药随机生成的，关键帧必须运行时算。
+   原图来自母工程 herb_*.png，不做圆形裁切，只保留药材本身。
+   fixed + z-index 140：从药材架跨栏飞向炉口，不被炉区 overflow:hidden 裁切。 */
+.fz-fly-portal {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 48px;
+  height: 48px;
+  margin-left: -24px;
+  margin-top: -24px;
+  z-index: 140;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, .45)) drop-shadow(0 0 14px rgba(242, 217, 155, .45));
+}
+
+/* ---------- 火候：色温 / 体量 / 溢出光 / 节奏 / 粒子 五维同时变化 ---------- */
+.fz-scene[data-heat="mild"] {
+  --fc1: #a8340f;
+  --fc2: #e0631c;
+  --fc3: #ffb257;
+  --fire-scale: .55;
+  --fire-w: .78;
+  --fire-dur: 1.10s;
+  --flame-b: .72; --flame-s: 1.18; --flame-h: -14deg;
+  --fire-glow: rgba(224, 99, 28, .28);
+  --ground-glow-r: 90px;
+  --ground-glow-a: .28;
+  --leg-lit: .10;
+  --scorch: 0;
+  --ember-count: 3;
+  --ember-dur: 2.6s;
+  --smoke-a: 0;
+  --warm-cast: 0;
+  --mouth-light: rgba(224, 99, 28, .38);
+  --beam-c: rgba(255, 190, 110, .70);
+}
+.fz-scene[data-heat="medium"] {
+  --fc1: #e04a12;
+  --fc2: #ff7a1e;
+  --fc3: #ffc76b;
+  --fire-scale: 1;
+  --fire-w: 1;
+  --fire-dur: .62s;
+  --flame-b: .95; --flame-s: 1.04; --flame-h: 0deg;
+  --fire-glow: rgba(255, 122, 30, .50);
+  --ground-glow-r: 160px;
+  --ground-glow-a: .50;
+  --leg-lit: .35;
+  --scorch: .12;
+  --ember-count: 9;
+  --ember-dur: 1.8s;
+  --smoke-a: 0;
+  --warm-cast: 0;
+  --mouth-light: rgba(255, 138, 42, .50);
+  --beam-c: rgba(255, 216, 140, .78);
+}
+.fz-scene[data-heat="fierce"] {
+  /* 焰芯近白、中焰金黄、外焰橙红——三层拉开才有"炽烈"层次 */
+  --fc1: #e0491c;
+  --fc2: #ffb03a;
+  --fc3: #fffdf0;
+  --fire-scale: 1.65;
+  --fire-w: 1.26;
+  --fire-dur: .34s;
+  --flame-b: 1.22; --flame-s: .78; --flame-h: 16deg;
+  --fire-glow: rgba(255, 194, 58, .80);
+  --ground-glow-r: 250px;
+  --ground-glow-a: .80;
+  --leg-lit: .70;
+  --scorch: .40;
+  --ember-count: 24;
+  --ember-dur: 1.1s;
+  --smoke-a: .45;
+  --warm-cast: .06;
+  --mouth-light: rgba(255, 210, 120, .66);
+  --beam-c: rgba(255, 238, 180, .90);
+}
+
+/* 武火：整个舞台压一层极淡暖调，是"火够旺"最强的外围信号 */
+.fz-scene[data-heat="fierce"][data-phase="brewing"]::before,
+.fz-scene[data-heat="fierce"][data-phase="brewed"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  pointer-events: none;
+  background: radial-gradient(ellipse 70% 46% at 50% 78%, rgba(255, 176, 90, var(--warm-cast)), transparent 76%);
+}
+
+/* ---------- 药性：相冲转红 / 相合转橙（v2.32 V32-14 + v2.38 §3.9 补做）----------
+   口径：只改火焰配色，**不覆盖火候档的高度/体量/节奏**——
+   相冲档仍按当前 data-heat 的 --fire-scale/--fire-w/--fire-dur 走，
+   只把焰芯/中焰/外焰三色换成「冲突红」或「和谐橙」。
+
+   注意：本段只重设 --fc1/2/3 与 --flame-h，**不动 --flame-b / --flame-s**，
+   让文火/中火/武火的亮度与饱和差继续由 data-heat 决定；
+   --flame-h 锁 0deg 是因为三色已写死成红/橙，再叠火候的 ±14~16deg 偏色
+   会把「冲突红」推成品红、「和谐橙」推成赤橙，反而认不出。 */
+.fz-scene[data-mood="clash"] {
+  --fc1: #8e1d10;
+  --fc2: #d33a1c;
+  --fc3: #ff7a4a;
+  --flame-h: 0deg;
+  --fire-glow: rgba(211, 58, 28, .52);
+  --mouth-light: rgba(255, 96, 52, .52);
+  --beam-c: rgba(255, 150, 110, .74);
+}
+.fz-scene[data-mood="harmony"] {
+  --fc1: #b85a12;
+  --fc2: #ff9a2e;
+  --fc3: #ffd98a;
+  --flame-h: 0deg;
+  --fire-glow: rgba(255, 154, 46, .46);
+  --mouth-light: rgba(255, 182, 78, .52);
+  --beam-c: rgba(255, 226, 168, .82);
+}
+
+/* ---------- 降级 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .fz-scene *,
+  .fz-scene *::before,
+  .fz-scene *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+  .fz-scene[data-phase="brewing"] .fz-tongue,
+  .fz-scene[data-phase="brewed"] .fz-tongue { opacity: .96; }
+}

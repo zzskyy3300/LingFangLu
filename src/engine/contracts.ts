@@ -4,7 +4,7 @@ import type {
 import {
   CONTRACTS_TEMPLATE, CONTRACT_RULES, clamp, effectName, getShipmentMethod,
   getProductDef, qualityName, factionName, ODD_RECIPES, HEAT_CONFIG, CLIENTS,
-  CONTACT_CLIENT, BALANCE, ASSISTANT
+  CONTACT_CLIENT, BALANCE, ASSISTANT, basePriceFor
 } from './data';
 import { randInt, rng } from '../utils/rng';
 import { NPC_OF, settleReward } from './market';
@@ -150,7 +150,7 @@ function makeContract(state: GameState, faction: ContractFaction, seq: number, f
   const quantity = rollQuantity(state.month);
 
   // v2.25 CR-03：酬劳 = 单价 × 批量系数 × K(±5%)，熟客再 ×1.5
-  const unit = tpl.basePrice * (1 + minQuality * 0.1);
+  const unit = basePriceFor(faction, state.stage) * (1 + minQuality * 0.1);
   const batchFactorValue = batchFactor(quantity);
   const K = 0.95 + rng() * 0.10;
   let reward = Math.round(unit * batchFactorValue * K);
@@ -446,18 +446,19 @@ export function dispatch(
   if (!contractIds.length) return null;
   const method = getShipmentMethod(courier);
   if (contractIds.length > method.batch) return null;
-  if (courier === 'beast' && state.stage < 2) return null;
+  // v2.39 V39-07：灵兽商队必须先开通月订阅（与雇佣信使同口径）
+  if (courier === 'beast' && (state.stage < 2 || !state.beastCaravan)) return null;
   const first = state.contracts.find(c => c.id === contractIds[0] && c.status === 'accepted');
   if (!first) return null;
-  // v2.32 V32-10：商队每次 15 香火在发货时扣；余额不足不发货也不扣费
-  if (courier === 'beast') {
-    if (state.resources.clean < 15) return null;
-    state.resources.clean -= 15;
-  }
 
   // v2.24 CR-01：跨堆分配（品质达标即可凑数，优先扣高品级）；任一不足则整单不发出（不修改状态）
   const check = checkDispatch(state, contractIds);
   if (!check.ok || !check.allocation) return null;
+  // v2.39 V39-08：扣费必须在库存校验通过之后，避免发货失败仍白扣 15 香火
+  if (courier === 'beast') {
+    if (state.resources.clean < 15) return null;
+    state.resources.clean -= 15;
+  }
   const slices: StockSlice[] = check.allocation.slices;
 
   const base = route === 'short'
@@ -493,7 +494,13 @@ export function dispatch(
     // v2.24 CR-03：记录实际发出的成品快照，抵达结算按此算溢价
     payloads: mergeSlices(slices).map(s => ({
       productId: s.productId, quality: s.quality, effects: [...s.effects], qty: s.qty
-    }))
+    })),
+    // v2.39 V39-05：按契约逐份记录快照，抵达结算各取各的那一份，杜绝批量串味
+    payloadGroups: Object.fromEntries(contractIds.map((cid, i) => [cid,
+      mergeSlices(check.allocation!.groups?.[i] ?? []).map(s => ({
+        productId: s.productId, quality: s.quality, effects: [...s.effects], qty: s.qty
+      }))
+    ]))
   };
   state.shipments.push(shipment);
 
@@ -519,6 +526,18 @@ export function dispatch(
   return shipment;
 }
 
+/**
+ * v2.39 V39-05：取该契约自己的发货快照；旧运单没有分组时回退整单快照。
+ */
+function snapshotFor(shipment: Shipment, ct: Contract): Product | undefined {
+  const own = shipment.payloadGroups?.[ct.id];
+  const source = own?.length ? own : shipment.payloads;
+  if (!source?.length) return undefined;
+  return sliceProduct(source.map(p => ({
+    productId: p.productId, quality: p.quality, qty: p.qty ?? 1, effects: p.effects
+  })), ct.requiredProduct);
+}
+
 /** 抵达：按预掷结果结算，成功走预算/额度结算，失败沿用 v1.4 惩罚 */
 export function arrive(state: GameState, shipment: Shipment): FulfillResult {
   // v2.32 V32-24：批量运单先收集全部结果，循环结束后统一返回（原循环内 return 会丢第二份起的钱）
@@ -527,12 +546,8 @@ export function arrive(state: GameState, shipment: Shipment): FulfillResult {
     const ct = state.contracts.find(c => c.id === cid && c.status === 'accepted');
     if (!ct) continue;
     // v2.24 CR-03：优先用运单快照算溢价（发货时货已扣掉），旧运单无快照才回退查库存
-    const snapshot = shipment.payloads?.length
-      ? sliceProduct(shipment.payloads.map(p => ({
-        productId: p.productId, quality: p.quality, qty: p.qty ?? 1, effects: p.effects
-      })), ct.requiredProduct)
-      : undefined;
-    const product = snapshot ?? state.products.find(p => p.id === ct.requiredProduct && p.quality >= ct.minQuality);
+    const product = snapshotFor(shipment, ct)
+      ?? state.products.find(p => p.id === ct.requiredProduct && p.quality >= ct.minQuality);
 
     if (shipment.presetSuccess) {
       // v2.1 CR-02：逾期抵达 → 货物半价卖对方（折价收货），另有声望/关系惩罚
@@ -621,43 +636,65 @@ export function arrive(state: GameState, shipment: Shipment): FulfillResult {
     };
   }
 
-  // 失败分支：散修盟救场可能翻盘
-  const ct = state.contracts.find(c => c.id === shipment.contractId)!;
-  if (state.factions.alliance >= 70 && !state.flags.allianceWitnessUsedThisMonth) {
-    state.flags.allianceWitnessUsedThisMonth = true;
-    const reward = estimateReward(ct, sliceProduct(
-      (shipment.payloads ?? []).map(p => ({
-        productId: p.productId, quality: p.quality, qty: p.qty ?? 1, effects: p.effects
-      })), ct.requiredProduct
-    ) ?? state.products.find(p => p.id === ct.requiredProduct));
-    const { paid } = settleReward(state, ct, reward);
-    state.resources.tainted += paid;
-    const gain = paid / 10 + 5;
-    state.meritPoints += gain;
-    state.monthlyMeritGain += gain;
-    state.stats.fulfilledTotal += 1;
-    // v2.32 V32-23：救场也遵守「托管不涨交情」
-    if (!shipment.trusteed) applyFaction(state, factionKeyOf(ct.faction), 5);
-    addMonthLog(state, `${ct.title}抵达`, '散修盟证人出面', `失败转成功：因果 +${paid}`);
-    ct.status = 'done';
-    state.shipments = state.shipments.filter(s => s.id !== shipment.id);
-    return {
-      success: true, reward, paid, status: 'success',
-      detailLines: [`因果灵石 +${paid}`, `功绩 +${gain.toFixed(1)}`, '散修盟证人出面：失败转成功'],
-      messages: ['散修盟证人出面，此事算了（失败转成功）'], triggeredAmbush: false, witnessed: true
-    };
+  // v2.39 V39-04：失败/救场与成功路径同构，整批契约逐份结算
+  const ids = shipment.contractIds ?? [shipment.contractId];
+  const targets = ids
+    .map(id => state.contracts.find(c => c.id === id && c.status === 'accepted'))
+    .filter((c): c is Contract => !!c);
+  const rescued = state.factions.alliance >= 70 && !state.flags.allianceWitnessUsedThisMonth;
+  if (rescued) state.flags.allianceWitnessUsedThisMonth = true;
+  const failedResults: FulfillResult[] = [];
+
+  for (const ct of targets) {
+    if (rescued) {
+      const reward = estimateReward(ct, snapshotFor(shipment, ct)
+        ?? state.products.find(p => p.id === ct.requiredProduct));
+      const { paid } = settleReward(state, ct, reward);
+      state.resources.tainted += paid;
+      const gain = paid / 10 + 5;
+      state.meritPoints += gain;
+      state.monthlyMeritGain += gain;
+      state.stats.fulfilledTotal += 1;
+      // v2.32 V32-23：救场也遵守「托管不涨交情」
+      if (!shipment.trusteed) applyFaction(state, factionKeyOf(ct.faction), 5);
+      addMonthLog(state, `${ct.title}抵达`, '散修盟证人出面', `失败转成功：因果 +${paid}`);
+      ct.status = 'done';
+      failedResults.push({
+        success: true, reward, paid, status: 'success',
+        detailLines: [`因果灵石 +${paid}`, `功绩 +${gain.toFixed(1)}`, '散修盟证人出面：失败转成功'],
+        messages: ['散修盟证人出面，此事算了（失败转成功）'], triggeredAmbush: false, witnessed: true
+      });
+    } else {
+      state.reputation -= 10;
+      applyFaction(state, factionKeyOf(ct.faction), -5);
+      state.flags.ambushedThisMonth = true;
+      addHeat(state, 'fulfailShort', `${ct.title}履约失败`);
+      addMonthLog(state, `${ct.title}抵达`, shipment.note ?? '一路无事', '履约失败：声望 -10，货物损失');
+      ct.status = 'failed';
+      failedResults.push({
+        success: false, reward: 0, paid: 0, status: 'fail',
+        detailLines: ['声望 -10，货物已损失', `关系：${factionName(factionKeyOf(ct.faction))} -5`, '无因果灵石入账'],
+        messages: ['履约失败：声望 -10，货物损失'], triggeredAmbush: true, witnessed: false
+      });
+    }
   }
 
-  state.reputation -= 10;
-  applyFaction(state, factionKeyOf(ct.faction), -5);
-  state.flags.ambushedThisMonth = true;
-  addHeat(state, 'fulfailShort', `${ct.title}履约失败`);
-  addMonthLog(state, `${ct.title}抵达`, shipment.note ?? '一路无事', '履约失败：声望 -10，货物损失');
-  ct.status = 'failed';
   state.shipments = state.shipments.filter(s => s.id !== shipment.id);
+  if (failedResults.length) {
+    return {
+      success: rescued,
+      reward: failedResults.reduce((a, r) => a + r.reward, 0),
+      paid: failedResults.reduce((a, r) => a + r.paid, 0),
+      status: rescued ? 'success' : 'fail',
+      detailLines: failedResults.flatMap(r => r.detailLines),
+      messages: failedResults.flatMap(r => r.messages),
+      triggeredAmbush: failedResults.some(r => r.triggeredAmbush),
+      witnessed: failedResults.some(r => r.witnessed)
+    };
+  }
   return {
     success: false, reward: 0, paid: 0, status: 'fail',
-    detailLines: ['声望 -10，货物已损失', `关系：${factionName(factionKeyOf(ct.faction))} -5`, '无因果灵石入账'],
+    detailLines: ['声望 -10，货物已损失'],
     messages: ['履约失败：声望 -10，货物损失'], triggeredAmbush: true, witnessed: false
   };
 }

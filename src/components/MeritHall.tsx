@@ -25,10 +25,11 @@ export function MeritHall({ state, dispatch, onBack }: Props) {
   const rankPct = Math.round((state.marketRank - 1) * HEAT_CONFIG.meritRankBonusPerRank * 100);
   const repPct = Math.round(Math.floor(Math.max(0, state.reputation) / 50) * HEAT_CONFIG.meritReputationBonusPer50 * 100);
   const cost = HEAT_CONFIG.wishingWellLevelCosts[level + 1] ?? 0;
-  const canUpgrade = level < 3 && !!state.flags.canBuildWishingWell && state.resources.clean >= cost;
+  const canUpgrade = level < 5 && !!state.flags.canBuildWishingWell && state.resources.clean >= cost;
   const absolveQuotaTotal = HEAT_CONFIG.absolveQuotaBase + Math.floor(state.resources.merit / HEAT_CONFIG.absolveQuotaPerMerit);
   const absolveRemain = Math.max(0, absolveQuotaTotal - state.absolveUsed);
-  const escrowFee = Math.ceil(state.resources.tainted * 0.08);
+  // v2.42 V42-29：因果灵石可能为负（事件扣除允许透支），托管费按 0 兜底，不产生负费用
+  const escrowFee = Math.ceil(Math.max(0, state.resources.tainted) * 0.08);
   // v2.38 V38-01/02/03：灵墟香火工程三件套
   const dues = guildDues(state.act);
   const inSeat = seatActive(state);
@@ -88,13 +89,13 @@ export function MeritHall({ state, dispatch, onBack }: Props) {
         })}
       </div>
 
-      {/* v2.32 V32-04：许愿池 Lv0~Lv3 升级 */}
+      {/* v2.32 V32-04 / v2.50 V50-01：许愿池 Lv0~Lv5 升级 */}
       {(level >= 1 || state.flags.canBuildWishingWell) && (
         <div className="card" data-testid="wishing-well-card" style={{ marginBottom: 12 }}>
           <div className="title">许愿池 Lv{level}</div>
           <div className="meta">
-            {level >= 3 ? (
-              <>已满级：因果转化额度 +{HEAT_CONFIG.wishingWellLevelQuota[3]}，四项 ×{HEAT_CONFIG.wishingWellLevelMultipliers[3]}。</>
+            {level >= 5 ? (
+              <>已满级：因果转化额度 +{HEAT_CONFIG.wishingWellLevelQuota[5]}，四项 ×{HEAT_CONFIG.wishingWellLevelMultipliers[5]}。</>
             ) : level === 0 ? (
               <>累计 2 个月因果转化额达当月限额 <b>70%</b>，可花 <b>{cost}</b> 香火修建：限额 +{HEAT_CONFIG.wishingWellLevelQuota[1]}、四项 ×{HEAT_CONFIG.wishingWellLevelMultipliers[1]}。</>
             ) : (
@@ -104,7 +105,7 @@ export function MeritHall({ state, dispatch, onBack }: Props) {
           <div className="actions">
             <button className="small" data-testid="build-wishing-well" disabled={!canUpgrade}
               onClick={() => dispatch({ type: 'BUILD_WISHING_WELL' })}>
-              {level === 0 ? `修建（${cost} 香火）` : level >= 3 ? '已满级' : `升至 Lv${level + 1}（${cost} 香火）`}
+              {level === 0 ? `修建（${cost} 香火）` : level >= 5 ? '已满级' : `升至 Lv${level + 1}（${cost} 香火）`}
             </button>
           </div>
         </div>
@@ -167,7 +168,7 @@ export function MeritHall({ state, dispatch, onBack }: Props) {
         <div className="title">灵墟旧梦 · 已修复 {restored} / {VOID.memories.length}</div>
         <div className="meta">
           六段记忆，第三幕起按序修复，共 <b>{memoryCostTotal()}</b> 香火。每段只换一段往事；
-          第 3、6 段各附一条隐藏丹方线索（纯文本，不解锁丹方、不给数值）。
+          第 3、6 段各附一条隐藏丹方线索。
         </div>
         {upcoming ? (
           <>

@@ -1,5 +1,5 @@
 {
-  "version": "2.38",
+  "version": "2.50",
   "month": 1,
   "day": 1,
   "phase": "prologue",
@@ -130,6 +130,7 @@
   "visitorOddEnabled": true,
   "visitorSeedDay": 0,
   "visitorOddMonth": 0,
+  "visitorOddCount": 0,
   "reputationBoard": [],
   "stageEvalBonus": 0,
   "herbConsumption": {},
@@ -156,8 +157,12 @@
   },
   "brew": {
     "inputs": [],
-    "heat": "medium"
+    "heat": "medium",
+    "furnaceTier": 1
   },
+  "furnaceUnlocked": [1],
+  "furnaceBrewCount": { "1": 0, "2": 0, "3": 0, "4": 0 },
+  "brewCount": 0,
   "evidence": [],
   "flags": {
     "seed": 20261124,

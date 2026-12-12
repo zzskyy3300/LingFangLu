@@ -1,7 +1,7 @@
 import type {
   AlchemyResult, GameState, Heat, HerbSlot, InputItem, Product, Quality, Recipe, OddRecipe, BrewPlan
 } from '../types/game';
-import { RECIPES, ODD_RECIPES, ASSISTANT, clamp, getHerb, getProductDef, getHeat, weatherOf } from './data';
+import { RECIPES, ODD_RECIPES, ASSISTANT, clamp, getHerb, getProductDef, getHeat, weatherOf, getFurnace } from './data';
 import { rng } from '../utils/rng';
 import { resolveConflicts, grantCodex, codexIdFor } from './codex';
 import { addMonthLog } from './time';
@@ -134,9 +134,9 @@ export function heatEstimateText(selected: Heat, recommended: Heat | null): stri
   const d = heatDistance(selected, recommended);
   const bias = HEAT_ORDER[selected] < HEAT_ORDER[recommended] ? '文' :
     HEAT_ORDER[selected] > HEAT_ORDER[recommended] ? '武' : '';
-  if (d === 0) return `火候相合，成丹率 +5%，品质上品起步。`;
+  if (d === 0) return `火候相合，成丹率 +3%，品质上品起步。`;
   if (d === 1) return `当前火候偏${bias}，成丹率持平，保底中品。`;
-  return `当前火候偏${bias}，成丹率 -15%，可能带燥热。`;
+  return `当前火候偏${bias}，成丹率 -8%，可能带燥热。`;
 }
 
 /** 开炉叙事短评：替代纯数字弹窗 */
@@ -153,11 +153,11 @@ export function revealNarration(q: Quality | null, oddText?: string): string {
   return lines[q ?? 1] ?? '炉火渐息。';
 }
 
-/** 灵仆加成：在岗最高阶位，不叠加 */
+/** 灵仆加成：在岗最高阶位，不叠加；与是否设置托管无关 */
 export function discipleRateBonus(state: GameState): number {
   const ranks = state.disciples.filter(d => d.hired).map(d => Number(d.rank ?? 1));
   const top = ranks.length ? Math.max(...ranks) : 0;
-  return top >= 3 ? 6 : top === 2 ? 3 : 0;
+  return top >= 3 ? 5 : top === 2 ? 2 : 0;
 }
 
 /** 开炉前置校验：返回库存不足的药材名称 */
@@ -170,10 +170,37 @@ export function missingHerbs(state: GameState): string[] {
 }
 
 /**
+ * v2.42 V42-11：丹炉特性专用随机源。
+ * 基于 seed + 档位 + 全局炼丹次数的确定性哈希，**不消耗 rng()**，
+ * 保证 T1 / 旧流程的数值基线与 E2E 完全不变。
+ */
+export function furnaceRoll(state: GameState, tier: number, brewCount: number, salt = 0): number {
+  const seed = Number((state.flags as Record<string, unknown> | undefined)?.seed) || 20261124;
+  let h = (seed ^ Math.imul(tier, 2654435761) ^ Math.imul(brewCount + 1, 2246822519) ^ Math.imul(salt + 1, 3266489917)) >>> 0;
+  h ^= h >>> 16; h = Math.imul(h, 2246822507) >>> 0;
+  h ^= h >>> 13; h = Math.imul(h, 3266489909) >>> 0;
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/** 丹炉品质上浮与多份丹的共同计算 */
+export function furnaceYield(state: GameState, tier: number, brewCount: number, success: boolean) {
+  if (!success) return { qualityUp: false, quantity: 1 };
+  const f = getFurnace(tier);
+  const qualityUp = furnaceRoll(state, tier, brewCount, 1) < f.qualityUp;
+  const r = furnaceRoll(state, tier, brewCount, 2);
+  const quantity = f.tripleRate > 0 && r < f.tripleRate ? 3
+    : r < f.tripleRate + f.doubleRate ? 2 : 1;
+  return { qualityUp, quantity };
+}
+
+/**
  * 三步炼丹结算：成丹率 → 品质 → 特性/副作用 → 扣料/返还。
  * 直接修改传入 state（调用方需先 clone），返回展示用的结算明细。
+ * v2.42 V42-11：tier / brewCount 仅用于炉档加成与独立多份丹判定，默认 T1 等价旧行为。
  */
-export function resolveAlchemy(state: GameState): AlchemyResult {
+export function resolveAlchemy(state: GameState, tier: 1 | 2 | 3 | 4 = 1, brewCount = 0): AlchemyResult {
+  const furnace = getFurnace(tier);
   const inputs = state.brew.inputs;
   const lines: string[] = [];
   const tasting = tastingLines(inputs);
@@ -211,32 +238,36 @@ export function resolveAlchemy(state: GameState): AlchemyResult {
   );
 
   // 3) 成丹率
-  let rate = 85;
-  if (mainOK) { rate += 5; lines.push('主药全对 +5%'); }
-  if (sideOK) { rate += 5; lines.push('辅药全对 +5%'); }
-  if (leadOK) { rate += 5; lines.push('药引匹配 +5%'); }
-  rate += d === 0 ? 5 : d === 2 ? -15 : 0;
-  // v2.1 CR-03：天气炉温修正只改成丹率（+10% 炉温 → +5%，-10% → -5%）
+  // v2.42 V42-32：残丹与奇方统一按正常炼丹公式（残丹无配方 → 主/辅/引加成全 0，火候固定 d=2）
+  let rate = 58;
+  if (mainOK) { rate += 6; lines.push('主药全对 +6%'); }
+  if (sideOK) { rate += 4; lines.push('辅药全对 +4%'); }
+  if (leadOK) { rate += 4; lines.push('药引匹配 +4%'); }
+  rate += d === 0 ? 3 : d === 2 ? -8 : 0;
+  // v2.1 CR-03：天气炉温修正只改成丹率
   const { weather, tempMod } = weatherOf(state.month);
-  if (tempMod > 0) { rate += 5; lines.push(`${weather}，炉温偏旺，成丹率 +5%`); }
-  else if (tempMod < 0) { rate -= 5; lines.push(`${weather}，炉温偏弱，成丹率 -5%`); }
+  if (tempMod > 0) { rate += 3; lines.push(`${weather}，炉温偏旺，成丹率 +3%`); }
+  else if (tempMod < 0) { rate -= 3; lines.push(`${weather}，炉温偏弱，成丹率 -3%`); }
   const dBonus = discipleRateBonus(state);
   if (dBonus) lines.push(`灵仆阶位加成 +${dBonus}%`);
   rate += dBonus;
+  // v2.42 V42-11：炉档成丹率加成（clamp 前，T1 为 0 不改旧行为）
+  if (furnace.rateBonus) { rate += furnace.rateBonus * 100; lines.push(`${furnace.name}成丹率 +${Math.round(furnace.rateBonus * 100)}%`); }
+  // v2.42 V42-32：连败概率加成（≥3 次 +15）删除，改为下方「连续两次失败必成」直通判定
   const failStreak = Number(state.flags.failStreak ?? 0);
-  const streakBonusApplied = failStreak >= 3;
-  if (streakBonusApplied) { rate += 15; lines.push('连续失败三次，下次成丹率 +15%'); }
-  rate = clamp(rate, 40, 95);
+  rate = clamp(rate, 60, 95);
   lines.push(`成丹率 ${rate}%`);
 
   // 4) 成丹判定与保底
+  // v2.42 V42-32：guaranteed 不再直通成功，只用于品质段；新增连败两次必成
   const guaranteed = mainOK && d <= 1;
-  const success = guaranteed || rng() < rate / 100;
+  const streakGuaranteed = failStreak >= 2;
+  const success = streakGuaranteed || rng() < rate / 100;
   // v2.3 CR-06：失败摘要供结果弹窗与炼丹日志共用
   const failReason = success ? undefined
     : !recipe ? '主药不成方，仅出残丹未成'
       : d === 2 ? '火候失宜，成丹率下降未掷中' : '成丹率未掷中';
-  if (guaranteed) lines.push('主药对且火候未选错 → 保底成丹。');
+  if (streakGuaranteed) lines.push('连续失败两次，本次必成');
 
   // 5) 品质：业障扣减在保底之前
   let q: Quality = 2;
@@ -247,7 +278,15 @@ export function resolveAlchemy(state: GameState): AlchemyResult {
     else q = qr < 0.10 ? 3 : 2;
     if (state.resources.karma >= 70) { q = Math.max(1, q - 1) as Quality; lines.push('业障 ≥70，品质 -1（保底前）'); }
     if (guaranteed) q = Math.max(q, 3) as Quality;
+    // v2.42 V42-11：高阶炉保底提升（T3 d=0 / T4 d≤1）
+    if (furnace.guaranteedUp === 'd0' && d === 0 && guaranteed) q = Math.max(q, 4) as Quality;
+    if (furnace.guaranteedUp === 'd1' && d <= 1 && guaranteed) q = Math.max(q, 4) as Quality;
     q = clamp(q, 1, 6) as Quality;
+    // v2.42 V42-11：品质上浮用独立随机源，不消耗 rng()
+    if (furnaceRoll(state, tier, brewCount, 1) < furnace.qualityUp && q < 6) {
+      q = (q + 1) as Quality;
+      lines.push(`${furnace.name}火候充盈，品质 +1`);
+    }
   }
 
   // 6) 特性与副作用
@@ -284,8 +323,8 @@ export function resolveAlchemy(state: GameState): AlchemyResult {
       returned[hid] = back;
       state.inventory[hid] = (state.inventory[hid] ?? 0) + back;
     }
-    // 连败加成已生效的那一次，无论成败都清零
-    state.flags.failStreak = streakBonusApplied ? 0 : failStreak + 1;
+    // v2.42 V42-32：连败计数恒定 +1（原「连败加成生效那次清零」分支已随 +15 删除）
+    state.flags.failStreak = failStreak + 1;
     state.flags.potionDregs = Number(state.flags.potionDregs ?? 0) + 1;
     dregsGained = 1;
     lines.push('炼丹失败：返还一半药材，获得药渣 ×1。');
@@ -294,21 +333,29 @@ export function resolveAlchemy(state: GameState): AlchemyResult {
   const productId = odd?.id ?? recipe?.productId ?? 'P01';
   const def = getProductDef(productId);
   const finalQuality = success ? (recipe ? q : Math.min(q, 2) as Quality) : null;
+  // v2.42 V42-11：多份丹独立判定（T3 5% 双份；T4 10% 双份 + 1% 三份，互斥）
+  const r = furnaceRoll(state, tier, brewCount, 2);
+  const quantity = success ? (furnace.tripleRate > 0 && r < furnace.tripleRate ? 3
+    : r < furnace.tripleRate + furnace.doubleRate ? 2 : 1) : 1;
+  if (success && quantity > 1) lines.push(`${furnace.name}炉火充盈，丹成 ×${quantity}`);
   const product: Product | null = success ? {
     id: productId,
     name: def.name,
     quality: finalQuality as Quality,
     effects: recipe ? effects : ['qingxin_i'],
-    quantity: 1,
+    quantity,
     isResidue: !recipe
   } : null;
 
   // 8) 图鉴首炼奖励（仅成功成丹时）
   let codexUnlocked: string[] = [];
   if (success && product) {
+    // v2.43 V43-11 方案 B：撤销 V39-06 的残丹过滤，残丹与真丹一样照常写图鉴并发奖。
+    // 用户已确认接受取消「残丹不刷图鉴奖励」的防刷防线（残丹只产 1~2 品，本就要能点亮 Q_1/Q_2）。
+    // 仍保留燥热 E_zaore 过滤（见 V39-28）。
     const ids = [
       odd ? `O_${odd.id}` : codexIdFor('product', product.id),
-      ...effects.map(e => codexIdFor('effect', e)),
+      ...effects.filter(e => codexIdFor('effect', e) !== 'E_zaore').map(e => codexIdFor('effect', e)),
       // v2.36 V36-05：炼出 1~6 品均解锁对应图鉴格（原先只有绝品会写）
       ...(finalQuality ? [codexIdFor('quality', String(finalQuality))] : [])
     ];

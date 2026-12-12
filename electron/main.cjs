@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 // v2.38 V38-12：加解密纯函数抽到独立模块，selfcheck 可在 Node 中直接测往返/篡改
@@ -25,9 +25,10 @@ function ensureSaveDir() {
   try { fs.mkdirSync(d, { recursive: true }); } catch { /* 只读目录：保存时再报 */ }
   return d;
 }
-function slotFile(n) { return `${String(n).padStart(2, '0')}.sav`; }
-function autoFile() { return '06_auto.sav'; }
-function endingFile(n) { return `ending_${String(n).padStart(2, '0')}.sav`; }
+// v2.45 V44-13：≤99 补零、≥100 裸数字；跨月快照独立为 00_auto.sav（另一函数）
+function slotFile(n) { const v = String(n); return `${Number(n) <= 99 ? v.padStart(2, '0') : v}.sav`; }
+function autoFile() { return '00_auto.sav'; }
+function endingFile(n) { const v = String(n); return `ending_${Number(n) <= 99 ? v.padStart(2, '0') : v}.sav`; }
 const INDEX_FILE = '00_index.sav';
 
 function safePath(name) {
@@ -62,19 +63,23 @@ ipcMain.on('game-saves:open-folder', (e) => {
   e.returnValue = { ok: true, dir: d };
 });
 ipcMain.on('game-saves:read-slot', (e, n) => {
-  const slot = Math.min(6, Math.max(1, Number(n) || 1));
-  e.returnValue = readText(slot === 6 ? autoFile() : slotFile(slot));
+  // v2.50 预览版 P-V18：跨月快照用 0 标识，手动槽仍从 1 起
+  const slot = Math.max(0, Math.floor(Number(n) || 0));
+  e.returnValue = readText(slot === 0 ? autoFile() : slotFile(slot));
 });
 ipcMain.on('game-saves:write-slot', (e, n, text) => {
-  const slot = Math.min(6, Math.max(1, Number(n) || 1));
-  e.returnValue = writeText(slot === 6 ? autoFile() : slotFile(slot), String(text), TYPE_SLOT);
+  // v2.50 预览版 P-V18：跨月快照用 0 标识，手动槽仍从 1 起
+  const slot = Math.max(0, Math.floor(Number(n) || 0));
+  e.returnValue = writeText(slot === 0 ? autoFile() : slotFile(slot), String(text), TYPE_SLOT);
 });
 ipcMain.on('game-saves:read-ending', (e, n) => {
-  const slot = Math.min(6, Math.max(1, Number(n) || 1));
+  // v2.50 预览版 P-V18：结局快照仍从 1 起，与跨月快照无关
+  const slot = Math.max(1, Math.floor(Number(n) || 1));
   e.returnValue = readText(endingFile(slot));
 });
 ipcMain.on('game-saves:write-ending', (e, n, text) => {
-  const slot = Math.min(6, Math.max(1, Number(n) || 1));
+  // v2.50 预览版 P-V18：结局快照仍从 1 起，与跨月快照无关
+  const slot = Math.max(1, Math.floor(Number(n) || 1));
   e.returnValue = writeText(endingFile(slot), String(text), TYPE_ENDING);
 });
 ipcMain.on('game-saves:last-slot', (e) => {
@@ -82,17 +87,19 @@ ipcMain.on('game-saves:last-slot', (e) => {
   e.returnValue = r.ok ? { ok: true, slot: Number(JSON.parse(r.text).lastSlot) || 1 } : { ok: false, slot: 1 };
 });
 ipcMain.on('game-saves:set-last-slot', (e, n) => {
-  const slot = Math.min(6, Math.max(1, Number(n) || 1));
+  // v2.45 V44-13：槽位数量不限（槽 6 仍特判映射自动槽文件）
+  const slot = Math.max(1, Math.floor(Number(n) || 1));
   e.returnValue = writeText(INDEX_FILE, JSON.stringify({ lastSlot: slot }), TYPE_INDEX);
 });
 ipcMain.on('game-saves:exists-any', (e) => {
   try {
     const d = ensureSaveDir();
-    const any = fs.readdirSync(d).some(f => /^(0[1-6]|06_auto|00_index)\.sav$/.test(f) || /^ending_\d\d\.sav$/.test(f));
+    const any = fs.readdirSync(d).some(f => /^(\d+|00_auto|06_auto|00_index)\.sav$/.test(f) || /^ending_\d+\.sav$/.test(f));
     e.returnValue = any;
   } catch { e.returnValue = false; }
 });
 ipcMain.on('game-saves:migrate', (e, payload) => {
+  // 旧 IPC 保留以兼容外部脚本；v2.50 预览版渲染层已不再触发，不会回迁浏览器旧档
   // payload: { slots: {n: text|null}, endings: {n: text|null}, lastSlot: n }
   try {
     ensureSaveDir();
@@ -118,6 +125,78 @@ ipcMain.on('game-saves:migrate', (e, payload) => {
     }
     e.returnValue = { ok: true, written };
   } catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; }
+});
+
+// v2.44 V44-08：外部复制进来的手动槽文件（NN.sav）紧凑重编号。
+// v2.50 预览版 P-V18：跨月快照独立成 00_auto.sav，手动编号连续 1,2,3…，不再跳过任何槽号。
+// 有档文件按编号升序依次重排到目标槽；先写新文件、成功后删旧文件，保证原子不丢档。
+ipcMain.on('game-saves:compact-slots', (e) => {
+  const AUTO_SLOT = 0, MAX_FILE_SLOT = 100000;
+  const moved = [];
+  try {
+    const d = ensureSaveDir();
+    const manual = fs.readdirSync(d)
+      .map(f => /^(\d+)\.sav$/.exec(f))
+      .filter(m => m && Number(m[1]) >= 1 && Number(m[1]) <= MAX_FILE_SLOT && Number(m[1]) !== AUTO_SLOT)
+      .map(m => ({ n: Number(m[1]), file: m[0] }))
+      .filter(o => {
+        // 空槽文件（解密失败/无 month）视为可丢弃，不占目标编号
+        try {
+          const parsed = JSON.parse(decryptPayload(fs.readFileSync(path.join(d, o.file))));
+          return typeof parsed.month === 'number' && !!parsed.resources;
+        } catch { return false; }
+      })
+      .sort((a, b) => a.n - b.n);
+    // 目标编号序列：手动槽连续排列，自动槽不占编号
+    const targets = [];
+    for (let t = 1; t <= manual.length; t++) targets.push(t);
+    for (let i = 0; i < manual.length; i++) {
+      const { n, file } = manual[i];
+      const to = targets[i];
+      if (n === to) continue;
+      const src = path.join(d, file);
+      // 解密 → 改 saveSlot → 重新加密写回目标文件
+      const text = decryptPayload(fs.readFileSync(src));
+      let payload;
+      try { payload = JSON.parse(text); } catch { payload = {}; }
+      payload.saveSlot = to;
+      const dest = path.join(d, slotFile(to));
+      atomicWrite(dest, encryptPayload(JSON.stringify(payload), TYPE_SLOT));
+      fs.unlinkSync(src);
+      moved.push({ from: n, to });
+    }
+    e.returnValue = { ok: true, moved, maxSlot: targets[targets.length - 1] || 0 };
+  } catch (err) {
+    e.returnValue = { ok: false, moved, error: String(err && err.message || err) };
+  }
+});
+
+// v2.45 V44-13：目录扫描，返回实际存在的手动槽号 / 结局槽号（数值升序）。
+// 槽位取消上限后不能再 for n=1..上限 逐号 sendSync，否则会无限阻塞主进程。
+ipcMain.on('game-saves:list-slots', (e) => {
+  try {
+    const d = ensureSaveDir();
+    const slots = [], endings = [];
+    const MAX_FILE_SLOT = 100000;
+    for (const f of fs.readdirSync(d)) {
+      let m = /^(\d+)\.sav$/.exec(f);
+      if (m) {
+        const n = Number(m[1]);
+        if (n >= 1 && n <= MAX_FILE_SLOT) slots.push(n);
+        continue;
+      }
+      m = /^ending_(\d+)\.sav$/.exec(f);
+      if (m) {
+        const n = Number(m[1]);
+        if (n >= 1 && n <= MAX_FILE_SLOT) endings.push(n);
+      }
+    }
+    slots.sort((a, b) => a - b);
+    endings.sort((a, b) => a - b);
+    e.returnValue = { ok: true, slots, endings };
+  } catch {
+    e.returnValue = { ok: false, slots: [], endings: [] };
+  }
 });
 
 let version = '2.14';
@@ -221,16 +300,18 @@ ipcMain.handle('app:save-and-quit', async (event) => {
 
 function createWindow() {
   const win = new BrowserWindow({
-    // v2.28：默认「无边框满屏」且锁定 1920×1080 设计分辨率。
-    // 不用 fullscreen:true——那会跟着显示器原生分辨率走（4K 屏上 CSS 视口变 2560+），
-    // 破坏 1840 的栅格基准。F11 可临时切真全屏，Esc 退回 1920×1080。
+    // v2.44 13:46 用户定案：启动即真全屏（跟随显示器原生分辨率）。
+    // v2.44 13:55：加自动缩放——界面固定像素布局，全屏后按显示器宽度/1920
+    // 设 webContents zoomFactor，使任意分辨率下 CSS 视口逻辑宽恒为 1920，观感一致。
+    // F11 切换全屏/窗口模式；Esc 不切换（13:55 用户定案）。
+    // v2.44 14:37 修复：最小尺寸原为 1920×1080，在 1680×1050 屏上把窗口顶在 1920×1080，
+    // 全屏也不缩、getContentSize() 恒返回 1920，导致 zoomFactor 恒为 1.0（缩放失效且右侧被裁）。
     width: 1920,
     height: 1080,
-    minWidth: 1920,
-    minHeight: 1080,
-    maxWidth: 1920,
-    maxHeight: 1080,
+    minWidth: 1024,
+    minHeight: 720,
     frame: false,
+    fullscreen: true,
     resizable: false,
     center: true,
     title: `散修灵坊录 · 流程验证版 v${version}`,
@@ -242,24 +323,55 @@ function createWindow() {
     }
   });
 
-  // F11 临时切真全屏；Esc 退回 1920×1080 无边框窗。
-  // 真全屏期间解除最大尺寸限制，否则部分平台不会放大到原生分辨率。
+  // v2.44 13:55：按屏幕/内容区宽度自动缩放，CSS 视口逻辑宽锁定 1920 基准。
+  // 全屏 4K（3840）→ zoom 2.0，内容仍按 1920 逻辑渲染；小屏（1680）→ zoom 0.875，不溢出不裁切。
+  // v2.44 14:37 修复：全屏时改信显示器原生宽度——窗口尺寸可能被最小尺寸/系统约束污染，
+  // 直接读 getContentSize() 会拿到 1920，算出 factor=1.0（等于不缩放）。
+  const BASE_W = 1920;
+  const applyZoom = () => {
+    try {
+      const w = win.isFullScreen()
+        ? (screen.getDisplayMatching(win.getBounds()).size.width || BASE_W)
+        : (win.getContentSize()[0] || BASE_W);
+      const factor = Math.max(0.5, Math.min(3, w / BASE_W));
+      if (Math.abs(win.webContents.getZoomFactor() - factor) > 0.001) {
+        win.webContents.setZoomFactor(factor);
+      }
+    } catch { /* 缩放失败不影响游戏 */ }
+  };
+  // resizable:false 下全屏切换不一定发 resize，必须多挂几个时机
+  win.on('resize', applyZoom);
+  win.on('enter-full-screen', applyZoom);
+  win.on('leave-full-screen', applyZoom);
+  win.on('maximize', applyZoom);
+  win.on('unmaximize', applyZoom);
+  win.webContents.on('dom-ready', applyZoom);
+  win.webContents.on('did-finish-load', applyZoom);
+  const onMetrics = () => applyZoom();
+  screen.on('display-metrics-changed', onMetrics);
+  win.on('closed', () => screen.removeListener('display-metrics-changed', onMetrics));
+
+  // F11 切换真全屏 / 1920×1080 无边框窗口；Esc 不参与切换。
+  // 切全屏时解除最大尺寸限制，否则部分平台不会放大到原生分辨率。
+  // v2.44 14:37：窗口模式同样 clamp 到显示器工作区，小屏上不再超出屏幕。
   const backToFixed = () => {
+    const wa = screen.getDisplayMatching(win.getBounds()).workAreaSize;
+    const w = Math.min(1920, wa.width);
+    const h = Math.min(1080, wa.height);
     win.setFullScreen(false);
-    win.setMaximumSize(1920, 1080);
-    win.setSize(1920, 1080);
+    win.setMaximumSize(0, 0);
+    win.setSize(w, h);
     win.center();
+    applyZoom();
   };
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
     if (input.key === 'F11') {
       event.preventDefault();
       if (win.isFullScreen()) backToFixed();
-      else { win.setMaximumSize(0, 0); win.setFullScreen(true); }
-    } else if (input.key === 'Escape' && win.isFullScreen()) {
-      event.preventDefault();
-      backToFixed();
+      else { win.setMaximumSize(0, 0); win.setFullScreen(true); applyZoom(); }
     }
+    // v2.44 13:55：Esc 不再具有切换全屏/窗口的功能
   });
 
   const htmlCandidates = [

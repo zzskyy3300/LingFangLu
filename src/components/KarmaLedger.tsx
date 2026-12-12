@@ -33,14 +33,14 @@ export function KarmaLedger({ state, onBack }: Props) {
           <div className="ledger-row">
             <span style={{ width: 100 }}>业障</span>
             <div className={`faction-bar ${state.resources.karma >= 70 ? 'warn' : ''}`}>
-              <i style={{ width: `${Math.min(100, state.resources.karma)}%` }} />
+              <i style={{ width: `${Math.max(0, Math.min(100, state.resources.karma))}%` }} />
             </div>
             <b style={{ width: 34, textAlign: 'right' }}>{state.resources.karma}</b>
           </div>
           <div className="ledger-row">
             <span style={{ width: 100 }}>功德</span>
             <div className="faction-bar">
-              <i style={{ width: `${Math.min(100, state.resources.merit)}%`, background: 'var(--gold)' }} />
+              <i style={{ width: `${Math.max(0, Math.min(100, state.resources.merit))}%`, background: 'var(--gold)' }} />
             </div>
             <b style={{ width: 34, textAlign: 'right' }}>{state.resources.merit}</b>
           </div>

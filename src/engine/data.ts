@@ -27,12 +27,13 @@ import officeJson from '../data/office.json';
 import visitorNamesJson from '../data/visitorNames.json';
 import recruitNamesJson from '../data/recruitNames.json';
 import voidJson from '../data/void.json';
+import furnacesJson from '../data/furnaces.json';
 import type {
   GameState, ComponentDef, ProductDef, MonthDef, MeritActionDef,
   GameEvent, EndingDef, AssistantDef, Element, FactionState, Herb, Recipe, Heat, Quality,
   ShipmentMethod, HeatRules, ContactKey, CodexReward, ReliefRules, StageDef, StageId,
   TrusteeshipRules, JourneyConfig, ContractRules, ContractFaction, ContactsState,
-  BalanceRules, SeasonalEvent, OddRecipe, OfficeDef, OfficeRole, NpcEffect, Client, VoidRules
+  BalanceRules, SeasonalEvent, OddRecipe, OfficeDef, OfficeRole, NpcEffect, Client, VoidRules, FurnaceDef
 } from '../types/game';
 
 export const INITIAL_STATE = initialStateJson as unknown as GameState;
@@ -43,6 +44,44 @@ export const HERBS = herbsJson as Herb[];
 export const RECIPES = recipesJson as unknown as Recipe[];
 export const HEATS = heatJson as { id: Heat; name: string; order: number; hint: string }[];
 export const INITIAL_INVENTORY: Record<string, number> = { ...INITIAL_STATE.inventory };
+/** v2.42 V42-11：四档丹炉唯一数值源 */
+export const FURNACES = furnacesJson as FurnaceDef[];
+export function getFurnace(tier: number): FurnaceDef {
+  return FURNACES.find(f => f.tier === tier) ?? FURNACES[0];
+}
+
+/**
+ * v2.42 V42-23/24：炉档效果说明，唯一数据源是数值字段，改数值文案自动跟随。
+ * 悬停小窗口第二行使用，避免另写一份硬编码文案与数值脱节。
+ */
+export function furnaceEffectText(f: FurnaceDef): string {
+  if (f.tier === 1) return '入门丹炉，无额外加成';
+  const parts: string[] = [];
+  if (f.rateBonus > 0) parts.push(`成丹率 +${Math.round(f.rateBonus * 100)}%`);
+  if (f.qualityUp > 0) parts.push(`品质上浮 ${Math.round(f.qualityUp * 100)}%`);
+  if (f.guaranteedUp !== 'none') parts.push('保底提升');
+  if (f.doubleRate > 0) parts.push(`${Math.round(f.doubleRate * 100)}% 概率双份`);
+  if (f.tripleRate > 0) parts.push(`${Math.round(f.tripleRate * 100)}% 概率三份`);
+  return parts.length ? parts.join('、') : '无额外加成';
+}
+
+/**
+ * v2.42 V42-23：未解锁炉的完整解锁条件（正向描述，不写「还差/还需/不足」）。
+ * 解锁费（一次性）与每炉燃料费（每次）是两笔费用，调用方需分别标明。
+ */
+export function furnaceUnlockText(f: FurnaceDef): string {
+  if (f.tier === 1) return '初始拥有';
+  const parts: string[] = [];
+  parts.push(`进入第 ${f.unlock.stage} 幕`);
+  if (f.unlock.brews > 0) parts.push(`累计炼丹 ${f.unlock.brews} 次`);
+  if (f.unlock.byTier > 0) {
+    const prev = f.tier > 1 ? getFurnace(f.tier - 1) : null;
+    parts.push(`${prev ? prev.name : '上一档炉'}炼丹 ${f.unlock.byTier} 次`);
+  }
+  if (f.unlock.codex > 0) parts.push(`图鉴 ≥ ${f.unlock.codex} 格`);
+  if (f.unlockCost > 0) parts.push(`解锁费 ${f.unlockCost} 香火`);
+  return parts.join(' · ');
+}
 export const SLOT_LIMIT: Record<Herb['slots'][number], number> = { main: 3, side: 2, lead: 1 };
 export const MONTHS = monthsJson as MonthDef[];
 export const MERIT_ACTIONS = meritActionsJson as MeritActionDef[];
@@ -57,8 +96,10 @@ export const CONTRACTS_TEMPLATE = tpl as unknown as Record<
   {
     title: string;
     products: string[];
-    /** v2.25 CR-03：酬劳基准单价 */
+    /** v2.25 CR-03：酬劳基准单价（无 basePriceByStage 时作兜底） */
     basePrice: number;
+    /** v2.43 V43-17：按幕底价；宗门/商会按幕递增，鬼市不配置即恒 basePrice */
+    basePriceByStage?: Record<string, number>;
     /** v2.25 CR-01：品种概率配置（主力50/常规40/奇方10） */
     productWeights: {
       main: string[];
@@ -74,6 +115,18 @@ export const CONTRACTS_TEMPLATE = tpl as unknown as Record<
     highValueProducts?: string[];
   }
 >;
+
+/**
+ * v2.43 V43-17：榜文底价按幕递增的唯一入口。
+ * 宗门 120→160(第3幕)→200(第4幕)，商会 185→200(第3幕)→250(第4幕)，鬼市恒 300。
+ * 生成酬劳与买家预算共用，避免榜文变贵但预算仍按旧底价计算。
+ */
+export function basePriceFor(faction: ContractFaction, stage: number): number {
+  const tpl = CONTRACTS_TEMPLATE[faction];
+  const byStage = tpl.basePriceByStage;
+  const key = String(Math.max(1, Math.min(5, Math.floor(Number(stage) || 1))));
+  return byStage?.[key] ?? tpl.basePrice;
+}
 
 export const SHIPMENT_METHODS = shipmentsJson as ShipmentMethod[];
 export const HEAT_CONFIG = heatRulesJson as HeatRules;
@@ -250,14 +303,14 @@ export function rankName(r: number): string {
 
 const FACTION_NAMES: Record<keyof FactionState, string> = {
   tianTiao: '天衡司', magic: '魔门血骨教', alliance: '散修盟',
-  officials: '凡人坊官', sect: '拾云观宗门'
+  officials: '凡人坊官', sect: '拾云观'
 };
 export function factionName(k: keyof FactionState): string {
   return FACTION_NAMES[k];
 }
 
 const FACTION_CN: Record<ContractFaction, string> = {
-  sect: '拾云观宗门', guild: '凡人商会', ghost: '鬼市'
+  sect: '拾云观', guild: '凡人商会', ghost: '鬼市'
 };
 export function contractFactionName(k: ContractFaction): string {
   return FACTION_CN[k];

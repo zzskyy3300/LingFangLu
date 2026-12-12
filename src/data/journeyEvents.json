@@ -1,6 +1,5 @@
 {
   "baseChance": { "short": 0.033, "long": 0.073 },
-  "heatThreshold": 70,
   "events": [
     { "id": "ev_check", "title": "路引稽查", "text": "巡卒拦下车队，要查路引。",
       "options": [

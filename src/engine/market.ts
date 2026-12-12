@@ -1,5 +1,5 @@
 import type { GameState, Contract, ContractFaction, ContactKey } from '../types/game';
-import { CONTRACT_RULES, contractFactionName, overflowRateFor, CONTRACTS_TEMPLATE, BALANCE, ASSISTANT } from './data';
+import { CONTRACT_RULES, contractFactionName, overflowRateFor, CONTRACTS_TEMPLATE, BALANCE, ASSISTANT, basePriceFor } from './data';
 import { addContact } from './contacts';
 import { addMonthLog } from './time';
 import { batchFactor, quantityCap } from './contracts';
@@ -13,9 +13,8 @@ export const NPC_OF: Record<ContractFaction, ContactKey> = {
  * 单笔封顶 sect 602 / guild 1040 / ghost 1687；月份 1→2→3 单，身份每级 +0.5，封顶 5 单。
  */
 export function buyerBudget(state: GameState, f: ContractFaction): number {
-  const tpl = CONTRACTS_TEMPLATE[f];
   const topQ = CONTRACT_RULES.budgetTopQuality?.[f] ?? 4;
-  const unit = tpl.basePrice * (1 + topQ * 0.1);
+  const unit = basePriceFor(f, state.stage) * (1 + topQ * 0.1);
   const topOrder = Math.round(unit * batchFactor(3) * 1.05 * CONTRACT_RULES.loyalMultiplier);
   const slots = Math.min(5, quantityCap(state.month) + (state.marketRank - 1) * 0.5);
   const r = state.contacts[NPC_OF[f]] ?? 0;

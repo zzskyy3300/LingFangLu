@@ -80,10 +80,7 @@ button.small { padding: 5px 12px; font-size: 13px; }
   object-fit: cover; opacity: .18;
 }
 .title-screen .content { position: relative; text-align: center; z-index: 1; }
-.title-screen h1 {
-  font-size: 56px; letter-spacing: 12px; margin: 0 0 8px;
-  color: var(--teal-dark); font-weight: 600;
-}
+/* v2.44 V44-10：标题改图片，原 .title-screen h1 字号/字距规则撤除（死样式） */
 .title-screen .version-line {
   font-size: 15px; letter-spacing: 2px; color: var(--gold);
   font-family: var(--font); margin: 4px 0 12px;
@@ -176,47 +173,7 @@ button.small { padding: 5px 12px; font-size: 13px; }
   font-weight: 600;
 }
 
-.formation-wrap { display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
-.formation-grid {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
-  background: var(--paper-deep); padding: 10px; border: 1px solid var(--line);
-  border-radius: 4px;
-}
-.formation-cell {
-  aspect-ratio: 1;
-  border: 1px dashed var(--line);
-  display: flex; flex-direction: column;
-  align-items: center; justify-content: center;
-  background: #fff; font-size: 15px;
-  cursor: pointer; user-select: none;
-  transition: border-color .15s, background .15s;
-}
-.formation-cell:hover { border-color: var(--teal); }
-.formation-cell.selected { border: 2px solid var(--gold); background: #fbf6e8; }
-.formation-cell .elem { font-size: 13px; color: var(--ink-soft); }
-.formation-cell .comp { margin-top: 4px; color: var(--teal-dark); font-weight: 600; }
-.formation-cell.drop { background: #eaf3ef; border-color: var(--teal); }
-/* v2.31：格子内显示阵材实物图；固定尺寸 + flex:none，格子 aspect-ratio 不被撑破 */
-.formation-cell .formation-comp-img {
-  width: 42px; height: 42px; flex: none; object-fit: contain;
-  margin: 2px 0 1px;
-}
-.formation-cell:has(.formation-comp-img) .elem { font-size: 12px; }
-
-.component-bar { display: flex; flex-wrap: wrap; gap: 6px; }
-.component-chip {
-  border: 1px solid var(--line); background: #fff; border-radius: 3px;
-  padding: 7px 10px; font-size: 14px; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 7px;
-}
-.component-chip:hover { border-color: var(--teal); }
-.component-chip.selected { border-color: var(--gold); background: #fbf6e8; }
-/* v2.31：组件栏加实物图，文字块不换行 */
-.component-chip .component-chip-img {
-  width: 30px; height: 30px; flex: none; object-fit: contain;
-}
-.component-chip .component-chip-text { white-space: nowrap; line-height: 1.35; }
-
+/* v2.39 V39-25：阵法死资产样式已随 FormationGrid/formation 引擎一并清除 */
 .ledger-row {
   display: flex; align-items: center; gap: 10px;
   padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 14px;
@@ -323,8 +280,7 @@ button.heat-option .muted { font-size: 12px; }
 }
 @media (max-width: 900px) {
   .hub { grid-template-columns: 1fr; }
-  .formation-wrap, .grid-2, .grid-3 { grid-template-columns: 1fr; }
-  .title-screen h1 { font-size: 38px; letter-spacing: 6px; }
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
 }
 
 /* 小童助理：右侧常驻 */
@@ -466,15 +422,7 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
 .workshop-view .section-head { margin-bottom: 8px; }
 /* v2.14：坊内动态标题/文字去白描边，解决加粗发虚 */
 .workshop-view .section-head h3 { font-size: 15px; text-shadow: none; color: var(--teal-dark); }
-.workshop-head-actions { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; }
-.workshop-head-actions label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
-.workshop-head-actions input { margin: 0; }
-.workshop-fold {
-  width: 24px; height: 24px; line-height: 1; padding: 0;
-  border: 1px solid var(--line); border-radius: 4px; background: var(--paper);
-  color: var(--teal-dark); font-size: 16px; cursor: pointer;
-}
-.workshop-view.workshop-collapsed .section-head { margin-bottom: 0; }
+/* v2.49 V49-02：坊内面板头部操作行与其折叠态样式已移除 */
 .workshop-points { display: flex; flex-direction: column; gap: 8px; }
 .workshop-point {
   position: relative; padding: 7px 9px;
@@ -495,22 +443,7 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
 }
 .workshop-point .wp-task { margin-top: 4px; font-size: 12px; line-height: 1.5; }
 .workshop-point .wp-fail { margin-top: 2px; font-size: 11px; color: var(--red); }
-.sprite-move { animation: spriteWalk 4s ease-in-out 1; }
-@keyframes spriteWalk {
-  0% { transform: translateX(0); }
-  35% { transform: translateX(14px); }
-  70% { transform: translateX(7px); }
-  100% { transform: translateX(0); }
-}
-.float-number {
-  position: absolute; right: 8px; bottom: 6px; color: var(--teal-dark);
-  font-weight: 600; font-size: 12px; animation: floatUp 2s ease-out 1;
-}
-@keyframes floatUp {
-  0% { opacity: 0; transform: translateY(6px); }
-  25% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(-14px); }
-}
+/* v2.49 V49-02：坊内走动与飘字两组演出动画已撤除，关键帧一并移除 */
 /* v2.19 CR-02：深底浅字，关白色描边、去加粗、字号微调，解决「看不清」 */
 .black-market-badge {
   display: inline-block; padding: 2px 8px; border-radius: 10px;
@@ -549,6 +482,109 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
   margin-top: 8px; padding: 6px 10px; border-left: 3px solid var(--gold);
   background: #fdf7e8; color: var(--ink-soft); font-size: 13px;
 }
+/* v2.42 V42-11 / 第二轮 V42-14：四档炉选择条（按钮只显示炉名） */
+.furnace-tier-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.furnace-tier-wrap { position: relative; min-width: 0; }
+button.furnace-tier-btn {
+  display: block; width: 100%; padding: 7px 8px; text-align: center; background: #fffdf7;
+  border: 1px solid var(--line); color: var(--teal-dark); font-size: 13px;
+}
+button.furnace-tier-btn:hover:not(:disabled) { border-color: var(--gold); background: #fdf9ee; }
+button.furnace-tier-btn.selected { border-color: var(--gold); background: #f6ecd2; box-shadow: inset 0 0 0 1px var(--gold); }
+button.furnace-tier-btn:disabled { opacity: .55; cursor: not-allowed; }
+/* v2.43 V43-03/V43-07：条件已满足但未购买时，炉档下方常驻「解锁」按钮。
+   V43-07 定案：总宽 96px（全局 box-sizing:border-box，内容宽 78px）、青黛底米白字，
+   与上方四个炉档按钮明显区分，避免被误认成「第五个炉档」。 */
+button.furnace-unlock-btn {
+  display: block; width: 96px; margin: 6px auto 0; padding: 3px 8px;
+  text-align: center; background: #3f5a52; border: 1px solid #35504a;
+  color: #f6f1e3; font-size: 12px; line-height: 1.6;
+}
+button.furnace-unlock-btn:hover:not(:disabled) { background: #4a6a60; }
+
+/* V42-15：悬停精细纸笺说明框（tile_paper.png 由 JS 注入为背景） */
+.furnace-tier-tip {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 7px);
+  transform: translateX(-50%);
+  z-index: 80;
+  width: 226px;
+  padding: 11px 13px 12px;
+  box-sizing: border-box;
+  text-align: left;
+  line-height: 1.65;
+  background-color: #e9dcbe;
+  /* v2.42 V42-25：改用专用精细纸笺图 alchemy_tooltip_bg.png（MiniMax 本地出图）。
+     整幅铺满而非 128px 平铺——平铺会把纤维细节缩没，也容易出现接缝。 */
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  border: 1px solid var(--gold);
+  border-radius: 3px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .22);
+  pointer-events: none;
+}
+/* v2.42 V42-30：只保留 hover 触发。原 :focus-within 会让点选后按钮保留焦点时窗口常驻，
+   鼠标移走也不消失（并与 V42-15「移开即隐藏」冲突），故移除。 */
+.furnace-tier-wrap:hover .furnace-tier-tip { display: block; }
+.furnace-tier-tip > b {
+  display: block; margin-bottom: 4px; padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px; font-weight: 500; color: var(--teal-dark);
+}
+.furnace-tier-tip-flavor { display: block; font-size: 12px; color: var(--ink); }
+.furnace-tier-tip-detail {
+  display: block; margin-top: 6px; padding-top: 5px;
+  border-top: 1px dashed var(--line);
+  font-size: 11px; color: var(--ink-soft);
+}
+/* 两端按钮的小窗口贴边偏移，避免溢出面板 */
+.furnace-tier-wrap:first-child .furnace-tier-tip { left: 0; transform: none; }
+.furnace-tier-wrap:last-child .furnace-tier-tip { left: auto; right: 0; transform: none; }
+
+/* v2.43 V43-08：顶栏五处纸笺浮层（天衡警戒 + 因果/香火/功德/业障）。
+   参照 .furnace-tier-tip，底色按定案改青灰纸 #cfd8d3 + 深墨字 #2f3f3a。 */
+.gib-tip-wrap { position: relative; display: inline-flex; }
+.gib-tip {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  z-index: 85;
+  width: max-content;
+  max-width: 300px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  line-height: 1.6;
+  white-space: pre-line;
+  text-align: left;
+  background-color: #cfd8d3;
+  background-size: cover;
+  background-position: center;
+  border: 1px solid var(--gold);
+  border-radius: 3px;
+  color: #2f3f3a;
+  font-size: 12px;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .22);
+}
+.gib-tip-wrap:hover > .gib-tip { display: block; }
+/* v2.44 V44-02：天衡警戒贴窗口顶栏第 1 行，向上展开会被上边缘裁切；专用类改为向下，四项资源浮层不动 */
+.gib-heat-tip-wrap .gib-tip { top: calc(100% + 8px); bottom: auto; }
+/* 结局长名标签（V43-10）：不可点，仅展示状态 */
+.gib-ending-tag {
+  margin-left: auto;
+  padding: 2px 10px;
+  border: 1px solid var(--gold);
+  border-radius: 3px;
+  background: #e9dcbe;
+  color: var(--teal-dark);
+  font-size: 12px;
+  cursor: default;
+}
 .reveal-narration {
   margin: 8px 0 12px; padding: 8px 12px; border-left: 3px solid var(--teal);
   background: #eef4f2; color: var(--teal-dark); font-size: 14px;
@@ -565,7 +601,6 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
 @media (max-width: 900px) {
   .workshop-points { display: block; }
   .workshop-point { margin-bottom: 8px; }
-  .sprite-move { animation: none; }
 }
 
 /* ===== v2.2 CR-01 运单浮窗栏 ===== */
@@ -625,6 +660,31 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
 .dock-bm { margin-top: 4px; font-size: 12px; color: #8a6300; font-weight: 600; }
 /* v2.3.3：运送失败运单 */
 .dock-card.dock-failed { border-color: var(--red); background: #fdf1ef; cursor: default; }
+/* v2.47 V47-04：托管运单卡——青灰纸底 + 左侧墨绿实边，与玩家运单一眼可分
+   v2.48 V48-05：展开态铺拾云观水墨图（内联 bgStyle），折叠态回退下方青灰纸底；
+                 左边框与标题改黛蓝 #3a5a78，与玩家深墨绿区分 */
+.dock-card.dock-trustee {
+  background-color: #e7ede8;
+  border-color: #8aa79a;
+  border-left: 4px solid #3a5a78;
+}
+.dock-card.dock-trustee:hover { border-color: #3a5a78; }
+/* v2.48 V48-05：弟子运单标题黛蓝（特异性高于 .dock-name 的 var(--teal-dark)） */
+.dock-card.dock-trustee .dock-name { color: #3a5a78; }
+/* 驿传页弟子卡：同铺拾云观图 + 黛蓝识别色 + 米白遮罩保证文字可读 */
+.card.card-trustee {
+  background-color: #e7ede8;
+  border-color: #8aa79a;
+  border-left: 4px solid #3a5a78;
+  position: relative; overflow: hidden;
+  background-size: cover; background-position: center;
+}
+.card.card-trustee::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(255,253,247,.94) 0%, rgba(255,253,247,.86) 58%, rgba(255,253,247,.52) 100%);
+}
+.card.card-trustee > * { position: relative; z-index: 1; }
+.card.card-trustee .title { color: #3a5a78; }
 /* v2.19 CR-02：深底浅字，关白色描边、去加粗 */
 .dock-failed-tag { background: var(--red); color: #fff; border-color: var(--red); text-shadow: none; font-weight: 500; }
 .dock-failed-msg { margin-top: 5px; font-size: 13px; color: #a3321d; font-weight: 600; line-height: 1.55; }
@@ -813,6 +873,22 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
 }
 .slot-row.slot-auto b { color: #7a5c00; }
 .slot-panel .buttons { margin-top: 14px; }
+/* v2.44 V44-08：手动槽滚动区（档位多时右侧滚动条，可上下拖动） */
+.slot-scroll {
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+/* v2.44 V44-08：自动进度独立固定最底，不参与滚动、不在手动槽框内 */
+.auto-slot-dock {
+  position: sticky;
+  bottom: 0;
+  margin-top: 8px;
+  padding: 8px 0 4px;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+.auto-slot-dock .slot-row { margin-bottom: 0; }
 
 .lore-screen { overflow-y: auto; }
 .lore-content {
@@ -848,7 +924,13 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
      后忘了清 top，relative 定位下 top 会变成真实位移，把左栏整体下推 150px。
      现改为 sticky + 动态 top：既不偏移，滚动时又吸在顶栏下方不被遮。 */
   position: sticky; top: calc(var(--gib-h, 170px) + 8px); align-self: start;
-  max-height: calc(100vh - var(--gib-h, 170px) - 24px); overflow-y: auto;
+  /* v2.48 V48-08：max-height 必须同时扣掉 sticky 的 top 偏移与容器底部留白。
+     旧值 calc(100vh - var(--gib-h) - 24px) 只扣了顶栏高度，算出的高度比
+     「吸顶位置到容器底边」的实际可用空间还大 —— 页面滚到底时 sticky 元素
+     会被包含块下边界强行上推，顶部滑进顶栏底下被遮住 20px（多页面实测：
+     railTop 203 < 顶栏底 223）。这里改为扣 8px（top 偏移）+ 40px（容器
+     padding-bottom），保证元素高度始终小于 sticky 可用空间。 */
+  max-height: calc(100vh - var(--gib-h, 170px) - 48px); overflow-y: auto;
   padding: 10px 8px; border: 1px solid var(--line); border-radius: 4px;
   background: var(--paper-deep); box-shadow: var(--shadow);
 }
@@ -879,7 +961,10 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
 .visitor-avatar { width: 46px; height: 56px; object-fit: cover; flex: 0 0 auto;
   border-radius: 8px; border: 1px solid var(--line); background: var(--paper-deep); }
 .card-with-avatar { display: flex; gap: 10px; align-items: flex-start; }
-.card-with-avatar > div:last-child { flex: 1; min-width: 0; }
+/* v2.39 V39-01：文字区按类选中，避免加第三 Child 后失去 flex:1；求购图固定 42px、不换行不撑高 */
+.card-with-avatar > .contract-info { flex: 1; min-width: 0; }
+.contract-demand-icon { flex: 0 0 auto; align-self: center; line-height: 0; width: 42px; height: 42px; }
+.contract-demand-icon .product-icon { width: 42px; height: 42px; }
 
 .garden-plot-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .garden-state-img { width: 52px; height: 52px; object-fit: contain; flex: 0 0 auto; }
@@ -948,20 +1033,18 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
 /* 设置选项图标 */
 .setting-icon { width: 28px; height: 28px; object-fit: contain; flex: 0 0 auto; vertical-align: middle; }
 
-/* v2.14 世界观弹窗（与首页背景故事共用） */
+/* v2.14 世界观弹窗（与首页背景故事共用）· v2.48 V48-04 版式统一到全套 .modal[data-art] */
 .lore-modal-backdrop {
   position: fixed; inset: 0; z-index: 2000;
   background: rgba(32, 42, 38, .62);
+  backdrop-filter: blur(3px);
   display: flex; align-items: center; justify-content: center; padding: 24px;
 }
-.lore-modal {
-  position: relative; width: min(880px, 94vw); max-height: 88vh; overflow: auto;
-  background: var(--paper, #f4ecd8); border: 1px solid var(--line); border-radius: 6px;
-  box-shadow: 0 16px 48px rgba(0,0,0,.35); padding: 22px 26px 26px;
-}
-.lore-modal-close {
-  position: absolute; top: 12px; right: 14px; z-index: 2;
-  font-size: 18px; line-height: 1; padding: 4px 10px;
+/* v2.48 V48-04：长文专用宽版，其余版式全套统一。
+   必须显式写 max-width —— .modal[data-art] 的 660px 会把 width 钳住。 */
+.modal[data-art].lore-modal {
+  width: min(880px, 94vw);
+  max-width: min(880px, 94vw);
 }
 
 /* v2.15 启动主题图 */
@@ -1068,3 +1151,19 @@ button.assistant-topic.active { background: var(--gold); border-color: var(--gol
   gap: 10px; margin-top: 18px; flex-wrap: wrap;
 }
 .debug-entry .muted { font-size: 12px; }
+
+/* ===== v2.42 V42-27：投料按钮的「灰化但仍可点」态 =====
+   原生 disabled 的按钮不派发 click，弹不出「单味达上限 / 槽位已满 / 库存不足」提示框，
+   故改用 aria-disabled + 本组样式，视觉与原生禁用一致。 */
+button[aria-disabled="true"] { opacity: .42; cursor: not-allowed; }
+button[aria-disabled="true"]:hover,
+button[aria-disabled="true"]:active { translate: none; }
+button.herb-name[aria-disabled="true"]:hover { background: transparent; border-color: var(--line); }
+.herb-slots button[aria-disabled="true"]:hover { background: transparent; }
+
+/* ===== v2.42 V42-28：月底事件结果信息框 ===== */
+.event-result-lines { margin: 8px 0 0; padding-left: 20px; line-height: 1.9; color: var(--ink-soft); }
+.event-result-lines li::marker { color: var(--gold); }
+.event-result-lines li { list-style: disc; }
+[data-testid="event-result-choice"][data-tone="good"] { color: var(--teal-dark); }
+[data-testid="event-result-choice"][data-tone="bad"] { color: var(--red); }

@@ -5,7 +5,6 @@ import { haggleAnchor } from '../engine/contacts';
 import { NPC_OF } from '../engine/market';
 import { endingRules } from '../engine/endings';
 import { MARKER_IMG, MODAL_ART, modalArtVar, eventArt } from '../engine/newAssets';
-import { eventVisualOf } from '../engine/eventVisuals';
 import { sealName } from '../engine/assetNames';
 import { AssetImage } from './AssetImage';
 
@@ -13,14 +12,9 @@ import { AssetImage } from './AssetImage';
 export function RaidModal({ onChoose }: { onChoose: (optionId: string) => void }) {
   const ev = getEvent('ev_raid');
   if (!ev) return null;
-  const visual = eventVisualOf(ev.id, ev.title);
   return (
     <div className="modal-backdrop">
       <div className="modal" data-art="1" style={modalArtVar(MODAL_ART.stage) as React.CSSProperties}>
-        <div className="event-scene" data-testid="event-scene">
-          <span className="event-scene-icon" aria-hidden="true">{visual.icon}</span>
-          <span className={`event-scene-block ${visual.color}`} aria-hidden="true" />
-        </div>
         <h2>{ev.title}</h2>
         <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }}>{ev.text}</p>
         <div className="divider-line" />
@@ -44,38 +38,39 @@ export function RaidModal({ onChoose }: { onChoose: (optionId: string) => void }
 export function JourneyEventModal({
   shipment, state, onChoose, resultLines, onResultClose
 }: {
-  shipment: Shipment; state?: GameState; onChoose: (choiceId: string) => void;
+  /** v2.49 V49-04：结果态允许 shipment 为空——读档后 pendingJourneyResult 在、运单 pendingEvent 已清 */
+  shipment?: Shipment; state?: GameState; onChoose: (choiceId: string) => void;
   /** v2.33 V33-07：结果态（点选后原地切换，不再叠第二个模态） */
   resultLines?: string[];
   onResultClose?: () => void;
 }) {
-  const ev: JourneyEvent | null = shipment.pendingEvent ?? null;
+  const ev: JourneyEvent | null = shipment?.pendingEvent ?? null;
   const inResult = !!resultLines?.length;
   // 结果态：即使 pendingEvent 已清空也要能渲染
   if (!ev && !inResult) return null;
-  // v2.32 V32-18：途中事件复用同一套场景图标映射
-  const visual = ev ? eventVisualOf(ev.id, ev.title) : null;
   const failed = inResult && resultLines!.some(l => l.includes('运送失败'));
   const title = inResult
-    ? `${shipment.lastEventTitle ?? '途中事件'} · 处置结果`
+    ? `${shipment?.lastEventTitle ?? '途中事件'} · 处置结果`
     : `${ev!.title} · 途中急报`;
   return (
     <div className="modal-backdrop">
       <div className="modal" data-art="1" data-kind="urgent"
         style={modalArtVar(eventArt(ev?.id ?? 'ev_road_audit')) as React.CSSProperties}>
-        {!inResult && ev && (
+        {!inResult && ev && shipment && (
           <>
-            <div className="event-scene" data-testid="event-scene">
-              <span className="event-scene-icon" aria-hidden="true">{visual!.icon}</span>
-              <span className={`event-scene-block ${visual!.color}`} aria-hidden="true" />
-            </div>
             <h2>{title}</h2>
             <div className="journey-ticket">
-              <img src={`${import.meta.env.BASE_URL}assets/final/${MARKER_IMG[shipment.courier] ?? MARKER_IMG.hire}`} alt="运送方式" />
-              <span>驿票：{(() => {
-                const ct = state?.contracts.find(c => c.id === shipment.contractId);
-                return ct ? contractLabel(ct) : '在途运单';
-              })()} · 对应运单卡正在呼吸闪动</span>
+              {/* v2.49 V49-04：局部常量化供闭包内 TS 收窄（shipment 已改为可选） */}
+              {(() => {
+                const s = shipment;
+                const ct = state?.contracts.find(c => c.id === s.contractId);
+                return (
+                  <>
+                    <img src={`${import.meta.env.BASE_URL}assets/final/${MARKER_IMG[s.courier] ?? MARKER_IMG.hire}`} alt="运送方式" />
+                    <span>驿票：{ct ? contractLabel(ct) : '在途运单'} · 对应运单卡正在呼吸闪动</span>
+                  </>
+                );
+              })()}
             </div>
             <p style={{ lineHeight: 1.9, color: 'var(--ink-soft)' }}>{ev.text}</p>
             <div className="divider-line" />
@@ -306,7 +301,7 @@ export function ShipmentModal({
   // v2.24 CR-04：与引擎同源的发货预检，库存不足直接给出缺口说明
   const check = checkDispatch(state, contractIds);
   const disabled = (courier === 'hire' && !state.courierHired)
-    || (courier === 'beast' && state.stage < 2)
+    || (courier === 'beast' && (state.stage < 2 || !state.beastCaravan))
     || contractIds.length > chosen.batch
     || (courier === 'beast' && state.resources.clean < 15)
     // v2.3 CR-04：在途契约不可二次发货

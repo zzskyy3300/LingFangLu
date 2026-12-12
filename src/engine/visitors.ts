@@ -11,10 +11,11 @@ function basePrice(quality: number): number {
 /** 每日生成普通访客单；奇方求购每月最多 1 条，独立计数 */
 export function rollVisitors(s: GameState): VisitorOrder[] {
   const cfg = BALANCE.visitor;
-  // 跨月：普通单清空，奇方单额度重置
+  // v2.39 V39-11/12：跨月清空全部访客单（奇方单的 expireDay 是本月日号，跨月会「复活」并阻塞次月），额度同步重置
   if (s.visitorOddMonth !== s.month) {
-    s.visitorOrders = s.visitorOrders.filter(o => o.type === 'odd');
+    s.visitorOrders = [];
     s.visitorOddMonth = s.month;
+    s.visitorOddCount = 0;
     s.visitorSeedDay = 0;
   }
   const existingNormal = s.visitorOrders.filter(o => o.type === 'normal' && o.expireDay >= s.day);
@@ -40,7 +41,10 @@ export function rollVisitors(s: GameState): VisitorOrder[] {
   }
 
   const hasOdd = s.visitorOrders.some(o => o.type === 'odd');
-  if (s.visitorOddEnabled && !hasOdd && s.visitorSeedDay === s.day && rng() < 0.35) {
+  // v2.39 V39-11：「每月最多 1 条」用配置计数，不再只看「当前有没有」
+  if (s.visitorOddEnabled && !hasOdd && (s.visitorOddCount ?? 0) < cfg.oddPerMonth
+    && s.visitorSeedDay === s.day && rng() < 0.35) {
+    s.visitorOddCount = (s.visitorOddCount ?? 0) + 1;
     const odd = ODD_RECIPES[randInt(0, ODD_RECIPES.length - 1)];
     const price = Math.round(basePrice(3) * cfg.oddPriceMulCap);
     s.visitorOrders.push({

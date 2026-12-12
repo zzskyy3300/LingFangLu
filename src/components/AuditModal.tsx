@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { GameState } from '../types/game';
+import type { GameState, ContractFaction, MonthLogEntry } from '../types/game';
 import type { AuditResult } from '../engine/economy';
 import { monthLabel, getStage, ASSISTANT } from '../engine/data';
 import { assetUrl, MODAL_ART, modalArtVar } from '../engine/newAssets';
@@ -11,9 +11,77 @@ interface Props {
   onClose: () => void;
 }
 
+const FACTIONS: { key: ContractFaction; label: string }[] = [
+  { key: 'sect', label: '拾云观' },
+  { key: 'guild', label: '凡人商会' },
+  { key: 'ghost', label: '鬼市' }
+];
+
+/** v2.43 V43-14/15：月志文本里的结构化数值，统一按「标签 数字」解析，不另加存档字段 */
+function numAfter(text: string, re: RegExp): number {
+  const m = re.exec(text);
+  return m ? (Number(m[1]) || 0) : 0;
+}
+
+interface DiscipleRow {
+  name: string;
+  actions: number;
+  purchase: number;
+  brew: number;
+  deliver: number;
+  cause: number;
+  share: number;
+  fee: number;
+}
+
+function aggregateTrusteeship(chronicle: MonthLogEntry[]): DiscipleRow[] {
+  const rows = new Map<string, DiscipleRow>();
+  const rowOf = (name: string) => {
+    let row = rows.get(name);
+    if (!row) {
+      row = { name, actions: 0, purchase: 0, brew: 0, deliver: 0, cause: 0, share: 0, fee: 0 };
+      rows.set(name, row);
+    }
+    return row;
+  };
+  for (const e of chronicle) {
+    if (e.title !== '托管' && e.title !== '托管月费' && e.title !== '运货送达') continue;
+    const name = String(e.choice ?? '').split(' · ')[0];
+    if (!name) continue;
+    const row = rowOf(name);
+    const text = String(e.result ?? '');
+    const fee = numAfter(text, /月费\s*-\s*(\d+(?:\.\d+)?)/);
+    if (fee > 0) { row.fee += fee; continue; }
+    row.share += numAfter(text, /分成\s*(\d+(?:\.\d+)?)/);
+    row.cause += numAfter(text, /因果\s*\+\s*(\d+(?:\.\d+)?)/);
+    const value = numAfter(text, /估值\s*(\d+(?:\.\d+)?)/);
+    if (e.title === '运货送达') row.deliver += value;
+    else if (String(e.choice).includes('采购')) row.purchase += value;
+    else if (String(e.choice).includes('开炉')) row.brew += value;
+    row.actions += 1;
+  }
+  return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+}
+
+function factionRows(chronicle: MonthLogEntry[], contracts: GameState['contracts']) {
+  return FACTIONS.map(f => {
+    const matched = chronicle.filter(e => /抵达$/.test(e.title)
+      && contracts.some(c => c.faction === f.key && c.title === e.title.replace(/抵达$/, '')));
+    const tainted = matched.reduce((s, e) => s + numAfter(String(e.result), /因果\s*\+\s*(\d+)/), 0);
+    const karma = matched.reduce((s, e) => {
+      const title = e.title.replace(/抵达$/, '');
+      const ct = contracts.find(c => c.faction === f.key && c.title === title);
+      return s + (ct?.karmaGain ?? 0);
+    }, 0);
+    return { ...f, count: matched.length, tainted, karma };
+  });
+}
+
 export function AuditModal({ state, result, onClose }: Props) {
   const auditMonth = state.month - 1;
   const stageDef = getStage(state.stage);
+  // v2.39 V39-21：托管月费不足被救济不再静默
+  const reliefNote = String(state.flags.pendingReliefAtAudit ?? '');
   // v2.32 V32-19/20：四区场景 + 阿墨总结 + 明细折叠（原文保留，不删）
   const animOn = useAnim();
   // v2.33 V33-09：三态 —— 演出中 / 淡出中 / 已收起
@@ -27,6 +95,20 @@ export function AuditModal({ state, result, onClose }: Props) {
   const brewing = (state.alchemyLog ?? []).filter(e => e.month === auditMonth).length;
   const planting = (state.garden ?? []).filter(p => p.herbId).length;
   const inTransit = (state.shipments ?? []).filter(s => !s.failed).length;
+  // v2.43 V43-14/15：账期快照在推进月份前已截取，聚合必须用 result.chronicle
+  // （state.monthLog 此时已清零，直接读会得到空账）
+  const chronicle = result.chronicle ?? [];
+  const trusteeLedger = aggregateTrusteeship(chronicle);
+  const factionSummary = factionRows(chronicle, state.contracts);
+  const trustTotal = trusteeLedger.reduce((acc, r) => ({
+    actions: acc.actions + r.actions,
+    purchase: acc.purchase + r.purchase,
+    brew: acc.brew + r.brew,
+    deliver: acc.deliver + r.deliver,
+    cause: acc.cause + r.cause,
+    share: acc.share + r.share,
+    fee: acc.fee + r.fee
+  }), { actions: 0, purchase: 0, brew: 0, deliver: 0, cause: 0, share: 0, fee: 0 });
   // v2.35 V35-01：emoji 换成水墨小插画（原来写死在代码里的 emoji 被当成"表情包"）。
   // 注意：--d = i * 0.5s 与 auditScenePop .7s 一行未动，整段演出仍是 2.2 秒。
   const scenes = [
@@ -66,6 +148,11 @@ export function AuditModal({ state, result, onClose }: Props) {
             {ASSISTANT.auditSummary ?? '本月账目已清，公子且看下回分解。'}
           </p>
         )}
+        {reliefNote && (
+          <div className="warn-text" data-testid="audit-relief-notice" style={{ marginTop: 10 }}>
+            托管救济：{reliefNote}
+          </div>
+        )}
         <div className="divider-line" />
 
         {/* v2.32 V32-19：三段原文移入 details，默认收起、可展开、不删；巡检读 textContent 仍可取到
@@ -89,6 +176,39 @@ export function AuditModal({ state, result, onClose }: Props) {
                   : <div>本月无明显流水。</div>}
               </div>
 
+              {/* v2.43 V43-15：逐弟子托管盈亏，数据来自本月月志，不新增存档字段 */}
+              <h3 style={{ marginTop: 14 }}>托管盈亏（按弟子分列）</h3>
+              {trusteeLedger.length ? (
+                <>
+                  <div className="result-lines" data-testid="audit-trustee-ledger">
+                    {trusteeLedger.map(r => {
+                      const net = Math.round(r.purchase + r.brew + r.cause * 0.8 - r.share - r.fee);
+                      return (
+                        <div key={r.name}>
+                          · {r.name}：{r.actions} 次动作 · 采购 {r.purchase} / 开炉 {r.brew} / 运货估值 {r.deliver}
+                          · 因果 +{r.cause} · 分成 {r.share.toFixed(1)} · 月费 {r.fee}
+                          · 参考净额 {net >= 0 ? '+' : ''}{net}
+                        </div>
+                      );
+                    })}
+                    <div>
+                      · 合计：{trustTotal.actions} 次动作 · 采购 {trustTotal.purchase} / 开炉 {trustTotal.brew}
+                      / 运货估值 {trustTotal.deliver} · 因果 +{trustTotal.cause} · 分成 {trustTotal.share.toFixed(1)}
+                      · 月费 {trustTotal.fee} · 参考净额 {(() => {
+                        const net = Math.round(trustTotal.purchase + trustTotal.brew + trustTotal.cause * 0.8
+                          - trustTotal.share - trustTotal.fee);
+                        return `${net >= 0 ? '+' : ''}${net}`;
+                      })()}
+                    </div>
+                  </div>
+                  <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                    因果按 0.8 折算香火参考值，实际兑换受功德堂月额度限制；采购 / 开炉为入库估值，非现金到账。
+                  </div>
+                </>
+              ) : (
+                <div className="result-lines"><div>本月无托管产出。</div></div>
+              )}
+
               <h3 style={{ marginTop: 14 }}>本月纪事</h3>
               <div className="result-lines">
                 {result.chronicle && result.chronicle.length
@@ -96,6 +216,14 @@ export function AuditModal({ state, result, onClose }: Props) {
                     <div key={i}>· 第{e.day}天　{e.title}　【{e.choice}】　{e.result}</div>
                   ))
                   : <div>本月平静，无大事发生。</div>}
+              </div>
+
+              {/* v2.43 V43-14：三势力代价汇总，避免只挑价高的鬼市做 */}
+              <h3 style={{ marginTop: 14 }}>本月各势力收支</h3>
+              <div className="result-lines" data-testid="audit-faction-flow">
+                {factionSummary.map(f => (
+                  <div key={f.key}>· {f.label}：履约 {f.count} 单 · 因果 +{f.tainted} · 业障 +{f.karma}</div>
+                ))}
               </div>
             </div>
           </div>

@@ -2,8 +2,8 @@ import { useReducer, useEffect, useRef, useState } from 'react';
 import type { AlchemyResult, GameState, Heat, HerbSlot, Courier, Route, ContractFaction, TrusteeKind, SaveSlotInfo, EndingSnapshotInfo, StageId, ArrivalFlashPayload, Shipment } from './types/game';
 import type { AuditResult } from './engine/economy';
 import {
-  reducer, initialGameState, saveGame, SAVE_KEY, migrateLegacySave, migrateSlotTimestamps,
-  migrateSavesToFileIfNeeded, listSlots, listEndingSnapshots, lastSlot, setSaveSuppressed
+  reducer, initialGameState, saveGame, migrateLegacySave, migrateSlotTimestamps,
+  migrateSavesToFileIfNeeded, listSlots, listEndingSnapshots, lastSlot, setSaveSuppressed, saveOnQuit
 } from './engine/state';
 import type { TestSaveLoadResult } from './engine/testSaves';
 import { requestHearing } from './engine/stages';
@@ -16,7 +16,7 @@ import { TitleScreen } from './components/TitleScreen';
 import { PrologueScreen } from './components/PrologueScreen';
 import { AccountRoom } from './components/AccountRoom';
 import { ContractBoard } from './components/ContractBoard';
-import { AlchemyTable } from './components/AlchemyTable';
+import { AlchemyTable, RECIPE_HINTS } from './components/AlchemyTable';
 import { AlchemyResultModal } from './components/AlchemyResultModal';
 import { HerbShop } from './components/HerbShop';
 import { InventoryPanel } from './components/InventoryPanel';
@@ -25,6 +25,7 @@ import { KarmaLedger } from './components/KarmaLedger';
 import { DisciplesPanel } from './components/DisciplesPanel';
 import { AuditModal } from './components/AuditModal';
 import { EventModal } from './components/EventModal';
+import { InfoModal } from './components/InfoModal';
 import { HearingScreen } from './components/HearingScreen';
 import { EndingScreen } from './components/EndingScreen';
 import { DebugPanel } from './components/DebugPanel';
@@ -47,7 +48,7 @@ import { LoreModal } from './components/LoreModal';
 import { NavRail } from './components/NavRail';
 import { AssetImage } from './components/AssetImage';
 import { NoticeBar } from './components/NoticeBar';
-import { assetUrl, ORNAMENT_CORNER } from './engine/newAssets';
+import { assetUrl, ORNAMENT_CORNER, eventArt, MODAL_ART } from './engine/newAssets';
 // v2.27 视觉体系
 import { SceneBackdrop } from './components/SceneBackdrop';
 import { PaperPanel } from './components/PaperPanel';
@@ -88,10 +89,7 @@ export default function App() {
   const [hubTab, setHubTab] = useState<'customer' | 'goods' | 'karma' | 'alchemy'>('customer');
   const [herbInitialTab, setHerbInitialTab] = useState<'buy' | 'garden'>('buy');
   const [showTitle, setShowTitle] = useState(true);
-  // v2.13 CR-15 / v2.14 CR-02：启动主题图持续显示，点击「进入游戏」按钮才进入标题菜单
-  const [showSplash, setShowSplash] = useState(true);
-  // v2.23 CR-01：首屏资源就绪门闩。未就绪时「进入游戏」禁用，8 秒超时兜底放行
-  const [bootReady, setBootReady] = useState(false);
+  // v2.50 预览版 P-V16：启动页已整体移除，进入游戏后首屏直接是标题菜单
   // v2.15：文件式测试存档模式（只读内存，全程不写 localStorage）
   const [testMode, setTestMode] = useState(false);
   const [testLabel, setTestLabel] = useState('');
@@ -112,27 +110,17 @@ export default function App() {
     document.addEventListener('click', onAnyClick);
     return () => document.removeEventListener('click', onAnyClick);
   }, []);
+  // v2.50 预览版 P-V16：启动页已整体移除，首屏直接标题菜单；预加载只做后台预热，不阻塞、不设门闩
   useEffect(() => {
-    let alive = true;
-    const finish = () => { if (alive) setBootReady(true); };
-    // v2.23 CR-01：资源损坏/加载卡住时最多等 8 秒，绝不把玩家锁在启动页
-    const timer = window.setTimeout(finish, 8000);
-    void preloadBootAssets().then(finish, finish);
-    return () => { alive = false; window.clearTimeout(timer); };
+    void preloadBootAssets();
   }, []);
   useEffect(() => {
-    if (showSplash || showTitle) { playBgm('title'); return; }
+    if (showTitle) { playBgm('title'); return; }
     const innerPages = ['hub', 'codex', 'herbShop', 'disciples'];
     playBgm(innerPages.includes(page) ? 'xuanpu' : 'game');
-  }, [showSplash, showTitle, page]);
-  // v2.5 CR-08：旧档首次进入自动迁移到槽位 1
-  const [slots, setSlots] = useState<SaveSlotInfo[]>(() => {
-    migrateLegacySave();
-    migrateSlotTimestamps();
-    // v2.38 V38-13：sav/ 全空时把 localStorage 旧档一次性迁到加密文件
-    migrateSavesToFileIfNeeded();
-    return listSlots();
-  });
+  }, [showTitle, page]);
+  // v2.50 预览版 P-V17：存档唯一真源为 exe 同级 sav/，启动时只扫描目录，不回迁浏览器旧档
+  const [slots, setSlots] = useState<SaveSlotInfo[]>(() => listSlots());
   const [endingSnapshots, setEndingSnapshots] = useState<EndingSnapshotInfo[]>(() => listEndingSnapshots());
   const [lastSlotNum] = useState(() => lastSlot());
   const [hearingConfirm, setHearingConfirm] = useState(false);
@@ -158,30 +146,25 @@ export default function App() {
     }
   }, [state.lastAlchemyResult]);
 
-  // 兜底：若切页/关窗导致 AlchemyTable 的演出门控未回调，3s 后强制弹窗，不卡住后续开炉
+  // 兜底：v2.42 炉上演出为「合盖炼制 2s + 开盖出丹 2.4s」，
+  // 若切页/关窗导致 AlchemyTable 未回调，6s 后强制弹窗，不卡住后续开炉
   useEffect(() => {
     if (!pendingAlchemy) return;
     const t = window.setTimeout(() => {
       setAlchemyResult(pendingAlchemy);
       setPendingAlchemy(null);
-    }, 3000);
+    }, 6000);
     return () => window.clearTimeout(t);
   }, [pendingAlchemy]);
 
   // v2.5 CR-09：关闭窗口时自动保存到当前槽位
   useEffect(() => {
-    const saveOnClose = () => { if (!showTitle && !testMode) saveGame(state); };
+    const saveOnClose = () => { if (!showTitle && !testMode) saveOnQuit(state); };
     window.addEventListener('beforeunload', saveOnClose);
     return () => window.removeEventListener('beforeunload', saveOnClose);
   }, [state, showTitle, testMode]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === '`' || e.key === '~') setDebugOpen(v => !v);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  // v2.50 预览版 P-V03：反引号 / ~ 快捷键已移除，调试面板只能从内部流程唤起，玩家无可见入口
 
   // v2.3.4：进入灵仆页时若无候选池，免费生成一批求门者
   useEffect(() => {
@@ -209,7 +192,12 @@ export default function App() {
     beginSession();
   };
   const handleLoad = (slot: number) => { dispatch({ type: 'LOAD_GAME_SLOT', slot }); beginSession(); };
-  const handleLoadSnapshot = (slot: number) => { dispatch({ type: 'LOAD_ENDING_SNAPSHOT', slot }); beginSession(); };
+  const handleLoadSnapshot = (slot: number) => {
+    // v2.45 V44-12：结局档只读，提前告知退出会自动另存新槽
+    if (!window.confirm('这是结局存档，只读；退出时会自动存为新的进度')) return;
+    dispatch({ type: 'LOAD_ENDING_SNAPSHOT', slot });
+    beginSession();
+  };
   const handleContinue = () => { dispatch({ type: 'LOAD_GAME' }); beginSession(); };
 
   // v2.15：从游戏内调试面板直接载入文件式测试存档
@@ -217,7 +205,6 @@ export default function App() {
     dispatch({ type: 'LOAD_TEST_SAVE', state: result.state, label });
     setTestMode(true);
     setTestLabel(label);
-    setShowSplash(false);
     setShowTitle(false);
     setDebugOpen(false);
     setAuditResult(null);
@@ -236,15 +223,19 @@ export default function App() {
   };
 
   // 账期结算后从 state.flags 读明细
+  // v2.43 V43-05：这里只把明细交给弹窗，**不再**顺手清引擎标志。
+  // 清除点统一到 AuditModal.onClose 的 DISMISS_AUDIT_RESULT，保证玩家确认后才续跑静修。
   useEffect(() => {
     const info = state.flags.pendingAuditResult as unknown as AuditResult | undefined;
     if (info && typeof info === 'object' && 'score' in info) {
       setAuditResult(info);
-      dispatch({ type: 'DEBUG_SET', patch: { flags: { ...state.flags, pendingAuditResult: '' } } });
     }
   }, [state.flags.pendingAuditResult]);
 
   // 书童播报：按优先级消费一次性 flag，不阻塞数值流程
+  // v2.47 V47-05：托管播报改走队列 pendingAssistantQuips，逐条排队播、同类同弟子合并；
+  // 队列节流 2.2 秒一条，否则一次结算里的多条播报会互相覆盖，只看得到最后一条。
+  const quipAtRef = useRef(0);
   useEffect(() => {
     const f = state.flags;
     let key = '';
@@ -258,9 +249,20 @@ export default function App() {
     } else if (f.pendingAssistantQuip) {
       key = 'pendingAssistantQuip'; text = String(f.pendingAssistantQuip);
     }
-    if (!key) return;
-    setAssistantNotice(text);
-    dispatch({ type: 'DEBUG_SET', patch: { flags: { ...f, [key]: '' } } });
+    if (key) {
+      setAssistantNotice(text);
+      dispatch({ type: 'DEBUG_SET', patch: { flags: { ...f, [key]: '' } } });
+      return;
+    }
+    const quips = Array.isArray(f.pendingAssistantQuips) ? (f.pendingAssistantQuips as string[]) : [];
+    if (!quips.length) return;
+    const wait = Math.max(0, 2200 - (Date.now() - quipAtRef.current));
+    const timer = window.setTimeout(() => {
+      quipAtRef.current = Date.now();
+      setAssistantNotice(quips[0]);
+      dispatch({ type: 'DEBUG_SET', patch: { flags: { ...f, pendingAssistantQuips: quips.slice(1) } } });
+    }, wait);
+    return () => window.clearTimeout(timer);
   }, [state.flags]);
 
   // v2.32 V32-15：抵达飘字载荷（数值只来自 FulfillResult.paid；2.6 秒后清掉，不入存档）
@@ -302,9 +304,9 @@ export default function App() {
     setShowTitle(true);
   };
 
-  // v2.20 CR-08：设置页「退出游戏」——先保存进度，再退出进程
+  // v2.20 CR-08 / v2.45 V44-12：设置页/首页「退出游戏」——普通档写回，只读结局档另存新槽
   const quitFromSettings = () => {
-    if (!showTitle && !testMode) saveGame(state);
+    if (!showTitle && !testMode) saveOnQuit(state);
     const bridge = window.desktopApp;
     // v2.22：优先走带落盘刷写的退出桥，旧桥/浏览器环境保留降级
     if (bridge && typeof bridge.saveAndQuit === 'function') void bridge.saveAndQuit();
@@ -317,13 +319,12 @@ export default function App() {
   // v2.3 CR-01：任职页也要能看到常驻信息栏
   const showInfoBar = !showTitle && (state.phase === 'playing' || state.phase === 'office');
 
-  // v2.27：场景键推导 —— 启动页不铺（splash 自带整幅图），标题/听证/任职/结局各有专属场景
-  const currentScene = showSplash ? 'none'
-    : showTitle ? 'title'
-      : state.phase === 'ending' ? 'ending'
-        : state.phase === 'hearing' ? 'hearing'
-          : state.phase === 'office' ? 'office'
-            : PAGE_SCENE[page] ?? 'account_room';
+  // v2.27：场景键推导 —— 标题/听证/任职/结局各有专属场景（v2.50 P-V16：启动页已移除）
+  const currentScene = showTitle ? 'title'
+    : state.phase === 'ending' ? 'ending'
+      : state.phase === 'hearing' ? 'hearing'
+        : state.phase === 'office' ? 'office'
+          : PAGE_SCENE[page] ?? 'account_room';
   // v2.27：标题页与结局页不铺纸面，内容直接压景
   const bareShell = showTitle || state.phase === 'ending';
   const currentWeather = weatherOf(state.month).weather;
@@ -403,10 +404,15 @@ export default function App() {
   const showStage = !!state.flags.pendingStage;
   const showStageHint = !!state.flags.pendingStageHint;
   const showBetrayal = !!state.flags.pendingBetrayal;
+  // v2.50 预览版 P-V14：过幕新丹方提示。排在阶段提示之后、背叛与普通事件之前。
+  const recipeRevealIds = Array.isArray(state.flags.pendingRecipeReveal)
+    ? state.flags.pendingRecipeReveal as unknown as string[] : [];
+  const showRecipeReveal = playing && recipeRevealIds.length > 0;
   // v2.5 CR-05：每月第 29、30 天且因果≥100 时阿墨弹窗提醒一次
   const reminderMonth = Number(state.flags.karmaReminderMonth ?? 0);
   const showKarmaReminder = playing && !journeyShipment && !journeyResult?.length && !arrivalShipment
-    && !showRaid && !auditResult && !showStage && !showStageHint && !showBetrayal && !pendingEventId
+    && !showRaid && !auditResult && !showStage && !showStageHint && !showRecipeReveal
+    && !showBetrayal && !pendingEventId
     && state.day >= 29 && state.day <= 30 && state.resources.tainted >= 100 && reminderMonth !== state.month;
   const dismissKarmaReminder = () => {
     dispatch({ type: 'DEBUG_SET', patch: { flags: { ...state.flags, karmaReminderMonth: state.month } } });
@@ -415,7 +421,8 @@ export default function App() {
   // 原实现 actIntro 只看 stage 变化，在月底事件选择尚未完成时就先出图；
   // 关掉图后选择窗仍在。这里复用弹窗队列的判据，待所有选择/结算关闭后再出图。
   const hasPendingDecision = !!journeyShipment || !!journeyResult?.length || !!arrivalShipment
-    || showRaid || !!auditResult || showStage || showStageHint || showBetrayal || !!pendingEventId
+    || showRaid || !!auditResult || showStage || showStageHint || showRecipeReveal
+    || showBetrayal || !!pendingEventId
     || showKarmaReminder || !!alchemyResult || !!shipmentDraft || hearingConfirm || closeConfirm || debugOpen;
 
   return (
@@ -428,22 +435,11 @@ export default function App() {
         ref={shellRef}
         style={{ '--corner-art': cornerArt, '--gib-h': `${gibHeight}px` } as React.CSSProperties}>
         {!bareShell && <PaperPanel />}
-      {showSplash && (
-        <div className="splash-screen" data-testid="splash-screen" data-boot-ready={bootReady ? 'true' : 'false'}>
-          <AssetImage name="bg_splash.webp" alt="散修灵坊录" />
-          {/* v2.14 CR-02：点击进入游戏按钮才进入标题菜单；v2.23 CR-01：资源就绪前禁用 */}
-          <button className="splash-enter" data-testid="splash-enter" disabled={!bootReady}
-            onClick={() => { if (bootReady) setShowSplash(false); }}>
-            {bootReady ? '进入游戏' : '正在准备游戏…'}
-          </button>
-          {!bootReady && <span className="splash-loading" data-testid="splash-loading" aria-live="polite">正在准备游戏…</span>}
-        </div>
-      )}
       {showTitle && (
         <TitleScreen slots={slots} endingSnapshots={endingSnapshots} lastSlot={lastSlotNum}
           onNew={handleNew} onLoad={handleLoad} onLoadSnapshot={handleLoadSnapshot}
           onContinue={handleContinue} onLore={() => setShowLore(true)}
-          onDebug={() => setDebugOpen(true)} />
+          onExit={quitFromSettings} />
       )}
       {showLore && <LoreModal onClose={() => setShowLore(false)} />}
 
@@ -529,10 +525,7 @@ export default function App() {
             {page === 'relief' && <ReliefPage state={state} dispatch={dispatch} onBack={() => setPage('hub')} />}
             {page === 'settings' && <SettingsPage onBack={() => setPage('hub')}
               onLore={() => setShowLore(true)} onHome={goHomeFromSettings} onQuit={quitFromSettings} />}
-            <div className="debug-entry">
-              <button className="ghost small" data-testid="debug-open" onClick={() => setDebugOpen(true)}>调试面板</button>
-              <span className="muted">按 ~ 也可打开 · 存档键 {SAVE_KEY}</span>
-            </div>
+            {/* v2.50 预览版 P-V02：设置页调试面板入口整块移除，玩家不可达 */}
           </div>
           <div className="side-column">
             <AssistantBoy state={state} onNavigate={navigate} notice={assistantNotice} />
@@ -565,9 +558,11 @@ export default function App() {
       )}
 
       {/* 弹窗队列（严格优先级） */}
-      {/* v2.33 V33-07：途中事件改为单弹窗二段式 —— 选项态与结果态在同一弹窗内切换 */}
-      {playing && (journeyShipment || journeyResult?.length) && (journeyShipment ?? lastJourneyShipment) && (
-        <JourneyEventModal shipment={(journeyShipment ?? lastJourneyShipment)!} state={state}
+      {/* v2.33 V33-07：途中事件改为单弹窗二段式 —— 选项态与结果态在同一弹窗内切换
+          v2.49 V49-04：结果态不再依赖 lastJourneyShipmentRef——读档后标志在、运单已清时会拿不到 ref，
+          导致弹窗不渲染且 pendingJourneyResult 永久卡住静修。结果态允许 shipment 为空。 */}
+      {playing && (journeyShipment || journeyResult?.length) && (
+        <JourneyEventModal shipment={journeyShipment ?? lastJourneyShipment ?? undefined} state={state}
           resultLines={journeyResult}
           onChoose={choiceId => dispatch({ type: 'RESOLVE_JOURNEY', choiceId })}
           onResultClose={() => dispatch({ type: 'DISMISS_JOURNEY_RESULT' })} />
@@ -581,7 +576,12 @@ export default function App() {
         <RaidModal onChoose={optionId => dispatch({ type: 'RESOLVE_RAID', optionId })} />
       )}
       {!showTitle && !journeyShipment && !journeyResult?.length && !arrivalShipment && !showRaid && auditResult && state.phase === 'playing' && (
-        <AuditModal state={state} result={auditResult} onClose={() => setAuditResult(null)} />
+        <AuditModal state={state} result={auditResult} onClose={() => {
+          setAuditResult(null);
+          // v2.43 V43-05：确认关闭后才清挂起标志并续跑静修（同时清掉救济提示，
+          // 不再用闭包里的 state.flags 覆盖，避免把 pendingAuditResult 又写回去）
+          dispatch({ type: 'DISMISS_AUDIT_RESULT' });
+        }} />
       )}
       {playing && !journeyShipment && !journeyResult?.length && !arrivalShipment && !showRaid && !auditResult && showStage && (
         <StageModal state={state}
@@ -589,14 +589,47 @@ export default function App() {
           onHold={() => dispatch({ type: 'HOLD_STAGE' })} />
       )}
       {playing && !journeyShipment && !journeyResult?.length && !arrivalShipment && !showRaid && !auditResult && !showStage && showStageHint && (
-        <StageHintModal state={state} onClose={() => dispatch({ type: 'DEBUG_SET', patch: { flags: { ...state.flags, pendingStageHint: false } } })} />
+        <StageHintModal state={state}
+          onClose={() => dispatch({ type: 'DEBUG_SET', patch: { flags: { ...state.flags, pendingStageHint: false } } })}
+          onAdvance={() => dispatch({ type: 'ADVANCE_STAGE' })} />
       )}
-      {playing && !journeyShipment && !journeyResult?.length && !arrivalShipment && !showRaid && !auditResult && !showStage && !showStageHint && showBetrayal && (
+      {playing && !journeyShipment && !journeyResult?.length && !arrivalShipment && !showRaid && !auditResult && !showStage && !showStageHint && showRecipeReveal && (
+        <InfoModal
+          title="新丹方可查"
+          testId="recipe-reveal"
+          art={MODAL_ART.brew}
+          onClose={() => dispatch({ type: 'DEBUG_SET', patch: { flags: { ...state.flags, pendingRecipeReveal: [] } } })}
+        >
+          <p className="muted">炼丹台 · 配方速查已录下新的丹方，可随时翻阅：</p>
+          <ul className="event-result-lines" data-testid="recipe-reveal-lines">
+            {recipeRevealIds.map(id => (
+              <li key={id} data-testid={`recipe-reveal-${id}`}>{RECIPE_HINTS[id] ?? id}</li>
+            ))}
+          </ul>
+        </InfoModal>
+      )}
+      {playing && !journeyShipment && !journeyResult?.length && !arrivalShipment && !showRaid && !auditResult && !showStage && !showStageHint && !showRecipeReveal && showBetrayal && (
         <EventModal state={state} eventId="ev_betrayal"
           onResolve={optionId => dispatch({ type: 'RESOLVE_EVENT', optionId })} />
       )}
-      {playing && !journeyShipment && !journeyResult?.length && !arrivalShipment && !showRaid && !auditResult && !showStage && !showStageHint && !showBetrayal && pendingEventId && (
+      {playing && !journeyShipment && !journeyResult?.length && !arrivalShipment && !showRaid && !auditResult && !showStage && !showStageHint && !showRecipeReveal && !showBetrayal && pendingEventId && (
         <EventModal state={state} eventId={pendingEventId} onResolve={optionId => dispatch({ type: 'RESOLVE_EVENT', optionId })} />
+      )}
+      {/* v2.42 V42-28：月底事件选完后弹结果信息框，逐条列出改了什么，点确认关闭 */}
+      {playing && state.pendingEventResult && (
+        <InfoModal
+          title={`${state.pendingEventResult.title} · 结果`}
+          testId="event-result"
+          art={eventArt(state.pendingEventResult.eventId ?? '')}
+          onClose={() => dispatch({ type: 'DISMISS_EVENT_RESULT' })}
+        >
+          <p className="muted" data-tone={state.pendingEventResult.tone} data-testid="event-result-choice">
+            你的选择：{state.pendingEventResult.choice}
+          </p>
+          <ul className="event-result-lines" data-testid="event-result-lines">
+            {state.pendingEventResult.lines.map((l, i) => <li key={i}>{l}</li>)}
+          </ul>
+        </InfoModal>
       )}
       {/* v2.5 CR-05：因果积压月末提醒，优先级低于途中事件/抵达弹窗，高于普通事件 */}
       {showKarmaReminder && (

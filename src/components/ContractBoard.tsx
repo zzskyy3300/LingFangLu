@@ -1,10 +1,7 @@
-import type { GameState, ContractFaction, Product } from '../types/game';
+import type { GameState, ContractFaction } from '../types/game';
 import { AssetImage } from './AssetImage';
-import { effectName, getProductDef, qualityName, monthLabel, getContactName } from '../engine/data';
-import {
-  canAccept, acceptedLimit, heldLimit, isContractInTransit,
-  estimateReward, premiumRate, qualityPremiumRate
-} from '../engine/contracts';
+import { effectName, getProductDef, qualityName, monthLabel, getContactName, HEAT_CONFIG, CONTRACT_RULES } from '../engine/data';
+import { canAccept, acceptedLimit, heldLimit, isContractInTransit } from '../engine/contracts';
 import { buyerBudget, NPC_OF } from '../engine/market';
 import { buyerPortraitName } from '../engine/assetNames';
 import { useStagger } from '../hooks/useStagger';
@@ -17,7 +14,7 @@ interface Props {
 }
 
 const GROUPS: { key: ContractFaction; label: string }[] = [
-  { key: 'sect', label: '拾云观宗门' },
+  { key: 'sect', label: '拾云观' },
   { key: 'guild', label: '凡人商会' },
   { key: 'ghost', label: '鬼市' }
 ];
@@ -33,6 +30,8 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
   const held = state.contracts.filter(c => c.status === 'accepted');
   const inTransit = held.length - pending.length;
   const limit = acceptedLimit(state);
+  // v2.43 V43-14：履约限额与结算同源（settleReward 内的 quota）
+  const quota = Math.min(8, CONTRACT_RULES.quotaBase + state.marketRank - 1);
   const full = pending.length >= limit;
   const hardFull = held.length >= heldLimit(state);
   // v2.27：榜文逐张错峰入场，避免一眼看过去是一片同时出现的白块
@@ -84,15 +83,6 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
               {list.length === 0 && <div className="muted">下月再议</div>}
               {list.map((c, i) => {
                 const product = getProductDef(c.requiredProduct);
-                // v2.32 V32-08：三行收益与结算共用同一引擎函数，注入品质 3/6 虚拟体
-                const base = c.rewardTainted;
-                const perfect: Product = {
-                  id: c.requiredProduct, name: product.name, quality: 6,
-                  effects: c.preferredEffects, quantity: 1
-                };
-                const hand = estimateReward(c, perfect);
-                const wordPart = Math.round(base * premiumRate(c, perfect));
-                const qualityPart = Math.round(base * qualityPremiumRate(6));
                 return (
                   <div className={`card contract-card-with-portrait enter ${i < ready ? 'in' : ''}`} key={c.id}>
                     <div className="contract-card-text">
@@ -114,11 +104,12 @@ export function ContractBoard({ state, onAccept, onSample, onBack }: Props) {
                         <br />需求身份：{c.requiredRank}<br />
                         交期：{monthLabel(c.dueMonth)}
                       </div>
-                      <div className="meta" style={{ marginTop: 6 }}>
-                        基础酬劳：<b>{base}</b><br />
-                        托管交付：<b>{base}</b>（无溢价、不涨交情）<br />
-                        亲手交付：{base} + 词条溢价 {wordPart} + 品质溢价 {qualityPart} = <b>{hand}</b>（涨交情）<br />
-                        <span className="muted">高价值 = 非奇方且为解毒丹 / 护脉丹 / 暴烈丹的单份契约，与出价高低无关。</span>
+                      {/* v2.50 预览版 P-V11：收益拆解四行说明已移除，只留上方主信息与下方代价/履约/预算 */}
+                      {/* v2.43 V43-14：把榜文的隐性代价显性化，数值全部取现有引擎口径 */}
+                      <div className="meta" style={{ marginTop: 6 }} data-testid="contract-cost-hint">
+                        代价：业障 +{c.karmaGain ?? 0} · 天衡 +{HEAT_CONFIG.delta.fulfillSuccess}{c.faction === 'ghost'
+                          ? `+${HEAT_CONFIG.delta.fulfillGhost}` : ''}
+                        <br />履约 {state.fulfilledQuota[c.faction]}/{quota} · 预算 {state.budgetUsed[c.faction]}/{buyerBudget(state, c.faction)}
                       </div>
                       <div className="actions">
                         <button

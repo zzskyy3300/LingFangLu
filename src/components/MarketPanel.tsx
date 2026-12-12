@@ -115,10 +115,10 @@ export function MarketPanel({ state, dispatch, onBack }: Props) {
           </div>
           <div className="card">
             <div className="option-with-icon"><AssetImage name="relief_loan.png" className="option-icon" alt="四 · 魔门借贷" /><div className="title" style={{ margin: 0 }}>四 · 魔门借贷</div></div>
-            <div className="meta">香火 +{RELIEF.loan.gain}，警戒 +{RELIEF.loan.heat}，功德 {RELIEF.loan.merit}，下月还 {RELIEF.loan.repay}。整局 {RELIEF.loan.perRun} 次。</div>
+            <div className="meta">香火 +{RELIEF.loan.gain}，警戒 +{RELIEF.loan.heat}，功德 {RELIEF.loan.merit}，下月还 {RELIEF.loan.repay}。每月 {RELIEF.loan.perMonth ?? RELIEF.loan.perRun} 次。</div>
             <div className="actions">
               <button className="small danger" disabled={!canRelief(state, 'loan')}
-                onClick={() => dispatch({ type: 'TAKE_LOAN' })}>借贷（余 {RELIEF.loan.perRun - state.reliefUsed.loanCount}）</button>
+                onClick={() => dispatch({ type: 'TAKE_LOAN' })}>借贷（余 {(RELIEF.loan.perMonth ?? RELIEF.loan.perRun) - state.reliefUsed.loanCount}）</button>
             </div>
           </div>
         </div>

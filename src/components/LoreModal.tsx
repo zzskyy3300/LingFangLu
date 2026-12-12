@@ -1,4 +1,5 @@
-import { AssetImage } from './AssetImage';
+import { useEffect } from 'react';
+import { MODAL_ART, modalArtVar } from '../engine/newAssets';
 import lore from '../data/lore.json';
 
 interface Props {
@@ -6,15 +7,23 @@ interface Props {
 }
 
 /** v2.13：世界观弹窗，首页「背景故事」与设置「阅读《玄圃玉》设定」共用 */
+/** v2.48 V48-04：改用全套 .modal[data-art] 皮 —— 顶部专属切片、回纹铜轴、圆形×、Esc 关闭 */
 export function LoreModal({ onClose }: Props) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
     <div className="lore-modal-backdrop" data-testid="lore-modal" onClick={onClose}>
-      <div className="lore-modal" onClick={e => e.stopPropagation()}>
-        <button className="ghost small lore-modal-close" data-testid="lore-modal-close"
-          onClick={onClose} aria-label="关闭">×</button>
-        <AssetImage name="bg_hearing.webp" alt=""
-          style={{ width: '100%', height: 96, objectFit: 'cover', borderRadius: 3, marginBottom: 14 }} />
-        <h2 style={{ color: 'var(--gold)', letterSpacing: 6, margin: '0 0 8px' }}>{lore.title}</h2>
+      <div className="modal info-modal lore-modal" data-art="1" data-kind="info"
+        style={modalArtVar(MODAL_ART.lore) as React.CSSProperties}
+        onClick={e => e.stopPropagation()}
+        role="dialog" aria-modal="true" aria-label={lore.title}>
+        <button className="info-modal-close" data-testid="lore-modal-close"
+          onClick={onClose} aria-label="关闭" title="关闭">×</button>
+        <h2>{lore.title}</h2>
         <p className="lore-motto">{lore.motto}</p>
         <div className="lore-intro">
           {lore.intro.map((p, i) => <p key={i}>{p}</p>)}
@@ -29,9 +38,7 @@ export function LoreModal({ onClose }: Props) {
             </div>
           ))}
         </div>
-        <div style={{ textAlign: 'center', marginTop: 20 }}>
-          <button onClick={onClose}>关闭</button>
-        </div>
+        <div className="actions"><button onClick={onClose}>关闭</button></div>
       </div>
     </div>
   );

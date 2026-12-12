@@ -1,0 +1,58 @@
+[
+  {
+    "tier": 1,
+    "name": "素铜炉",
+    "unlock": { "stage": 1, "brews": 0, "byTier": 0, "codex": 0 },
+    "unlockCost": 0,
+    "fuelCost": 0,
+    "rateBonus": 0,
+    "qualityUp": 0,
+    "guaranteedUp": "none",
+    "doubleRate": 0,
+    "tripleRate": 0,
+    "flavor": "普普通通的入门级丹炉，虽然是大路货，好在结实耐用。",
+    "feature": ""
+  },
+  {
+    "tier": 2,
+    "name": "青铜炉",
+    "unlock": { "stage": 2, "brews": 4, "byTier": 0, "codex": 0 },
+    "unlockCost": 500,
+    "fuelCost": 10,
+    "rateBonus": 0.03,
+    "qualityUp": 0.08,
+    "guaranteedUp": "none",
+    "doubleRate": 0,
+    "tripleRate": 0,
+    "flavor": "正经炼丹师必备的丹炉，好丹炉出好丹药。",
+    "feature": ""
+  },
+  {
+    "tier": 3,
+    "name": "鎏金炉",
+    "unlock": { "stage": 3, "brews": 0, "byTier": 6, "codex": 6 },
+    "unlockCost": 2000,
+    "fuelCost": 35,
+    "rateBonus": 0.06,
+    "qualityUp": 0.15,
+    "guaranteedUp": "d0",
+    "doubleRate": 0.05,
+    "tripleRate": 0,
+    "flavor": "适合上等炼丹师的丹炉，高端大气上档次。",
+    "feature": "炼成有 5% 概率得双份丹"
+  },
+  {
+    "tier": 4,
+    "name": "八卦炉",
+    "unlock": { "stage": 4, "brews": 0, "byTier": 10, "codex": 10 },
+    "unlockCost": 5000,
+    "fuelCost": 100,
+    "rateBonus": 0.1,
+    "qualityUp": 0.25,
+    "guaranteedUp": "d1",
+    "doubleRate": 0.1,
+    "tripleRate": 0.01,
+    "flavor": "所有炼丹师都梦寐以求的极品丹炉。",
+    "feature": "炼成有 10% 概率双份、1% 概率三份"
+  }
+]

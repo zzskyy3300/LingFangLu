@@ -15,8 +15,9 @@
     "title": "宗门采购令",
     "products": ["P01", "P02", "P03", "P04", "P05"],
     "basePrice": 100,
+    "basePriceByStage": { "1": 120, "2": 120, "3": 160, "4": 200, "5": 200 },
     "productWeights": {
-      "main": ["P01"],
+      "main": ["P01", "P02"],
       "common": { "P02": 20, "P03": 8, "P04": 8, "P05": 4 },
       "odd": 10
     },
@@ -32,8 +33,9 @@
     "title": "商会大宗",
     "products": ["P01", "P02", "P03", "P04", "P05"],
     "basePrice": 185,
+    "basePriceByStage": { "1": 185, "2": 185, "3": 200, "4": 250, "5": 250 },
     "productWeights": {
-      "main": ["P04"],
+      "main": ["P04", "P03"],
       "common": { "P03": 20, "P01": 8, "P02": 8, "P05": 4 },
       "odd": 10
     },
@@ -50,7 +52,7 @@
     "products": ["P01", "P02", "P03", "P04", "P05"],
     "basePrice": 300,
     "productWeights": {
-      "main": ["P05"],
+      "main": ["P05", "P02"],
       "common": { "P04": 16, "P03": 12, "P02": 8, "P01": 4 },
       "odd": 10
     },

@@ -1,9 +1,9 @@
-import type { GameState, Action, Shipment, ContractFaction, ContactKey, SaveSlotInfo, EndingSnapshotInfo, EndingSnapshot, RestResume } from '../types/game';
+import type { GameState, Action, Shipment, ContractFaction, ContactKey, SaveSlotInfo, EndingSnapshotInfo, EndingSnapshot, RestResume, AuditFlagValue } from '../types/game';
 import {
   freshState, getMonthConfig, clamp, getEvent, getHerb, getProductDef, getStage,
   MERIT_ACTIONS, INITIAL_INVENTORY, HERBS, SLOT_LIMIT, qualityName, factionName,
   monthLabel, evidenceName, HEAT_CONFIG, RELIEF,   MONTHS, ODD_RECIPES, weatherOf,
-  BALANCE, getEnding, OFFICES, ASSISTANT, VOID
+  BALANCE, getEnding, OFFICES, ASSISTANT, VOID, getFurnace, trusteeKindName
 } from './data';
 import { seedFrom, getSeed } from '../utils/rng';
 import { resolveAlchemy, missingHerbs, findBrewDefByCodexId, buildBrewPlan, tastingLines } from './alchemy';
@@ -13,7 +13,8 @@ import {
   canAccept, contractLabel, applyFaction, factionKeyOf, isContractInTransit, acceptedLimit, heldLimit,
   expireStaleContracts, replenishContracts, pruneExpiredContracts
 } from './contracts';
-import { decideEvent, applyEventEffects } from './events';
+import { productStackKey } from './stock';
+import { decideEvent, applyEventEffects, eventResultTone } from './events';
 import { runAudit, AuditResult } from './economy';
 import { getAvailableEndings } from './endings';
 import {
@@ -35,7 +36,8 @@ import { tickNpcStatus } from './npcStatus';
 import { rollVisitors, claimVisitor, buildReputationBoard } from './visitors';
 import { setOffice, declareEnding, completeOfficeTask, canEnterOffice, checkImpeachment } from './office';
 import {
-  setTrustee, setTrusteePref, settleTrusteeship, executeTrusteeship, totalMonthlyFee
+  setTrustee, setTrusteePref, settleTrusteeship, executeTrusteeship, buildTrusteePlans,
+  ensureTrusteePlans, totalMonthlyFee, monthlyFee
 } from './trusteeship';
 import { rollJourney, resolveJourney } from './journey';
 import {
@@ -49,19 +51,71 @@ import {
 // v2.38 V38-11~16：存档切到 exe 同级 sav/ 的加密文件；无桥时回退 localStorage
 import {
   saveAvailable, readSlot, writeSlot, readEnding, writeEnding,
-  fileLastSlot, setFileLastSlot, hasAnySaveFile, migrateToFiles
+  fileLastSlot, setFileLastSlot, hasAnySaveFile, migrateToFiles, compactSlots, listSlotNumbers
 } from './saveStore';
 
 /** 自创丹名最大字数 */
 const NAME_RECIPE_MAX = 8;
 
 export const SAVE_KEY = 'sanxiu_flow_save_v1';        // 旧单键，保留兼容与备份
-export const SLOT_KEY = (n: number) => `sanxiu_flow_slot_${n}`; // v2.21 CR-03：6 槽位（含槽 6 每月自动）
+export const SLOT_KEY = (n: number) => `sanxiu_flow_slot_${n}`; // v2.21 CR-03：槽位键（含槽 6 每月自动）
 export const ENDING_KEY = (n: number) => `sanxiu_ending_${n}`;  // v2.5 CR-07：结局快照独立键
 const LAST_SLOT_KEY = 'sanxiu_flow_last_slot';
-/** v2.21 CR-03：槽位总数 6；槽 6 为每月自动槽，槽 1~5 为手动槽 */
-export const SLOT_COUNT = 6;
-export const AUTO_SLOT = 6;
+/** v2.45 V44-13：SLOT_COUNT 不再是上限，仅表示「两位补零的分界 99」 */
+export const SLOT_COUNT = 99;
+/** v2.45 V44-13：槽号实际上限（工程保险丝，等同「不限」） */
+export const MAX_SLOT = Number.MAX_SAFE_INTEGER;
+/** v2.45 V44-13：目录扫描的异常文件阈值（>100000 跳过不读） */
+export const MAX_FILE_SLOT = 100000;
+/** v2.50 预览版 P-V18：跨月快照独立成 00_auto.sav，自动槽标识改为 0，手动槽 1,2,3… 连续不跳号 */
+export const AUTO_SLOT = 0;
+/** v2.50 预览版 P-V18：手动槽钳制——只保 [1,MAX_SLOT]，自动槽 0 不再占用手动编号 */
+export function clampManualSlot(n: number): number {
+  return Math.min(MAX_SLOT, Math.max(1, Math.floor(Number(n) || 1)));
+}
+
+/** v2.45 V44-13：实际存在的手动槽号；有桥走目录扫描，无桥回退 localStorage 键前缀 */
+function existingManualSlotNumbers(): number[] {
+  const nums = new Set<number>();
+  const listed = listSlotNumbers().slots;
+  if (listed.length) listed.forEach(n => nums.add(n));
+  else {
+    try {
+      for (const k of Object.keys(localStorage)) {
+        const m = /^sanxiu_flow_slot_(\d+)$/.exec(k);
+        if (!m) continue;
+        const n = Number(m[1]);
+        if (n >= 1 && n !== AUTO_SLOT && n <= MAX_FILE_SLOT) nums.add(n);
+      }
+      // 兼容非标准 localStorage（测试 mock 的键不在 Object.keys 中）：1~99 兜底扫描
+      for (let n = 1; n <= 99; n++) {
+        if (n !== AUTO_SLOT && localStorage.getItem(SLOT_KEY(n))) nums.add(n);
+      }
+    } catch { /* localStorage 不可用时静默 */ }
+  }
+  return [...nums].sort((a, b) => a - b);
+}
+
+/** v2.45 V44-13：实际存在的结局槽号 */
+function existingEndingSlotNumbers(): number[] {
+  const nums = new Set<number>();
+  const listed = listSlotNumbers().endings;
+  if (listed.length) listed.forEach(n => nums.add(n));
+  else {
+    try {
+      for (const k of Object.keys(localStorage)) {
+        const m = /^sanxiu_ending_(\d+)$/.exec(k);
+        if (!m) continue;
+        const n = Number(m[1]);
+        if (n >= 1 && n <= MAX_FILE_SLOT) nums.add(n);
+      }
+      for (let n = 1; n <= 99; n++) {
+        if (localStorage.getItem(ENDING_KEY(n))) nums.add(n);
+      }
+    } catch { /* 静默 */ }
+  }
+  return [...nums].sort((a, b) => a - b);
+}
 /** v2.21：把本机时间格式化为 YYYY-MM-DD HH:mm（本地时区） */
 function saveTimeStamp(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');
@@ -97,11 +151,12 @@ function serialize(state: GameState): string {
  * v2.21 CR-02：自动槽（槽 6）写入时记录 originSlot（归属的手动槽）。
  */
 export function saveGameToSlot(state: GameState, slot: number): void {
-  if (saveSuppressed) return;
-  const n = Math.min(SLOT_COUNT, Math.max(1, slot || 1));
+  if (saveSuppressed || state.readOnly) return; // v2.45 V44-12：结局只读会话绝不写回
+  // v2.50 预览版 P-V18：跨月快照用 0 标识，不能再被手动槽下限钳成 1
+  const n = slot === AUTO_SLOT ? 0 : Math.min(MAX_SLOT, Math.max(1, Math.floor(Number(slot) || 1)));
   try {
     const originSlot = n === AUTO_SLOT
-      ? Math.min(5, Math.max(1, Number(state.flags?.originSlot ?? state.saveSlot ?? 1)))
+      ? clampManualSlot(Number(state.flags?.originSlot ?? state.saveSlot ?? 1))
       : 0;
     const toSave: GameState = n === AUTO_SLOT
       ? { ...state, saveSlot: n, flags: { ...state.flags, originSlot } }
@@ -116,7 +171,8 @@ export function saveGameToSlot(state: GameState, slot: number): void {
       // 文件写入失败（如只读目录）：不静默丢档，保留 localStorage 旧路径
     }
     localStorage.setItem(SLOT_KEY(n), data);
-    localStorage.setItem(SAVE_KEY, data);
+    // v2.39 V39-16：自动槽不再覆盖 legacy 键，避免被 migrateLegacySave 伪装成槽 1
+    if (n !== AUTO_SLOT) localStorage.setItem(SAVE_KEY, data);
     localStorage.setItem(LAST_SLOT_KEY, String(n));
   } catch {
     // Electron file:// 下 localStorage 可能被禁用，静默处理
@@ -125,10 +181,10 @@ export function saveGameToSlot(state: GameState, slot: number): void {
 
 /** v2.21 CR-03：每月自动保存一次进度到槽 6；不改变当前手动槽归属 */
 export function saveAutoSlot(state: GameState): void {
-  if (saveSuppressed) return;
+  if (saveSuppressed || state.readOnly) return;
   const manual = state.saveSlot === AUTO_SLOT
-    ? Math.min(5, Math.max(1, Number(state.flags?.originSlot ?? 1)))
-    : Math.min(5, Math.max(1, state.saveSlot ?? 1));
+    ? clampManualSlot(Number(state.flags?.originSlot ?? 1))
+    : clampManualSlot(state.saveSlot ?? 1);
   saveGameToSlot({ ...state, flags: { ...state.flags, originSlot: manual } }, AUTO_SLOT);
   // 恢复"上次使用槽位"为手动槽，避免"继续上次进度"指向自动槽
   if (saveAvailable()) setFileLastSlot(manual);
@@ -140,7 +196,7 @@ export function saveAutoSlot(state: GameState): void {
  * 新开局/读档/任意一次写盘后，槽 6 都会立刻可见；之后仍由 doAudit 每月月初刷新。
  */
 export function ensureAutoSlot(state: GameState): void {
-  if (saveSuppressed) return;
+  if (saveSuppressed || state.readOnly) return;
   if (saveAvailable()) {
     if (readSlot(AUTO_SLOT)) return; // 文件槽已有，不覆盖
     saveAutoSlot(state);
@@ -157,9 +213,9 @@ export function ensureAutoSlot(state: GameState): void {
 /** v2.21 CR-02：读档后退出的落盘槽；从自动槽读档时写回归属手动槽 */
 export function effectiveSaveSlot(state: GameState): number {
   if (state.saveSlot === AUTO_SLOT) {
-    return Math.min(5, Math.max(1, Number(state.flags?.originSlot ?? 1)));
+    return clampManualSlot(Number(state.flags?.originSlot ?? 1));
   }
-  return Math.min(5, Math.max(1, state.saveSlot ?? 1));
+  return clampManualSlot(state.saveSlot ?? 1);
 }
 
 /** 兼容旧调用：写入状态自身槽位（自动槽读档后写回归属手动槽） */
@@ -169,60 +225,17 @@ export function saveGame(state: GameState) {
   ensureAutoSlot(state);
 }
 
-/** 旧档迁移：单键存档 → 槽位 1，保留原键备份（不覆盖已有槽位 1） */
+/** v2.50 预览版 P-V17：存档唯一真源为 exe 同级 sav/，浏览器侧旧档不再回迁；函数保留仅为兼容外部调用 */
 export function migrateLegacySave(): void {
-  if (saveSuppressed) return;
-  try {
-    const legacy = localStorage.getItem(SAVE_KEY);
-    if (!legacy) return;
-    if (localStorage.getItem(SLOT_KEY(1))) return; // 槽位 1 已有新档，不覆盖
-    const parsed = JSON.parse(legacy) as GameState;
-    if (typeof parsed.month !== 'number' || !parsed.resources) return;
-    localStorage.setItem(SLOT_KEY(1), serialize({ ...parsed, saveSlot: 1 }));
-  } catch {
-    // 静默
-  }
+  return;
 }
 
 /**
- * v2.38 V38-13：启动时一次性把 localStorage 旧档迁移到 sav/ 加密文件。
- * - 仅当 sav/ 全空（无任一固定 .sav）时执行，幂等，不覆盖已有文件；
- * - 迁移成功后 localStorage 保留为只读备份，之后写入走文件；
- * - 迁移在本地先补齐槽位时间戳，保证与 v2.37 显示的保存时间一致。
+ * v2.50 预览版 P-V17：存档唯一真源为 exe 同级 sav/，浏览器侧旧档不再迁入。
+ * 函数与导出保留以兼容外部脚本；启动初始化已不再调用，函数体内不做任何迁移写入。
  */
 export function migrateSavesToFileIfNeeded(): void {
-  if (saveSuppressed || !saveAvailable()) return;
-  if (hasAnySaveFile()) return; // 已有文件存档 → 文件为唯一真源
-  const slots: Record<number, string | null> = {};
-  const endings: Record<number, string | null> = {};
-  let any = false;
-  for (let n = 1; n <= SLOT_COUNT; n++) {
-    try {
-      const raw = localStorage.getItem(SLOT_KEY(n));
-      if (!raw) continue;
-      const parsed = JSON.parse(raw) as GameState;
-      if (typeof parsed.month !== 'number' || !parsed.resources) continue;
-      // 补齐保存时间元数据，沿用 v2.37 migrateSlotTimestamps 的口径
-      if (typeof (parsed as any).savedAt !== 'string' || !(parsed as any).saveMonth) {
-        slots[n] = JSON.stringify({
-          ...parsed, savedAt: saveTimeStamp(), savedAtSource: 'migration',
-          saveMonth: (parsed as any).saveMonth ?? parsed.month,
-          saveDay: (parsed as any).saveDay ?? parsed.day ?? 0
-        });
-      } else slots[n] = raw;
-      any = true;
-    } catch { /* 单槽损坏不影响其他槽 */ }
-  }
-  for (let n = 1; n <= SLOT_COUNT; n++) {
-    try {
-      const raw = localStorage.getItem(ENDING_KEY(n));
-      if (raw) { endings[n] = raw; any = true; }
-    } catch { /* 静默 */ }
-  }
-  if (!any) return; // 两边都空 → 新游戏
-  let lastSlotNum = 1;
-  try { lastSlotNum = Math.min(SLOT_COUNT, Math.max(1, Number(localStorage.getItem(LAST_SLOT_KEY)) || 1)); } catch { /* 静默 */ }
-  migrateToFiles({ slots, endings, lastSlot: lastSlotNum });
+  return;
 }
 
 /**
@@ -233,7 +246,7 @@ export function migrateSavesToFileIfNeeded(): void {
 export function migrateSlotTimestamps(): void {
   if (saveSuppressed) return;
   const stamp = saveTimeStamp();
-  for (let n = 1; n <= SLOT_COUNT; n++) {
+  for (const n of existingManualSlotNumbers()) {
     try {
       const raw = localStorage.getItem(SLOT_KEY(n));
       if (!raw) continue;
@@ -254,84 +267,110 @@ export function migrateSlotTimestamps(): void {
   }
 }
 
-/** 列出 6 个槽位摘要（空槽也有条目）；v2.21 CR-04 / v2.22：读取真实保存时间 */
+/** 读取单个槽位摘要；空槽 / 损坏槽返回空条目 */
+function readSlotInfo(n: number): SaveSlotInfo {
+  const empty: SaveSlotInfo = {
+    slot: n, month: 0, act: 0, stage: 0, stageName: '', phase: '', ending: null,
+    savedAt: '', savedAtSource: '', saveMonth: 0, saveDay: 0,
+    isAuto: n === AUTO_SLOT, originSlot: 0
+  };
+  try {
+    const raw = saveAvailable() ? readSlot(n) : localStorage.getItem(SLOT_KEY(n));
+    if (!raw) return empty;
+    const s = JSON.parse(raw) as GameState & {
+      savedAt?: string; savedAtSource?: string; saveMonth?: number; saveDay?: number;
+    };
+    return {
+      slot: n,
+      month: typeof s.month === 'number' ? s.month : 0,
+      act: typeof s.act === 'number' ? s.act : 1,
+      stage: typeof s.stage === 'number' ? s.stage : 1,
+      stageName: getStage((s.stage ?? 1) as GameState['stage']).name,
+      phase: s.phase ?? 'playing',
+      ending: s.ending ?? null,
+      savedAt: typeof s.savedAt === 'string' ? s.savedAt : '',
+      savedAtSource: s.savedAtSource === 'migration' ? 'migration'
+        : (typeof s.savedAt === 'string' && s.savedAt ? 'save' : ''),
+      saveMonth: typeof s.saveMonth === 'number' ? s.saveMonth : (typeof s.month === 'number' ? s.month : 0),
+      saveDay: typeof s.saveDay === 'number' ? s.saveDay : 0,
+      isAuto: n === AUTO_SLOT,
+      originSlot: clampManualSlot(Number(s.flags?.originSlot ?? 1))
+    };
+  } catch { return empty; }
+}
+
+/** v2.45 V44-13：实际存在的手动槽 + 末尾一个空槽 + 自动槽（不再固定 99 条） */
 export function listSlots(): SaveSlotInfo[] {
   const out: SaveSlotInfo[] = [];
-  for (let n = 1; n <= SLOT_COUNT; n++) {
-    const empty: SaveSlotInfo = {
-      slot: n, month: 0, act: 0, stage: 0, stageName: '', phase: '', ending: null,
-      savedAt: '', savedAtSource: '', saveMonth: 0, saveDay: 0,
-      isAuto: n === AUTO_SLOT, originSlot: 0
-    };
-    try {
-      // v2.38 V38-13：有桥时从加密文件读摘要；空槽/损坏槽回退空条目
-      const raw = saveAvailable() ? readSlot(n) : localStorage.getItem(SLOT_KEY(n));
-      if (!raw) { out.push(empty); continue; }
-      const s = JSON.parse(raw) as GameState & {
-        savedAt?: string; savedAtSource?: string; saveMonth?: number; saveDay?: number;
-      };
-      out.push({
-        slot: n,
-        month: typeof s.month === 'number' ? s.month : 0,
-        act: typeof s.act === 'number' ? s.act : 1,
-        stage: typeof s.stage === 'number' ? s.stage : 1,
-        stageName: getStage((s.stage ?? 1) as GameState['stage']).name,
-        phase: s.phase ?? 'playing',
-        ending: s.ending ?? null,
-        savedAt: typeof s.savedAt === 'string' ? s.savedAt : '',
-        savedAtSource: s.savedAtSource === 'migration' ? 'migration'
-          : (typeof s.savedAt === 'string' && s.savedAt ? 'save' : ''),
-        saveMonth: typeof s.saveMonth === 'number' ? s.saveMonth : (typeof s.month === 'number' ? s.month : 0),
-        saveDay: typeof s.saveDay === 'number' ? s.saveDay : 0,
-        isAuto: n === AUTO_SLOT,
-        originSlot: Math.min(5, Math.max(1, Number(s.flags?.originSlot ?? 1)))
-      });
-    } catch {
-      out.push(empty);
-    }
+  const nums = existingManualSlotNumbers();
+  for (const n of nums) {
+    const info = readSlotInfo(n);
+    if (info.month > 0) out.push(info);
   }
+  const next = clampManualSlot((nums.length ? nums[nums.length - 1] : 0) + 1);
+  out.push(readSlotInfo(next));
+  out.push(readSlotInfo(AUTO_SLOT));
   return out;
+}
+
+/**
+ * v2.44 V44-08：自动槽摘要（独立固定行用）。
+ * 直接复用 listSlots() 中 isAuto 的那一条，避免重复读盘逻辑。
+ */
+export function listAutoSlot(): SaveSlotInfo | null {
+  return listSlots().find(s => s.isAuto) ?? null;
 }
 
 /** 最近使用槽位（v2.38 有桥时读 00_index.sav） */
 export function lastSlot(): number {
   if (saveAvailable()) return fileLastSlot();
-  try { return Math.min(SLOT_COUNT, Math.max(1, Number(localStorage.getItem(LAST_SLOT_KEY)) || 1)); }
+  try { return Math.min(MAX_SLOT, Math.max(1, Math.floor(Number(localStorage.getItem(LAST_SLOT_KEY)) || 1))); }
   catch { return 1; }
 }
 
-/** 结局快照：写入当前槽位的独立结局键 */
+/** 从完整 GameState 取 9 字段摘要（兼容列表 / 内存显示） */
+function endingSummary(g: GameState, savedAt: string): EndingSnapshot {
+  return {
+    ending: typeof g.ending === 'string' ? g.ending : '',
+    month: g.month,
+    stage: g.stage,
+    merit: g.resources.merit,
+    karma: g.resources.karma,
+    marketRank: g.marketRank ?? 0,
+    sectRank: g.sectRank ?? 0,
+    evidence: g.evidence?.length ?? 0,
+    savedAt: savedAt || ''
+  };
+}
+
+/** v2.45 V44-12：结局档落盘为完整 GameState，返回值仍是 9 字段摘要 */
 export function saveEndingSnapshot(s: GameState): EndingSnapshot | null {
   if (!s.ending) return null;
-  const snap: EndingSnapshot = {
-    ending: s.ending,
-    month: s.month,
-    stage: s.stage,
-    merit: s.resources.merit,
-    karma: s.resources.karma,
-    marketRank: s.marketRank,
-    sectRank: s.sectRank,
-    evidence: s.evidence.length,
-    savedAt: new Date().toISOString()
-  };
-  if (saveSuppressed) return snap;
-  const slot = Math.min(SLOT_COUNT, Math.max(1, s.saveSlot ?? 1));
-  const text = JSON.stringify(snap);
-  // v2.38：优先写 ending_NN.sav 文件
+  const slot = Math.min(MAX_SLOT, Math.max(1, Math.floor(Number(s.saveSlot) || 1)));
+  const snap = endingSummary(s, new Date().toISOString());
+  if (saveSuppressed || s.readOnly) return snap;
+  const { readOnly: _readonly, ...clean } = s;
+  const text = serialize({ ...clean, ending: s.ending, saveSlot: slot });
   if (saveAvailable() && writeEnding(slot, text)) return snap;
   try { localStorage.setItem(ENDING_KEY(slot), text); } catch { /* 静默 */ }
   return snap;
 }
 
-/** 列出所有结局快照 */
+/** 列出所有结局档摘要；完整档与旧 9 字段档均兼容 */
 export function listEndingSnapshots(): EndingSnapshotInfo[] {
   const out: EndingSnapshotInfo[] = [];
-  for (let n = 1; n <= SLOT_COUNT; n++) {
+  for (const n of existingEndingSlotNumbers()) {
     try {
       const raw = saveAvailable() ? readEnding(n) : localStorage.getItem(ENDING_KEY(n));
       if (!raw) continue;
-      const snap = JSON.parse(raw) as EndingSnapshot;
-      if (typeof snap.ending !== 'string') continue;
+      const parsed = JSON.parse(raw) as GameState & EndingSnapshot;
+      let snap: EndingSnapshot;
+      if (parsed.resources && typeof parsed.resources === 'object') {
+        snap = endingSummary(parsed as GameState, String((parsed as any).savedAt ?? ''));
+      } else {
+        snap = parsed as EndingSnapshot;
+      }
+      if (typeof snap.ending !== 'string' || !snap.ending) continue;
       out.push({ ...snap, slot: n });
     } catch { /* 静默 */ }
   }
@@ -361,13 +400,22 @@ export function migrate(raw: GameState): GameState {
   next.day = typeof next.day === 'number' ? next.day : 1;
   next.inventory = { ...INITIAL_INVENTORY, ...(next.inventory ?? {}) };
   if (!next.brew) next.brew = { inputs: [], heat: 'medium' };
+  // v2.42 V42-11：丹炉档位字段迁移（旧档初始 T1 / 仅 T1 解锁 / 各档次数 0）
+  next.brew.furnaceTier = next.brew.furnaceTier ?? 1;
+  next.furnaceUnlocked = Array.isArray(next.furnaceUnlocked) ? next.furnaceUnlocked : [1];
+  next.furnaceBrewCount = {
+    1: Number(next.furnaceBrewCount?.[1] ?? 0), 2: Number(next.furnaceBrewCount?.[2] ?? 0),
+    3: Number(next.furnaceBrewCount?.[3] ?? 0), 4: Number(next.furnaceBrewCount?.[4] ?? 0)
+  };
+  next.brewCount = typeof next.brewCount === 'number' ? next.brewCount
+    : Array.isArray(next.alchemyLog) ? next.alchemyLog.length : 0;
 
   // v1.4 炼丹字段迁移（旧九宫格 → 三步炼丹）
   const isNew = !!raw.brew && !!raw.inventory
     && Object.prototype.hasOwnProperty.call(raw.inventory, 'HERB_ZIXIAOZHI')
     && !(raw as { formation?: unknown }).formation;
   if (!isNew) {
-    delete next.formation;
+    delete (next as { formation?: unknown }).formation;
     next.flags = {
       ...next.flags,
       failStreak: 0,
@@ -415,7 +463,9 @@ export function migrate(raw: GameState): GameState {
     // v2.3.3 BUGFIX：保留运单上已挂起的途中事件。
     // 旧实现在这里强制 pendingEvent: null，导致玩家在事件弹窗前关掉游戏，
     // 回来后事件直接消失（运单继续走，没有任何提示）。改为只清掉结构不合法的事件。
-    pendingEvent: isValidJourneyEvent(s.pendingEvent) ? s.pendingEvent : null
+    pendingEvent: isValidJourneyEvent(s.pendingEvent) ? s.pendingEvent : null,
+    // v2.42 V42-18：旧档补默认 0（绝对日从 1 起算，0 表示从未触发）
+    lastEventDay: typeof s.lastEventDay === 'number' ? s.lastEventDay : 0
   }));
 
   // v1.6：经济节流
@@ -465,6 +515,15 @@ export function migrate(raw: GameState): GameState {
   if (typeof next.stageHold !== 'boolean') next.stageHold = false;
   if (typeof next.stageHoldMonths !== 'number') next.stageHoldMonths = 0;
   if (!Array.isArray(next.trusteeship)) next.trusteeship = [];
+  // v2.43 V43-16：旧档同一弟子若占多岗，只保留第一条（新规则一人一岗、同类可多人）
+  const seenTrustee = new Set<string>();
+  next.trusteeship = next.trusteeship.filter(t => {
+    if (!t || seenTrustee.has(t.discipleId)) return false;
+    seenTrustee.add(t.discipleId);
+    return true;
+  });
+  // v2.43 V43-19：跑单排程字段兜底
+  if (!Array.isArray(next.trusteeRuns)) next.trusteeRuns = [];
   if (typeof next.escrow !== 'number') next.escrow = 0;
   if (!next.stats || typeof next.stats !== 'object') {
     next.stats = { fulfilledTotal: 0, cleanLifetime: 0 };
@@ -489,6 +548,7 @@ export function migrate(raw: GameState): GameState {
   if (typeof next.visitorOddEnabled !== 'boolean') next.visitorOddEnabled = true;
   if (typeof next.visitorSeedDay !== 'number') next.visitorSeedDay = 0;
   if (typeof next.visitorOddMonth !== 'number') next.visitorOddMonth = 0;
+  if (typeof (next as { visitorOddCount?: number }).visitorOddCount !== 'number') next.visitorOddCount = 0;
   if (!Array.isArray(next.reputationBoard)) next.reputationBoard = [];
   if (typeof next.stageEvalBonus !== 'number') next.stageEvalBonus = 0;
   if (!next.herbConsumption || typeof next.herbConsumption !== 'object') next.herbConsumption = {};
@@ -546,13 +606,13 @@ export function migrate(raw: GameState): GameState {
     return rest;
   });
   // v2.5 CR-08~09：槽位与自由经营字段兜底
-  if (typeof next.saveSlot !== 'number' || next.saveSlot < 1 || next.saveSlot > SLOT_COUNT) next.saveSlot = 1;
+  if (typeof next.saveSlot !== 'number' || next.saveSlot < 1 || next.saveSlot > MAX_SLOT) next.saveSlot = 1;
   if (typeof next.freeRoam !== 'boolean') next.freeRoam = false;
   if (next.endingSnapshot === undefined) next.endingSnapshot = null;
   // v2.32 V32-04：旧布尔存档 → 等级；此后只读 level，布尔仅作兼容镜像。
   // 按字段检测迁移，不用 parseFloat(version) 比较（"2.31" > "2.9" 会误判）。
   const rawWellLevel = Number((next.flags as Record<string, unknown>).wishingWellLevel);
-  const wellLevel = Number.isInteger(rawWellLevel) && rawWellLevel >= 0 && rawWellLevel <= 3
+  const wellLevel = Number.isInteger(rawWellLevel) && rawWellLevel >= 0 && rawWellLevel <= 5
     ? rawWellLevel
     : (next.flags.wishingWellBuilt === true ? 1 : 0);
   (next.flags as Record<string, unknown>).wishingWellLevel = wellLevel;
@@ -565,7 +625,26 @@ export function migrate(raw: GameState): GameState {
   if (!Array.isArray((next.flags as Record<string, unknown>).knownClients)) {
     (next.flags as Record<string, unknown>).knownClients = [];
   }
-  next.version = '2.38';
+  // v2.50 预览版 P-V14：丹方揭示提示队列。旧档按当前幕视为已见，不补弹历史提示。
+  const f = next.flags as Record<string, unknown>;
+  if (!Array.isArray(f.pendingRecipeReveal)) f.pendingRecipeReveal = [];
+  if (!Array.isArray(f.recipeRevealSeen)) {
+    f.recipeRevealSeen = next.stage >= 4 ? ['P03', 'P04', 'P05']
+      : next.stage === 3 ? ['P03', 'P04']
+      : next.stage === 2 ? ['P03'] : [];
+  }
+  // v2.43 V43-05：跨月 / 结构非法的账期挂起标志在迁移时清理，避免旧档永久卡住静修
+  sanitizePendingAudit(next);
+  // v2.43 V43-11：旧档补写 Q_1/Q_2 图鉴（修复前残丹被过滤、品质前两格点不亮）。
+  // 只写 codex 记录、不补发奖励；依据为当前存货中仍存在的 1~2 品残丹（历史已售出的无法追溯）。
+  if ((next.flags as Record<string, unknown>).codexResidueBackfilled !== true) {
+    const hasResidueLow = (next.products ?? []).some(p => p.isResidue && (p.quality === 1 || p.quality === 2));
+    if (hasResidueLow) {
+      for (const qid of ['Q_1', 'Q_2']) if (!next.codex.includes(qid)) next.codex.push(qid);
+    }
+    (next.flags as Record<string, unknown>).codexResidueBackfilled = true;
+  }
+  next.version = '2.50';
   return next;
 }
 
@@ -573,13 +652,15 @@ export function migrate(raw: GameState): GameState {
 type DiscipleWithLoyalty = GameState['disciples'][number] & { loyalty?: number };
 
 export function loadGame(): GameState | null {
-  return loadGameFromSlot(lastSlot()) ?? loadGameFromLegacy();
+  // v2.50 预览版 P-V17：只读 sav/，不再回退浏览器侧单键旧档
+  return loadGameFromSlot(lastSlot());
 }
 
 /** 从指定槽位读档 */
 export function loadGameFromSlot(slot: number): GameState | null {
   try {
-    const n = Math.min(SLOT_COUNT, Math.max(1, slot));
+    // v2.50 预览版 P-V18：允许读跨月快照（0），手动槽仍从 1 起
+    const n = slot === AUTO_SLOT ? 0 : Math.min(MAX_SLOT, Math.max(1, Math.floor(Number(slot) || 1)));
     // v2.38 V38-13：有桥时从文件读；文件名决定槽位，文件内 saveSlot 不作为准
     const raw = saveAvailable() ? readSlot(n) : localStorage.getItem(SLOT_KEY(n));
     if (!raw) return null;
@@ -589,7 +670,7 @@ export function loadGameFromSlot(slot: number): GameState | null {
     migrated.saveSlot = n;
     // v2.21 CR-02：从自动槽读档时带出归属手动槽，退出/回主菜单写回归属槽
     if (migrated.saveSlot === AUTO_SLOT) {
-      const origin = Math.min(5, Math.max(1, Number(parsed.flags?.originSlot ?? 1)));
+      const origin = clampManualSlot(Number(parsed.flags?.originSlot ?? 1));
       migrated.flags = { ...migrated.flags, originSlot: origin };
     }
     if (!saveSuppressed) {
@@ -598,6 +679,8 @@ export function loadGameFromSlot(slot: number): GameState | null {
     }
     // v2.22：旧档首次读档时即补上槽 6，避免标题页一直显示「每月自动 · 无存档」
     ensureAutoSlot(migrated);
+    // v2.47 V47-06：读档发生在月中，补建当月排期（老档没有 plan 字段）
+    ensureTrusteePlans(migrated);
     seedFrom(Number(migrated.flags?.seed) || 20261124);
     return migrated;
   } catch {
@@ -620,12 +703,22 @@ function loadGameFromLegacy(): GameState | null {
   }
 }
 
-/** 从结局快照重建一份可观看的终局态（不覆盖正常存档） */
+/** v2.45 V44-12：从结局档重建只读终局态——完整档直接 migrate，旧 9 字段档降级拼合；绝不写盘 */
 export function stateFromEndingSnapshot(slot: number): GameState | null {
   try {
     const raw = saveAvailable() ? readEnding(slot) : localStorage.getItem(ENDING_KEY(slot));
     if (!raw) return null;
-    const snap = JSON.parse(raw) as EndingSnapshot;
+    const parsed = JSON.parse(raw) as GameState & EndingSnapshot;
+    if (parsed.resources && typeof parsed.resources === 'object') {
+      const base = migrate(parsed as GameState);
+      base.phase = 'ending';
+      base.saveSlot = slot;
+      base.readOnly = true;
+      base.endingSnapshot = endingSummary(base, String((parsed as any).savedAt ?? ''));
+      seedFrom(Number(base.flags?.seed) || 20261124);
+      return base;
+    }
+    const snap = parsed as EndingSnapshot;
     const base = freshState();
     base.phase = 'ending';
     base.ending = snap.ending;
@@ -639,10 +732,33 @@ export function stateFromEndingSnapshot(slot: number): GameState | null {
     base.evidence = new Array(snap.evidence).fill('E').map((_, i) => `E0${i + 1}`);
     base.saveSlot = slot;
     base.endingSnapshot = snap;
+    base.readOnly = true;
+    seedFrom(20261124);
     return base;
   } catch {
     return null;
   }
+}
+
+/** v2.45 V44-12：退出落盘——普通会话照旧；只读结局会话另存一个新槽，不覆盖原档 */
+export function saveOnQuit(state: GameState): number {
+  if (!state.readOnly) {
+    saveGame(state);
+    return state.saveSlot;
+  }
+  const taken = new Set(existingManualSlotNumbers());
+  // 新槽号 = max(当前会话槽, 实际存在的手动槽最大值) + 1。
+  // 不掺 lastSlot()：它可能指向已被删除 / 压缩掉的槽，会白白跳号。
+  let n = Math.max(1, state.saveSlot, ...(taken.size ? [...taken] : [0])) + 1;
+  while (taken.has(n)) {
+    n++;
+    if (n > MAX_FILE_SLOT) return -1;
+  }
+  const { readOnly: _readonly, ...clean } = state;
+  const nextState: GameState = { ...clean, saveSlot: n };
+  saveGameToSlot(nextState, n);
+  ensureAutoSlot(nextState);
+  return n;
 }
 
 /**
@@ -658,12 +774,16 @@ export function stateFromEndingSnapshot(slot: number): GameState | null {
  * @returns 本次新贴出的榜文份数
  */
 function ensureContracts(state: GameState): number {
+  // v2.43 V43-18：月初全量换榜文。上月的 available 一律作废，避免旧榜文
+  // （含按旧幕底价算出的酬劳）一直占着位置不换；同月再次进入榜文墙不重复清空。
+  if (state.flags.contractsGeneratedForMonth !== state.month) {
+    for (const c of state.contracts) if (c.status === 'available') c.status = 'expired';
+    state.flags.contractsGeneratedForMonth = state.month;
+  }
   // CR-05：交期已过的未接榜文直接作废，不再显示
   expireStaleContracts(state);
   // CR-04：补足每类榜文（宗门关系 ≤ 20 时仍按 v2.1 CR-02 替换为商会大宗）
-  const added = replenishContracts(state);
-  state.flags.contractsGeneratedForMonth = state.month;
-  return added;
+  return replenishContracts(state);
 }
 
 function log(state: GameState, msg: string) {
@@ -672,9 +792,9 @@ function log(state: GameState, msg: string) {
 }
 
 /** v2.32 V32-04：许愿池等级读取（兼容旧布尔存档）；只读 level，布尔由 migrate/reducer 同步 */
-export function getWellLevel(state: GameState): 0 | 1 | 2 | 3 {
+export function getWellLevel(state: GameState): 0 | 1 | 2 | 3 | 4 | 5 {
   const raw = Number((state.flags as Record<string, unknown>).wishingWellLevel);
-  if (Number.isInteger(raw) && raw >= 0 && raw <= 3) return raw as 0 | 1 | 2 | 3;
+  if (Number.isInteger(raw) && raw >= 0 && raw <= 5) return raw as 0 | 1 | 2 | 3 | 4 | 5;
   return state.flags.wishingWellBuilt === true ? 1 : 0;
 }
 
@@ -807,7 +927,8 @@ function doAudit(state: GameState, overflow: number): GameState {
   // v2.1 CR-02：交期已过的契约月底作废（声望 -5、关系 -5）；未到期跨月保留
   state.contracts.forEach(c => {
     const overdue = c.dueMonth < auditMonth;
-    if (c.status === 'accepted' && overdue) {
+    // v2.39 V39-03：在途契约不得在月末判逾期（货已扣、状态仍是 accepted）
+    if (c.status === 'accepted' && overdue && !isContractInTransit(state, c.id)) {
       c.status = 'expired';
       state.reputation -= 5;
       applyFaction(state, factionKeyOf(c.faction), -5);
@@ -896,6 +1017,13 @@ function doAudit(state: GameState, overflow: number): GameState {
   const officeFee = state.office?.role
     ? (OFFICES.find(o => o.id === state.office!.role)?.maintenanceFee ?? 0) : 0;
   const fee = totalMonthlyFee(state) + shareDue + officeFee;
+  // v2.43 V43-15：逐弟子月费写月志，月底账单按「托管月费」条目聚合盈亏
+  for (const t of state.trusteeship) {
+    const d = state.disciples.find(x => x.id === t.discipleId && x.hired);
+    if (!d) continue;
+    addMonthLog(state, '托管月费', `${d.name} · ${trusteeKindName(t.kind)}`,
+      `月费 -${monthlyFee(state, t.kind)}；因果 0；分成 0.0`);
+  }
   if (fee > 0) {
     if (state.resources.clean >= fee) {
       state.resources.clean -= fee;
@@ -911,25 +1039,18 @@ function doAudit(state: GameState, overflow: number): GameState {
   }
   if (share) state.flags.pendingTrusteeShare = { purchase: 0, brew: 0, deliver: 0 };
 
-  // 托管执行器：按 Stage 动作次数真实产出业务动作
-  const executed = executeTrusteeship(state);
-  for (const r of executed) {
-    if (r.ok) continue;
-    if (r.kind === 'purchase') {
-      state.resources.clean = Math.max(0, state.resources.clean - 15);
-      log(state, '托管失误：采购多花了 15 香火');
-    } else if (r.kind === 'brew') {
-      const p = state.products.find(x => x.quality > 1);
-      if (p) p.quality = (p.quality - 1) as GameState['products'][number]['quality'];
-    } else {
-      state.resources.karma += 3;
-      log(state, '托管失误：运货磕碰，业障 +3');
-    }
-  }
+  // v2.47 V47-06：托管不再月初一次性结算，只为新月建排期；
+  // 采购 / 开炉的动作随 spendDays 按天执行（advanceTrusteeWork），失误惩罚同步迁到动作发生时。
+  buildTrusteePlans(state);
   settleTrusteeship(state);
 
   // 阶段推进检查（替代月数推进）
-  if (stageReady(state) && !state.stageHold) state.flags.pendingStage = true;
+  // v2.39 V39-02：暂缓是有时限的暂停——到期月自动重开阶段弹窗，不再永久锁死存档
+  const holdMonths = (state.stageHoldMonths ?? 0) + 1;
+  if (stageReady(state) && (!state.stageHold
+    || holdMonths >= Math.floor(BALANCE.stageHold.hintAfterMonths))) {
+    state.flags.pendingStage = true;
+  }
   if (state.stageHold) {
     state.stageHoldMonths = (state.stageHoldMonths ?? 0) + 1;
     accrueStageEval(state);
@@ -939,9 +1060,12 @@ function doAudit(state: GameState, overflow: number): GameState {
     }
   } else state.stageHoldMonths = 0;
 
+  // v2.43 V43-05：挂起标志绑定账期（state.month 已在上面 +1，即「结算后进入的月份」），
+  // 跨月仍未被玩家确认的旧标志会被视为陈旧并清理，不再永久阻塞静修。
   state.flags.pendingAuditResult = {
     score: result.score, rating: result.rating, details: result.details,
-    ledger: result.ledger, chronicle: result.chronicle, eventId: result.eventId
+    ledger: result.ledger, chronicle: result.chronicle, eventId: result.eventId,
+    auditMonth: state.month
   } as unknown as AuditResult;
   state.flags.pendingEventId = eventId ?? '';
   state.flags.seed = getSeed();
@@ -987,7 +1111,8 @@ function clone(state: GameState): GameState {
     herbConsumption: { ...(state.herbConsumption ?? {}) },
     trusteeship: state.trusteeship.map(t => ({ ...t })),
     inventory: { ...state.inventory },
-    brew: { heat: state.brew.heat, inputs: state.brew.inputs.map(i => ({ ...i })) },
+    // v2.42 V42-20 订正：必须展开保留 furnaceTier，否则选好的炉档在任意 action 的 clone 里被抹掉
+    brew: { ...state.brew, inputs: state.brew.inputs.map(i => ({ ...i })) },
     alchemyLog: (state.alchemyLog ?? []).map(e => ({ ...e })),
     evidence: [...state.evidence],
     log: [...state.log]
@@ -1015,11 +1140,16 @@ function finalizeEnding(next: GameState, id: string) {
 
 /** 在途推进后掷途中事件；命中则挂起运单并弹窗 */
 function rollJourneyEvents(state: GameState) {
+  // v2.42 V42-18：每个运单每天各最多触发一次。用绝对日而非裸 day——月底 day 被截断为 30 后不再增长，
+  // 裸 day 会让该运单此后永久静默。
+  const absDay = (state.month - 1) * DAYS_PER_MONTH + state.day;
   for (const s of state.shipments) {
     if (s.failed || s.pendingEvent || s.elapsedDays >= s.totalDays) continue;
+    if (s.lastEventDay === absDay) continue;
     const ev = rollJourney(state, s);
     if (ev) {
       s.pendingEvent = ev;
+      s.lastEventDay = absDay;
       state.flags.pendingJourney = true;
       addMonthLog(state, '途中急报', ev.title, ev.text);
     }
@@ -1036,12 +1166,42 @@ function collectArrivals(state: GameState, arrivedIds: string[]) {
 const PENDING_KEYS = [
   'pendingEventId', 'pendingJourney', 'pendingJourneyResult', 'pendingArrival',
   'pendingRaid', 'pendingAuditResult', 'pendingStage', 'pendingStageHint',
-  'pendingBetrayal', 'pendingBlackMarket', 'pendingSeasonLine'
+  'pendingBetrayal', 'pendingBlackMarket', 'pendingSeasonLine', 'pendingRecipeReveal'
 ] as const;
+
+/**
+ * v2.43 V43-05：月末账期挂起标志是否仍然有效。
+ *
+ * 只认「刚结算的那一个账期」：标志写入时带上 `auditMonth`（= 结算后进入的月份），
+ * 之后只要当前月份不再等于它，就说明玩家跨月都没处理这条旧账期 —— 视为陈旧。
+ * 结构非法（非对象 / 缺 score）或没有 `auditMonth` 的旧版标志同样不认，
+ * 由 `sanitizePendingAudit()` 在读档时清掉，避免「有标志、无弹窗」永久卡住静修。
+ */
+function auditPendingActive(s: GameState): boolean {
+  const v = s.flags.pendingAuditResult as unknown as AuditFlagValue | undefined;
+  if (!v || typeof v !== 'object') return false;
+  if (typeof v.score !== 'number') return false;
+  if (typeof v.auditMonth !== 'number') return false;
+  return v.auditMonth === s.month;
+}
+
+/**
+ * v2.43 V43-05：读档 / 载入测试存档时统一消费非法或跨月的账期挂起标志。
+ * 合法且属于当前账期的保留（App 会照常弹结算窗）；其余一律清为 ''。
+ * 就地修改并返回同一个对象，调用方无需重新赋值。
+ */
+export function sanitizePendingAudit(s: GameState): GameState {
+  if (!s.flags?.pendingAuditResult) return s;
+  if (auditPendingActive(s)) return s;
+  // 换新对象而非就地改字段：migrate / LOAD_TEST_SAVE 传进来的 flags 可能与原档共享引用
+  s.flags = { ...s.flags, pendingAuditResult: '' };
+  return s;
+}
 
 function hasPendingDecision(s: GameState): boolean {
   const f = s.flags;
   for (const k of PENDING_KEYS) {
+    if (k === 'pendingAuditResult' && !auditPendingActive(s)) continue;
     const v = f[k];
     if (Array.isArray(v) ? v.length > 0 : !!v) return true;
   }
@@ -1064,11 +1224,13 @@ const PENDING_LABELS: Record<string, string> = {
   pendingBetrayal: '弟子背叛待决',
   pendingBlackMarket: '黑市窗口待确认',
   pendingSeasonLine: '时令事件待确认',
+  pendingRecipeReveal: '新丹方可查',
 };
 
 export function pendingDecisionLabel(s: GameState): string | null {
   const f = s.flags;
   for (const k of PENDING_KEYS) {
+    if (k === 'pendingAuditResult' && !auditPendingActive(s)) continue;
     const v = f[k];
     if (Array.isArray(v) ? v.length > 0 : !!v) return PENDING_LABELS[k] ?? '未处理事项';
   }
@@ -1081,7 +1243,23 @@ export function pendingDecisionLabel(s: GameState): string | null {
  */
 function restForDays(state: GameState, days: number, toMonthEnd: boolean): GameState {
   if (state.phase !== 'playing') return state;
-  if (hasPendingDecision(state)) return state;   // 已有挂起时不接受新的静修请求
+  // v2.49 V49-04：已有挂起时不再静默丢弃静修请求（此前玩家点四个按钮都没反应）。
+  // 复用 v2.33 的 restResume：把这次请求整体排队（done=0），当前挂起清空后由
+  // resumeRestIfPending() 调 continueRest() 从起始点续跑，剩余天数不丢。
+  if (hasPendingDecision(state)) {
+    const queued = clone(state);
+    const planned = toMonthEnd
+      ? Math.max(1, DAYS_PER_MONTH - state.day + 1)
+      : Math.min(10, Math.max(1, Math.floor(days)));
+    queued.flags.restResume = {
+      planned, done: 0, toMonthEnd,
+      startMonth: state.month, startDay: state.day
+    };
+    log(queued, `静修 ${planned} 日已排定，待当前事项处理完自动继续。`);
+    addMonthLog(queued, '功课学问', '静修排队', `静修 ${planned} 日已排定，待当前事项处理完自动继续`);
+    saveGame(queued);
+    return queued;
+  }
   let next = clone(state);
   const startMonth = next.month;
   const startDay = next.day;
@@ -1210,7 +1388,13 @@ export function reducer(state: GameState, action: Action): GameState {
   // v2.15：测试存档直接进内存，不经过任何存档写入
   if (action.type === 'LOAD_TEST_SAVE') {
     seedFrom(Number(action.state.flags?.seed) || 20261124);
-    return { ...action.state, lastAlchemyResult: null };
+    // v2.43 V43-05：测试档同样不允许跨月 / 非法的账期挂起标志残留
+    const loaded = sanitizePendingAudit({
+      ...action.state,
+      flags: { ...action.state.flags },
+      lastAlchemyResult: null
+    });
+    return loaded;
   }
   if (action.type === 'DEBUG_SET') {
     const next = { ...state, ...action.patch };
@@ -1222,8 +1406,10 @@ export function reducer(state: GameState, action: Action): GameState {
   }
   if (action.type === 'NEW_GAME') {
     const s = freshState();
-    s.saveSlot = Math.min(SLOT_COUNT, Math.max(1, action.slot ?? 1));
+    s.saveSlot = clampManualSlot(action.slot ?? 1);
     seedFrom(Number(s.flags.seed) || 20261124);
+    // v2.47 V47-06：开局当月也要有排期，否则第一个月完全没有托管产出
+    ensureTrusteePlans(s);
     saveGameToSlot(s, s.saveSlot);
     // v2.22：新开局立即建立槽 6 的第 1 天快照
     ensureAutoSlot(s);
@@ -1233,9 +1419,32 @@ export function reducer(state: GameState, action: Action): GameState {
   if (action.type === 'LOAD_GAME_SLOT') return loadGameFromSlot(action.slot) ?? state;
   if (action.type === 'LOAD_ENDING_SNAPSHOT') return stateFromEndingSnapshot(action.slot) ?? state;
   if (action.type === 'FREE_ROAM') {
-    const next = { ...state, phase: 'playing' as const, freeRoam: true };
-    log(next, '结局之后重开玄圃玉：自由经营模式');
-    saveGame(next);
+    // v2.47 V47-07：结局之后重开必须另开新槽。
+    // 原实现是浅拷贝 + saveGame(next)，会把新进度写回原槽（用户实测 03.sav 被结局后的进度覆盖）。
+    // 这里立即另开一个手动槽（跨月快照已独立，手动编号连续），并解除只读标记，之后所有存档都落新槽。
+    const base = clone(state);
+    const { readOnly: _readonly, ...rest } = base;
+    const fromSlot = state.saveSlot;
+    const taken = new Set(existingManualSlotNumbers());
+    // 新槽号 = max(当前会话槽, 实际存在的手动槽最大值) + 1；跨月快照已独立，手动编号连续不跳号。
+    // 不掺 lastSlot()：它可能指向已被删除 / 压缩掉的槽，会白白跳号。
+    let n = Math.max(1, state.saveSlot, ...(taken.size ? [...taken] : [0])) + 1;
+    while (taken.has(n)) { n += 1; }
+    if (n > MAX_FILE_SLOT) {
+      // 边界：槽号越界 → 不静默丢档，保留原槽并留痕提示
+      const fallback: GameState = { ...base, phase: 'playing' as const, freeRoam: true, saveSlot: fromSlot };
+      log(fallback, '结局之后重开玄圃玉：自由经营模式（存档槽已满，本次未能另开新档）');
+      saveGame(fallback);
+      return fallback;
+    }
+    const next: GameState = {
+      ...rest, phase: 'playing' as const, freeRoam: true, saveSlot: n,
+      flags: { ...rest.flags, freeRoamFromSlot: fromSlot }
+    };
+    log(next, `结局之后重开玄圃玉：自由经营模式（另存为槽 ${n}）`);
+    // v2.47 V47-06：新槽当月也要有排期，否则重开后整个月没有托管产出
+    ensureTrusteePlans(next);
+    saveGameToSlot(next, n);
     return next;
   }
   if (action.type === 'START_PLAY') {
@@ -1245,8 +1454,21 @@ export function reducer(state: GameState, action: Action): GameState {
     if (added > 0) log(next, `榜文墙新贴出 ${added} 份榜文`);
     rollVisitors(next);
     buildReputationBoard(next);
+    // v2.47 V47-06：开局 / 续玩时补建当月排期
+    ensureTrusteePlans(next);
     saveGame(next);
     return next;
+  }
+  // v2.43 V43-05：月末账期弹窗「玩家点确认关闭」才是唯一清除点。
+  // 此前是 App 在弹窗一出现就清，导致 resumeRestIfPending 早于玩家确认执行，
+  // 且关闭时若再拿闭包里的旧 flags 覆盖，会把标志写回去。这里一次清干净并续跑静修。
+  if (action.type === 'DISMISS_AUDIT_RESULT') {
+    const next = clone(state);
+    next.flags.pendingAuditResult = '';
+    next.flags.pendingReliefAtAudit = '';
+    const resumed = resumeRestIfPending(next);
+    saveGame(resumed);
+    return resumed;
   }
   if (action.type === 'DISMISS_EVENT') {
     const next = clone(state);
@@ -1381,7 +1603,19 @@ export function reducer(state: GameState, action: Action): GameState {
     case 'CRAFT': {
       if (next.brew.inputs.length < 2) return state;
       if (missingHerbs(next).length) return state;
-      const result = resolveAlchemy(next);
+      // v2.42 V42-11：炉档燃料费——开炉即扣，成败都扣；余额不足则拒绝开炉
+      const tier = (next.brew.furnaceTier ?? 1) as 1 | 2 | 3 | 4;
+      const fuel = getFurnace(tier).fuelCost;
+      if (next.resources.clean < fuel) return state;
+      next.resources.clean -= fuel;
+      next.brewCount = (next.brewCount ?? 0) + 1;
+      next.furnaceBrewCount = {
+        1: (next.furnaceBrewCount?.[1] ?? 0) + (tier === 1 ? 1 : 0),
+        2: (next.furnaceBrewCount?.[2] ?? 0) + (tier === 2 ? 1 : 0),
+        3: (next.furnaceBrewCount?.[3] ?? 0) + (tier === 3 ? 1 : 0),
+        4: (next.furnaceBrewCount?.[4] ?? 0) + (tier === 4 ? 1 : 0)
+      };
+      const result = resolveAlchemy(next, tier, next.brewCount);
       next.lastAlchemyResult = result;
       // v2.3 CR-06：每炉一条，成功/失败均记录，随存档永久保留
       next.alchemyLog.push({
@@ -1396,15 +1630,35 @@ export function reducer(state: GameState, action: Action): GameState {
         reason: result.success ? undefined : (result.failReason ?? '炼化失败')
       });
       if (result.product) {
-        const existing = next.products.find(
-          p => p.id === result.product!.id && p.quality === result.product!.quality
-        );
-        if (existing) existing.quantity += 1;
+        const existing = next.products.find(p => productStackKey(p.id, p.quality, p.effects)
+          === productStackKey(result.product!.id, result.product!.quality, result.product!.effects));
+        const qty = result.product.quantity ?? 1;
+        if (existing) existing.quantity += qty;
         else next.products.push(result.product);
-        log(next, `开炉：${result.product.name}（${qualityName(result.product.quality)}）×1`);
+        log(next, `开炉：${result.product.name}（${qualityName(result.product.quality)}）×${qty}`);
       } else {
         log(next, '开炉：炼丹失败，药材返还一半，获得药渣 ×1');
       }
+      break;
+    }
+    case 'SELECT_FURNACE': {
+      if (!(next.furnaceUnlocked ?? [1]).includes(action.tier)) return state;
+      next.brew.furnaceTier = action.tier;
+      break;
+    }
+    case 'UNLOCK_FURNACE': {
+      const f = getFurnace(action.tier);
+      if ((next.furnaceUnlocked ?? [1]).includes(action.tier)) return state;
+      const brewsOk = f.unlock.brews <= 0 || (next.brewCount ?? 0) >= f.unlock.brews;
+      const byTierOk = f.unlock.byTier <= 0
+        || (next.furnaceBrewCount?.[(f.tier - 1) as 1 | 2 | 3 | 4] ?? 0) >= f.unlock.byTier;
+      const codexOk = f.unlock.codex <= 0 || next.codex.length >= f.unlock.codex;
+      const stageOk = next.stage >= f.unlock.stage;
+      if (!brewsOk || !byTierOk || !codexOk || !stageOk || next.resources.clean < f.unlockCost) return state;
+      next.resources.clean -= f.unlockCost;
+      next.furnaceUnlocked = [...(next.furnaceUnlocked ?? [1]), action.tier];
+      next.brew.furnaceTier = action.tier;
+      log(next, `解锁丹炉：${f.name}，-${f.unlockCost} 香火`);
       break;
     }
     case 'APPLY_RECIPE': {
@@ -1425,7 +1679,9 @@ export function reducer(state: GameState, action: Action): GameState {
         // 补货后必须按新库存重算投料，否则 brew.inputs 仍是补货前的残缺清单
         plan = buildBrewPlan(def, next.inventory);
       }
-      next.brew = { inputs: plan.inputs, heat: plan.heat };
+      // v2.42 V42-20：只覆盖 inputs/heat，保留 furnaceTier 等其余字段
+      // （旧实现整对象替换，导致选好的炉档被冲掉、UI 回退素铜炉）
+      next.brew = { ...next.brew, inputs: plan.inputs, heat: plan.heat };
       log(next, plan.missingCount
         ? `一键配料：${label}，仍缺 ${Object.entries(plan.missing)
           .map(([id, n]) => `${getHerb(id).name}×${n}`).join('、')}`
@@ -1486,8 +1742,8 @@ export function reducer(state: GameState, action: Action): GameState {
       break;
     case 'BUILD_WISHING_WELL': {
       const level = getWellLevel(next);
-      if (!next.flags.canBuildWishingWell || level >= 3) return state;
-      const nextLevel = (level + 1) as 1 | 2 | 3;
+      if (!next.flags.canBuildWishingWell || level >= 5) return state;
+      const nextLevel = (level + 1) as 1 | 2 | 3 | 4 | 5;
       const cost = HEAT_CONFIG.wishingWellLevelCosts[nextLevel];
       if (next.resources.clean < cost) return state;
       next.resources.clean -= cost;
@@ -1582,10 +1838,22 @@ export function reducer(state: GameState, action: Action): GameState {
       if (!option) return state;
       const msgs = applyEventEffects(next, option.effects);
       msgs.forEach(m => log(next, `${ev!.title}：${m}`));
+      // v2.42 V42-28：把「改了什么」挂到 state 上，由 App 弹信息框，点确认才关
+      next.pendingEventResult = {
+        title: ev!.title,
+        tone: eventResultTone(option.effects),
+        choice: option.label,
+        lines: msgs.length ? msgs : ['无参数变动'],
+        eventId,
+      };
       next.flags.pendingEventId = '';
       if (legacyBetrayal) next.flags.pendingBetrayal = false;
       break;
     }
+    case 'DISMISS_EVENT_RESULT':
+      // v2.42 V42-28：确认后清空
+      next.pendingEventResult = null;
+      break;
     case 'RESOLVE_RAID':
       resolveRaid(next, action.optionId === 'bribe' ? 'bribe' : 'resist');
       next.flags.pendingRaid = false;
@@ -1655,10 +1923,25 @@ export function reducer(state: GameState, action: Action): GameState {
     case 'SAMPLE_LOYAL':
       if (!sampleLoyal(next, action.faction)) return state;
       break;
-    case 'ADVANCE_STAGE':
+    case 'ADVANCE_STAGE': {
       advanceStage(next);
       next.flags.pendingStage = false;
+      next.flags.pendingStageHint = false;
+      next.flags.stageHintShown = false;
+      // v2.50 预览版 P-V14：首次进入第 2/3/4 幕时，把新解锁的丹方推进揭示队列，只弹一次。
+      // 与 migrate 共用 recipeRevealSeen 去重；老档 migrate 已按当前幕预置为已见，不补弹历史提示。
+      const revealMap: Record<number, string> = { 2: 'P03', 3: 'P04', 4: 'P05' };
+      const revealId = revealMap[next.stage as number];
+      if (revealId) {
+        const f = next.flags as Record<string, unknown>;
+        const seen = Array.isArray(f.recipeRevealSeen) ? f.recipeRevealSeen as string[] : [];
+        if (!seen.includes(revealId)) {
+          f.pendingRecipeReveal = [revealId];
+          f.recipeRevealSeen = [...seen, revealId];
+        }
+      }
       break;
+    }
     case 'HOLD_STAGE':
       next.stageHold = true;
       next.stageHoldMonths = 0;

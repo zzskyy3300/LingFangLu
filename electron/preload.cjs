@@ -29,5 +29,9 @@ contextBridge.exposeInMainWorld('gameSaves', {
   lastSlot: () => ipcRenderer.sendSync('game-saves:last-slot'),
   setLastSlot: (n) => ipcRenderer.sendSync('game-saves:set-last-slot', n),
   existsAny: () => ipcRenderer.sendSync('game-saves:exists-any'),
-  migrate: (payload) => ipcRenderer.sendSync('game-saves:migrate', payload)
+  migrate: (payload) => ipcRenderer.sendSync('game-saves:migrate', payload),
+  // v2.44 V44-08：外部 sav 紧凑重编号
+  compactSlots: () => ipcRenderer.sendSync('game-saves:compact-slots'),
+  // v2.45 V44-13：目录扫描，返回实际存在的槽号
+  listSlots: () => ipcRenderer.sendSync('game-saves:list-slots')
 });

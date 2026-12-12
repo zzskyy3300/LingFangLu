@@ -58,42 +58,25 @@
   /* v2.38 V38-07：炉体 150 → 450px；三列栅格列宽不动（global.css:291），同列下方顺延 */
   height: 450px;
 }
-/* v2.38 V38-07：炉体三层——底图满铺，body/lid 抠底透明叠加且对齐炉口 */
+/* v2.42 V42-02：旧三层炉图（furnace_body/lid + CSS 渐变火）已撤除。
+   炉上表现由 FurnaceStage 的整图切换 + 前后双层火承担，原底图保留。 */
 .alchemy-furnace .furnace-layer {
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: cover; object-position: center bottom;
 }
 .alchemy-furnace .furnace-base { z-index: 1; }
-.alchemy-furnace .furnace-body { z-index: 2; object-fit: contain; height: 62%; top: auto; bottom: 4%; }
-.alchemy-furnace .furnace-lid {
-  z-index: 3; object-fit: contain; width: 46%; height: auto;
-  left: 27%; top: 8%; right: auto; bottom: auto;
-  transition: transform .6s ease; transform-origin: 30% 80%;
-}
-.alchemy-furnace .flame {
+
+/* v2.42：新场景叠在原底图之上，容器尺寸与炉位保持不变；
+   场景内部按容器宽自适应缩放，垂直居中对齐底图炉台。
+   v2.42 V42-22：背景底部裁掉 1/4（640×450）后，炉子上移容器高度的 1/5 以落在画面中央；
+   实测偏高，按「下调 1/6 容器高度」回调到 46.7%。 */
+.alchemy-furnace .alchemy-stage-overlay {
   position: absolute;
-  left: 50%;
-  bottom: 8%;
-  width: 34px;
-  margin-left: -17px;
-  height: var(--flame-h, 44px);
-  border-radius: 50% 50% 42% 42%;
-  opacity: .92;
-  animation: flameFlicker .9s ease-in-out infinite alternate;
-  pointer-events: none;
-}
-.flame-normal {
-  background: radial-gradient(ellipse at 50% 78%, #f6e2b4 0%, #e0a758 46%, rgba(176, 139, 62, 0) 78%);
-}
-.flame-harmony {
-  background: radial-gradient(ellipse at 50% 78%, #fdeed0 0%, #e88b3c 46%, rgba(200, 110, 40, 0) 78%);
-}
-.flame-clash {
-  background: radial-gradient(ellipse at 50% 78%, #f6d2c4 0%, #c9503c 48%, rgba(150, 50, 40, 0) 80%);
-}
-@keyframes flameFlicker {
-  from { transform: scaleY(.92) scaleX(1.02); }
-  to { transform: scaleY(1.08) scaleX(.97); }
+  left: 0;
+  right: 0;
+  top: 46.7%;          /* = 30% + 16.7%，即相对上移方案下调 1/6 容器高度 */
+  z-index: 2;
+  transform: translateY(-50%);
 }
 /* v2.38 V38-09：炉体三档明暗随火候，平滑过渡；只读 data-heat，不改火焰配色（相冲红仍由 .flame-clash 决定） */
 .alchemy-furnace .furnace-layer,
@@ -105,21 +88,6 @@
 .alchemy-furnace[data-heat="fierce"] .furnace-layer,
 .alchemy-furnace[data-heat="fierce"] > img:first-child { filter: brightness(1.12) saturate(1.08); }
 
-/* 投料位移：药材图标从药材架飞向炉口 */
-.herb-flying {
-  position: fixed;
-  z-index: 140;
-  pointer-events: none;
-  width: 28px;
-  height: 28px;
-  object-fit: contain;
-  animation: herbFly .45s var(--ease-out) 1 forwards;
-}
-@keyframes herbFly {
-  0% { opacity: .95; transform: translate(0, 0) scale(1); }
-  70% { opacity: .9; }
-  100% { opacity: 0; transform: translate(var(--fx, 0px), var(--fy, 0px)) scale(.45); }
-}
 /* 开炉光效分级：1~2 灰烟 / 3~4 白光 / 5 金光 / 6 绝世 + 屏幕微震 */
 .reveal-fail { animation: revealSmoke .9s ease-out 1; }
 .reveal-low { animation: revealSmoke .9s ease-out 1; }
@@ -213,31 +181,15 @@
   color: var(--ink-soft);
   margin-left: 6px;
 }
-/* v2.36：账房算盘由 emoji 换成本地 MiniMax 精细图（ui_* 128×128 RGBA） */
-.wp-zone-ledger { width: 17px; height: 17px; flex: none; object-fit: contain; vertical-align: -3px; }
+/* v2.49 V49-03：账房栏已删，.wp-zone-ledger 同步移除 */
 
 /* ---------------------------------------------------------------
-   6. V32-18 事件场景图标与结果反馈
+   6. 事件选项精细图标与结果反馈
+   v2.48 V48-06：删掉 V32-18 的场景 emoji/色块（场景由顶部逐事件插画承担），
+   选项 emoji 💰🗡📜🙏 换成 ui_opt_* 精细图（AssetImage 加载）。
    --------------------------------------------------------------- */
-.event-scene {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-.event-scene-icon { font-size: 30px; line-height: 1; }
-.event-scene-block {
-  width: 46px;
-  height: 46px;
-  border-radius: 3px;
-  border: 1px solid rgba(0, 0, 0, .12);
-}
-.event-scene-block.blue { background: linear-gradient(150deg, #4a6f8f, #2d4a63); }
-.event-scene-block.red { background: linear-gradient(150deg, #a5503f, #6f2f26); }
-.event-scene-block.purple { background: linear-gradient(150deg, #6f5a8c, #413252); }
-.event-scene-block.green { background: linear-gradient(150deg, #5a8060, #33513c); }
-.event-scene-block.neutral { background: linear-gradient(150deg, #9a9787, #6d6a5d); }
-.event-opt-icon { margin-right: 6px; opacity: .85; }
+/* v2.48 V48-06：选项精细小图标 */
+.event-opt-icon { width: 18px; height: 18px; margin-right: 6px; opacity: .9; object-fit: contain; vertical-align: -3px; }
 .event-result-good { animation: resultGood .55s var(--ease-out) 1; }
 .event-result-bad { animation: resultBad .55s var(--ease-out) 1; }
 @keyframes resultGood {
@@ -329,8 +281,6 @@
    降级只停动画与过渡，数字 / 文字 / 明细 / 按钮一律保留。 */
 @media (max-width: 900px) {
   .res-changed, .res-up, .res-down, .karma-shake,
-  .alchemy-furnace .flame,
-  .herb-flying,
   .reveal-fail, .reveal-low, .reveal-mid, .reveal-gold, .reveal-peerless,
   .screen-shake,
   .assistant-shake, .assistant-tilt, .assistant-typing::after,
@@ -343,8 +293,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .res-changed, .res-up, .res-down, .karma-shake,
-  .alchemy-furnace .flame,
-  .herb-flying,
   .reveal-fail, .reveal-low, .reveal-mid, .reveal-gold, .reveal-peerless,
   .screen-shake,
   .assistant-shake, .assistant-tilt, .assistant-typing::after,
@@ -356,22 +304,10 @@
 }
 
 /* ---------------------------------------------------------------
-   9. v2.36 V36-08：炼丹演出的静态回退与丹药旋转入场
-   --------------------------------------------------------------- */
-/* 关闭动效时炉火不再消失，用同一形状的静态图示占位；只读高度仍随火候档位变化。 */
-.alchemy-furnace .flame-static {
-  position: absolute;
-  left: 50%;
-  bottom: 8%;
-  width: 34px;
-  margin-left: -17px;
-  height: var(--flame-h, 44px);
-  border-radius: 50% 50% 42% 42%;
-  background: radial-gradient(ellipse at 50% 78%, #f6e2b4 0%, #e0a758 46%, rgba(176, 139, 62, 0) 78%);
-  opacity: .78;
-  pointer-events: none;
-}
-/* v2.26 承诺过的「丹药旋转出现」，只对结果弹窗的丹药图标生效。 */
+   9. v2.26 丹药旋转入场（只作用于结果弹窗）
+   ---------------------------------------------------------------
+   v2.42：原静态炉火图示随旧炉区一并撤除；关动画时 FurnaceStage 直接落终态。 */
+
 .reveal-spin {
   display: inline-block;
   animation: revealSpin .8s ease-out both;
@@ -388,40 +324,8 @@
 }
 
 /* ---------------------------------------------------------------
-   10. v2.38 V38-10：开炉演出（静场 → 掀盖 → 出炉），只作用于炉上，
-       不改结算窗内 reveal-* 动画。降级由 §8 统一 @media 覆盖。
+   10. v2.42：原「静场 → 掀盖 → 出炉」炉上演出已整体回迁到 FurnaceStage。
+       合盖晃动 / 炼制 2s / 开盖出丹 / 失败浓烟都由 alchemy-scene.css 承担，
+       这里不再保留旧 .furnace-lid / .opening-reveal 规则。
+       结算窗内的 reveal-* 与 reveal-spin 动画不受影响。
    --------------------------------------------------------------- */
-.alchemy-furnace.stage-quiet .flame,
-.alchemy-furnace.stage-open .flame,
-.alchemy-furnace.stage-rise .flame { opacity: .18; filter: grayscale(.6); }
-/* 掀盖：炉盖层上抬后仰 30°（V38-08 投料小开 + V38-10 开炉大开） */
-.alchemy-furnace.stage-open .furnace-lid,
-.alchemy-furnace.stage-rise .furnace-lid { transform: translateY(-26px) rotate(-30deg) scale(1.02); }
-.alchemy-furnace.lid-open .furnace-lid { transform: translateY(-14px) rotate(-14deg); }
-.opening-reveal {
-  position: absolute; left: 50%; top: 38%;
-  width: 30px; height: 30px; margin-left: -15px; border-radius: 50%;
-  pointer-events: none; z-index: 4;
-  animation: openingRise .9s ease-out both;
-}
-.opening-reveal.q1, .opening-reveal.q2 { background: radial-gradient(circle, #cbd0cc 0%, rgba(160,165,160,0) 72%); }
-.opening-reveal.q3, .opening-reveal.q4 { background: radial-gradient(circle, #fff7e2 0%, rgba(230,220,180,0) 72%); box-shadow: 0 0 16px rgba(255,240,200,.6); }
-.opening-reveal.q5 { background: radial-gradient(circle, #ffe9a8 0%, rgba(240,200,90,0) 74%); box-shadow: 0 0 26px rgba(255,215,110,.85); }
-.opening-reveal.q6 { background: radial-gradient(circle, #fff3c4 0%, rgba(255,220,120,0) 76%); box-shadow: 0 0 36px rgba(255,225,140,1); }
-.opening-reveal.opening-fail { background: radial-gradient(circle, #9a9a94 0%, rgba(120,120,115,0) 72%); }
-@keyframes openingRise {
-  from { opacity: 0; transform: translateY(24px) scale(.6); }
-  to   { opacity: 1; transform: translateY(-60px) scale(1.1); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .opening-reveal { animation: none !important; }
-  .alchemy-furnace.stage-open .furnace-lid,
-  .alchemy-furnace.stage-rise .furnace-lid,
-  .alchemy-furnace.lid-open .furnace-lid { transform: none !important; }
-}
-@media (max-width: 900px) {
-  .opening-reveal { animation: none !important; }
-  .alchemy-furnace.stage-open .furnace-lid,
-  .alchemy-furnace.stage-rise .furnace-lid,
-  .alchemy-furnace.lid-open .furnace-lid { transform: none !important; }
-}

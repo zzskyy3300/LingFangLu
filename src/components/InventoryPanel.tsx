@@ -88,7 +88,7 @@ export function InventoryPanel({ state, onDispatch, onCancel, onBack }: Props) {
               <div className={`card card-with-avatar${inTransit ? ' contract-in-transit' : ''}`} key={c.id}
                 style={{ marginBottom: 8, borderColor: selected.includes(c.id) ? 'var(--gold)' : undefined }}>
                 <AssetImage name={buyerImageName(c.faction)} className="buyer-avatar" alt="买家" />
-                <div>
+                <div className="contract-info">
                 <div className="title">
                   <label style={{ cursor: inTransit ? 'not-allowed' : 'pointer' }}>
                     <input type="checkbox" checked={selected.includes(c.id)}
@@ -140,6 +140,10 @@ export function InventoryPanel({ state, onDispatch, onCancel, onBack }: Props) {
                     onClick={() => onCancel(c.id)}>撤令</button>
                 </div>
                 </div>
+                {/* v2.39 V39-01：求购丹药图放在卡片右端留白，不叠品阶框、不撑高卡片 */}
+                <span className="contract-demand-icon" title={`求购：${getProductDef(c.requiredProduct).name}`}>
+                  <ProductIcon productId={c.requiredProduct} size={42} showFrame={false} />
+                </span>
               </div>
             );
           })}

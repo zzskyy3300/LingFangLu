@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { AssetImage } from './AssetImage';
-import { sealName } from '../engine/assetNames';
+import { sealName, titleWordmarkName } from '../engine/assetNames';
 import { monthLabel } from '../engine/data';
-import { saveDir, openSaveFolder, saveAvailable } from '../engine/saveStore';
+import { endingDisplayName } from '../engine/endings';
 import type { SaveSlotInfo, EndingSnapshotInfo } from '../types/game';
 
 interface Props {
@@ -14,7 +14,7 @@ interface Props {
   onLoadSnapshot: (slot: number) => void;
   onContinue: () => void;
   onLore: () => void;
-  onDebug: () => void;
+  onExit: () => void;
 }
 
 const phaseLabel: Record<string, string> = {
@@ -25,10 +25,10 @@ const phaseLabel: Record<string, string> = {
   office: '仙盟任职'
 };
 
-function slotText(s: SaveSlotInfo): string {
+function slotText(s: SaveSlotInfo, showAutoLabel = true): string {
   if (!s.month) return '无存档';
-  const ending = s.ending ? ` · 结局 ${s.ending}` : '';
-  const base = `${s.isAuto ? '每月自动 · ' : ''}${monthLabel(s.month)} · 第${s.act}幕${s.stageName ? `（${s.stageName}）` : ''} · ${phaseLabel[s.phase] ?? s.phase}${ending}`;
+  const ending = s.ending ? ` · 结局 ${endingDisplayName(s.ending)}` : '';
+  const base = `${s.isAuto && showAutoLabel ? '跨月快照 · ' : ''}${monthLabel(s.month)} · 第${s.act}幕${s.stageName ? `（${s.stageName}）` : ''} · ${phaseLabel[s.phase] ?? s.phase}${ending}`;
   // v2.21 CR-04 / v2.22：游戏内存档日 + 真实保存时间；旧档补记时间会标注「首次识别」
   const day = s.saveDay ? ` · 存档第${s.saveDay}天` : '';
   const time = s.savedAt
@@ -38,13 +38,20 @@ function slotText(s: SaveSlotInfo): string {
   return base + day + time + origin;
 }
 
-export function TitleScreen({ slots, endingSnapshots, lastSlot, onNew, onLoad, onLoadSnapshot, onContinue, onLore, onDebug }: Props) {
+export function TitleScreen({ slots, endingSnapshots, lastSlot, onNew, onLoad, onLoadSnapshot, onContinue, onLore, onExit }: Props) {
   const [panel, setPanel] = useState<'main' | 'new' | 'load' | 'snapshot'>('main');
   const [pendingSlot, setPendingSlot] = useState<number | null>(null);
   const last = slots.find(s => s.slot === lastSlot && s.month > 0);
-  // v2.21 CR-01：槽 1 空且其他槽也空 → 直接开槽 1；否则进入选槽界面
+  // v2.44 V44-08：手动槽与自动槽分离；只显示「有档手动槽 + 一个末尾新空槽」，无中间空档
+  const manualSlots = slots.filter(s => !s.isAuto);
+  const autoSlot = slots.find(s => s.isAuto) ?? null;
+  const shownSlots = [
+    ...manualSlots.filter(s => s.month > 0),
+    ...manualSlots.filter(s => s.month === 0).slice(0, 1)
+  ];
+  // v2.21 CR-01：无任一手动槽有档 → 直接开槽 1；否则进入选槽界面（v2.44 放宽，不再只判槽 1~5）
   const startNew = () => {
-    const anySave = slots.some(s => s.slot <= 5 && s.month > 0);
+    const anySave = manualSlots.some(s => s.month > 0);
     if (!anySave) { onNew(1); return; }
     setPendingSlot(null);
     setPanel('new');
@@ -55,16 +62,17 @@ export function TitleScreen({ slots, endingSnapshots, lastSlot, onNew, onLoad, o
       {/* v2.27：不再自铺一张 18% 透明度的背景，改由 SceneBackdrop 铺满整屏 */}
       <div className="content">
         <div className="title-title-wrap">
-          <h1>散修灵坊录</h1>
+          {/* v2.44 V44-10：标题由文字改为毛笔字图片（964×215，含米白描边），1:1 渲染 */}
+          <AssetImage name={titleWordmarkName()} className="title-wordmark" alt="散修灵坊录" />
           <AssetImage name={sealName('lingfang')} className="title-seal" alt="" />
         </div>
         <div className="version-line">V{__APP_VERSION__}</div>
-        <div className="subtitle">流程验证版 · 因果簿第一行</div>
+        <div className="subtitle">预览版</div>
 
         {panel === 'main' && (
           <div className="buttons">
             {last && (
-              <button onClick={onContinue}>继续上次进度（槽位{lastSlot} · {monthLabel(last.month)} · 第{last.act}幕）</button>
+              <button onClick={onContinue}>继续上次进度</button>
             )}
             <button data-testid="title-new-game" onClick={startNew}>新开一局</button>
             <button className="ghost" onClick={() => setPanel('load')}>读档</button>
@@ -72,20 +80,29 @@ export function TitleScreen({ slots, endingSnapshots, lastSlot, onNew, onLoad, o
               <button className="ghost" onClick={() => setPanel('snapshot')}>结局快照</button>
             )}
             <button className="ghost" onClick={onLore}>背景故事</button>
+            {/* v2.44 V44-07：首页退出游戏按钮；首页不加 ×，游戏内顶栏 gib-close × 原样保留 */}
+            <button className="danger" data-testid="title-exit" onClick={onExit}>退出游戏</button>
           </div>
         )}
 
         {panel === 'new' && (
           <div className="slot-panel">
             <h3>选择存档槽位（会覆盖该槽旧档）</h3>
-            {slots.map(s => (
-              <button key={s.slot} data-testid={`new-slot-${s.slot}`}
-                className={`slot-row ${pendingSlot === s.slot ? 'active' : ''} ${s.isAuto ? 'slot-auto' : ''}`}
-                disabled={s.isAuto || s.slot === 6}
-                onClick={() => setPendingSlot(s.slot)}>
-                <b>槽位 {s.slot}{s.isAuto ? '（每月自动）' : ''}</b> · {slotText(s)}
-              </button>
-            ))}
+            <div className="slot-scroll">
+              {shownSlots.map(s => (
+                <button key={s.slot} data-testid={`new-slot-${s.slot}`}
+                  className={`slot-row ${pendingSlot === s.slot ? 'active' : ''}`}
+                  onClick={() => setPendingSlot(s.slot)}>
+                  <b>槽位 {s.slot}</b> · {slotText(s)}
+                </button>
+              ))}
+            </div>
+            {/* v2.44 V44-08：自动进度独立固定最底，不参与滚动、不在手动槽框内 */}
+            {autoSlot && <div className="auto-slot-dock">
+              <div className="slot-row slot-auto" data-testid="auto-slot-row">
+                <b>跨月快照 · 自动进度</b> · {slotText(autoSlot, false)}
+              </div>
+            </div>}
             <div className="buttons">
               <button disabled={pendingSlot === null}
                 onClick={() => { if (pendingSlot !== null) onNew(pendingSlot); }}>
@@ -99,13 +116,22 @@ export function TitleScreen({ slots, endingSnapshots, lastSlot, onNew, onLoad, o
         {panel === 'load' && (
           <div className="slot-panel">
             <h3>读取进度</h3>
-            {slots.map(s => (
-              <button key={s.slot} data-testid={`load-slot-${s.slot}`}
-                className={`slot-row ${s.isAuto ? 'slot-auto' : ''}`}
-                disabled={!s.month} onClick={() => onLoad(s.slot)}>
-                <b>槽位 {s.slot}{s.isAuto ? '（每月自动）' : ''}</b> · {slotText(s)}
+            <div className="slot-scroll">
+              {shownSlots.map(s => (
+                <button key={s.slot} data-testid={`load-slot-${s.slot}`}
+                  className="slot-row"
+                  disabled={!s.month} onClick={() => onLoad(s.slot)}>
+                  <b>槽位 {s.slot}</b> · {slotText(s)}
+                </button>
+              ))}
+            </div>
+            {/* v2.44 V44-08：自动进度独立固定最底，可点击读取自动槽 */}
+            {autoSlot && <div className="auto-slot-dock">
+              <button className="slot-row slot-auto" data-testid="auto-slot-row"
+                disabled={!autoSlot.month} onClick={() => onLoad(autoSlot.slot)}>
+                <b>跨月快照 · 自动进度</b> · {slotText(autoSlot, false)}
               </button>
-            ))}
+            </div>}
             <div className="buttons">
               <button className="ghost" onClick={() => setPanel('main')}>返回</button>
             </div>
@@ -114,10 +140,10 @@ export function TitleScreen({ slots, endingSnapshots, lastSlot, onNew, onLoad, o
 
         {panel === 'snapshot' && (
           <div className="slot-panel">
-            <h3>结局快照（只看结局时刻，不影响进度存档）</h3>
+            <h3>结局存档（只读）</h3>
             {endingSnapshots.map(s => (
-              <button key={s.slot} className="slot-row" onClick={() => onLoadSnapshot(s.slot)}>
-                <b>槽位 {s.slot}</b> · 结局 {s.ending} · {monthLabel(s.month)} · 功德 {s.merit} · 业障 {s.karma}
+              <button key={s.slot} data-testid={`snapshot-slot-${s.slot}`} className="slot-row" onClick={() => onLoadSnapshot(s.slot)}>
+                <b>槽位 {s.slot}</b> · 结局 {endingDisplayName(s.ending)} · {monthLabel(s.month)} · 阶段 {s.stage} · 功德 {s.merit} · 业障 {s.karma} · {s.savedAt} · <em>只读</em>
               </button>
             ))}
             <div className="buttons">
@@ -126,27 +152,7 @@ export function TitleScreen({ slots, endingSnapshots, lastSlot, onNew, onLoad, o
           </div>
         )}
 
-        <p className="muted title-note" style={{ marginTop: 18 }}>
-          五个手动存档位 + 一个每月自动存档位；退出游戏或回主菜单会自动存到当前槽位。
-        </p>
-        {/* v2.38 V38-15：存档目录路径与打开入口；浏览器预览无桥时显示提示 */}
-        {saveAvailable() ? (
-          <>
-            <p className="muted title-note" style={{ marginTop: 10 }} data-testid="title-save-dir">
-              存档目录：{saveDir()}
-            </p>
-            <button className="ghost small" style={{ marginTop: 6 }} data-testid="title-open-save-dir"
-              onClick={openSaveFolder}>打开存档文件夹</button>
-          </>
-        ) : (
-          <p className="muted title-note" style={{ marginTop: 10 }}>
-            浏览器预览：存档仍在浏览器本地（打开文件夹仅在打包版可用）。
-          </p>
-        )}
-        <button className="ghost small" style={{ marginTop: 16 }} onClick={onDebug}>调试面板</button>
-        <p className="muted title-note" style={{ marginTop: 28 }}>
-          无固定月数 · 阶段推进 · 五幕 · 四结局
-        </p>
+        {/* v2.50 预览版 P-V01/P-V06：首页调试与打开存档目录入口均不渲染；版权行保留 */}
         {/* v2.27：版权与制作方从主视觉区移到页脚，主菜单只留标题与操作 */}
         <p className="copyright">
           © ZS. All Rights Reserved. Developed with WorkBuddy.

@@ -26,7 +26,7 @@ const ok = (cond, msg) => {
     outfile,
     logLevel: 'silent'
   });
-  const { reducer, initialGameState, SAVE_KEY, SLOT_KEY, ENDING_KEY, migrateLegacySave, listSlots, listEndingSnapshots, lastSlot } = await import('file://' + outfile.replace(/\\/g, '/'));
+  const { reducer, initialGameState, SAVE_KEY, SLOT_KEY, ENDING_KEY, migrateLegacySave, listSlots, listEndingSnapshots, lastSlot, saveAutoSlot } = await import('file://' + outfile.replace(/\\/g, '/'));
 
   console.log('=== v1.06 端到端流程测试 ===\n');
   let s = initialGameState();
@@ -35,7 +35,7 @@ const ok = (cond, msg) => {
   s = reducer(s, { type: 'NEW_GAME' });
   s = reducer(s, { type: 'START_PLAY' });
   ok(s.phase === 'playing' && s.contracts.length === 15, `进入账房并生成 ${s.contracts.length} 份契约`);
-  ok(s.day >= 1 && s.version === '2.38', '30 天制 day 字段与版本 2.38 正常');
+  ok(s.day >= 1 && s.version === '2.50', '30 天制 day 字段与版本 2.50 正常');
 
   // 三步炼丹：回气丹 = 紫霄芝×2 + 固元参×1 / 甘露根×1 + 云苓×1 / 太阴凝露×1，中火
   const before = { ...s.inventory };
@@ -227,12 +227,12 @@ const ok = (cond, msg) => {
     formation: [{ index: 0, element: 'wood', componentId: 'C_WOOD_PLOT' }],
     evidence: [], flags: { seed: 20261124 }, ending: null, log: []
   };
-  // 模拟真实启动：清空槽位 → 旧单键存档迁移到槽位1 → 从槽位读档
+  // v2.50 预览版 P-V17：浏览器侧旧档不再回迁；直接把旧格式档放进槽 1，验证读档时的字段补齐
   delete mockStorage[SLOT_KEY(1)]; delete mockStorage[SLOT_KEY(2)]; delete mockStorage[SLOT_KEY(3)];
   mockStorage[SAVE_KEY] = JSON.stringify(oldSave);
-  migrateLegacySave();
+  mockStorage[SLOT_KEY(1)] = JSON.stringify(oldSave);
   s = reducer(s, { type: 'LOAD_GAME' });
-  ok(s.version === '2.38' && !s.formation, 'v2.8 旧存档迁移：版本升级为 2.38 且删除 formation');
+  ok(s.version === '2.50' && !s.formation, 'v2.8 旧存档迁移：版本升级为 2.50 且删除 formation');
   ok(Array.isArray(s.alchemyLog) && s.alchemyLog.length === 0, 'v2.3 旧档迁移：补齐炼丹日志');
   ok(s.tianShi === '骄阳灼灵', 'v2.3 旧档迁移：五行天时换算为天气词');
   ok(Object.keys(s.inventory).length === 12 && !!s.brew, '旧存档迁移：补齐 12 味药材与 brew');
@@ -248,7 +248,7 @@ const ok = (cond, msg) => {
   console.log('\nv2.0 端到端流程');
   s = reducer(s, { type: 'NEW_GAME' });
   s = reducer(s, { type: 'START_PLAY' });
-  ok(s.version === '2.38' && s.visitorOrders.length > 0, '新档生成访客订单并初始化 v2.37 状态');
+  ok(s.version === '2.50' && s.visitorOrders.length > 0, '新档生成访客订单并初始化 v2.50 状态');
   ok(s.reputationBoard.length === 10, '本地声望榜初始化 10 条');
   // v2.3.4：新开局无弟子；第 2 幕解锁后可招人
   ok(s.disciples.length === 0, 'v2.3.4 新开局：门下无弟子');
@@ -750,6 +750,9 @@ const ok = (cond, msg) => {
       }
     });
     const clean0 = s.resources.clean;
+    // v2.47 V47-06：采购动作改为按天执行，分成在动作发生当天累积、账期扣完即清零，
+    // 因此必须在账期到来之前捕获分成快照。
+    let shareBeforeAudit = 0;
     // 逐日推进到月末（清事件挂起，避免静修被途中事件打断）
     for (let i = 0; i < 40; i++) {
       s = reducer(s, {
@@ -762,20 +765,23 @@ const ok = (cond, msg) => {
         }
       });
       const m0 = s.month;
+      const sh = s.flags.pendingTrusteeShare ?? {};
+      if ((sh.purchase ?? 0) > 0) shareBeforeAudit = sh.purchase;
       s = reducer(s, { type: 'REST_DAYS', days: 1, toMonthEnd: false });
       if (s.month !== m0) break;
     }
     const feeEntry = (s.monthLog ?? []).find(e => e.title === '月初账期');
     const feeText = feeEntry?.result ?? '';
     const fee = Number((feeText.match(/香火 -(\d+)/) ?? [])[1] ?? 0);
+    // v2.47 V47-06：动作改到本月各天执行后，分成属于本月产出，本月账期一并扣除
+    const trusteePart = Number((feeText.match(/托管 (\d+)/) ?? [])[1] ?? 0);
     ok(s.month === 2, 'v2.32 V32-07：托管整月推进到第 2 月（账期已跑）');
-    ok(fee === 80,
-      `v2.32 V32-07：整月只扣一次托管月费（80），未叠加弟子 salary 20（${feeText || '无账期记录'}）`);
+    ok(trusteePart === 40,
+      `V43-19：整月只扣一次托管月费（采购 40），未叠加弟子 salary 20（${feeText || '无账期记录'}）`);
     ok(s.resources.clean === clean0 - fee && s.resources.clean > 0,
       `v2.32 V32-07：整月净现金流不为负（香火 ${clean0} → ${s.resources.clean}，支出 ${fee}）`);
-    const share = s.flags.pendingTrusteeShare ?? {};
-    ok((share.purchase ?? 0) > 0,
-      `v2.32 V32-07：分成随实际产出浮动（采购分成 ${(share.purchase ?? 0).toFixed(2)} = 成功次数 × 药材成本 × 5%）`);
+    ok(shareBeforeAudit > 0,
+      `v2.32 V32-07：分成随实际产出浮动（采购分成 ${shareBeforeAudit.toFixed(2)} = 成功次数 × 药材成本 × 5%）`);
     ok(Object.values(s.inventory).some(v => (v ?? 0) > 0),
       'v2.32 V32-07：托管采购有真实产出入库');
   }
@@ -837,6 +843,81 @@ const ok = (cond, msg) => {
     const dismissed = reducer(after, { type: 'DISMISS_JOURNEY_RESULT' });
     ok(!dismissed.flags.pendingJourneyResult?.length,
       'V33-07：「继续」关闭后结果清空');
+  }
+
+  // ===== v2.39 V39-02~28：阻断性修复与交叉场景 =====
+  {
+    const b = reducer(initialGameState(), { type: 'NEW_GAME' });
+    const ready = reducer(b, { type: 'DEBUG_SET', patch: {
+      phase: 'playing', month: 5,
+      stats: { fulfilledTotal: 20, cleanLifetime: 2000 },
+      resources: { ...b.resources, merit: 500 }, factions: { ...b.factions, sect: 90 },
+      evidence: ['E01']
+    } });
+    let held = reducer(ready, { type: 'HOLD_STAGE' });
+    for (let i = 0; i < 3; i++) held = reducer(held, { type: 'RUN_AUDIT' });
+    ok(!!held.flags.pendingStage, 'V39-02：暂缓满 3 个月自动重开阶段弹窗');
+    const advanced = reducer(held, { type: 'ADVANCE_STAGE' });
+    ok(advanced.stage === 2 && !advanced.stageHold, 'V39-02：推进后暂缓标记解除');
+  }
+  {
+    const b = reducer(initialGameState(), { type: 'NEW_GAME' });
+    const ct = { id: 'CT_V39', title: '在途测试榜文', faction: 'guild', requiredProduct: 'P01',
+      minQuality: 3, quantity: 1, dueMonth: 1, rewardTainted: 200, karmaGain: 0,
+      requiredRank: 1, status: 'accepted', preferredEffects: ['qingxin'], loyal: false };
+    const st = reducer(b, { type: 'DEBUG_SET', patch: {
+      phase: 'playing', month: 2, reputation: 0, monthlyMeritGain: 100,
+      contracts: [ct], shipments: [{ id: 'SH_V39', contractId: 'CT_V39', contractIds: ['CT_V39'],
+        courier: 'paper', route: 'long', productIds: ['P01'], departDay: 1, totalDays: 20,
+        elapsedDays: 0, presetSuccess: true, pendingEvent: null,
+        payloads: [{ productId: 'P01', quality: 5, effects: ['hanye'], qty: 1 }] }]
+    } });
+    const audited = reducer(st, { type: 'RUN_AUDIT' });
+    ok(audited.reputation === 0 && audited.contracts[0].status === 'accepted',
+      'V39-03：在途契约跨月不被判逾期');
+    const arrived = reducer(audited, { type: 'RESOLVE_ARRIVAL', shipmentId: 'SH_V39' });
+    ok(arrived.contracts[0].status === 'done' && arrived.reputation === -5,
+      'V39-03：抵达只吃一次逾期折价罚，不再货钱两空');
+  }
+  {
+    const b = reducer(initialGameState(), { type: 'NEW_GAME' });
+    const mk = id => ({ id, title: id, faction: 'guild', requiredProduct: 'P01', minQuality: 3,
+      quantity: 1, dueMonth: 3, rewardTainted: 200, karmaGain: 0, requiredRank: 1,
+      status: 'accepted', preferredEffects: [], loyal: false });
+    const st = reducer(b, { type: 'DEBUG_SET', patch: {
+      phase: 'playing', reputation: 0,
+      factions: { ...b.factions, alliance: 80 },
+      flags: { ...b.flags, allianceWitnessUsedThisMonth: false },
+      stats: { ...b.stats, fulfilledTotal: 0 },
+      contracts: [mk('E1'), mk('E2'), mk('E3')],
+      shipments: [{ id: 'SH_V39B', contractId: 'E1', contractIds: ['E1', 'E2', 'E3'],
+        courier: 'paper', route: 'short', productIds: ['P01', 'P01', 'P01'], departDay: 1,
+        totalDays: 3, elapsedDays: 0, presetSuccess: false, pendingEvent: null,
+        payloads: [{ productId: 'P01', quality: 5, effects: ['hanye'], qty: 3 }] }]
+    } });
+    const done = reducer(st, { type: 'RESOLVE_ARRIVAL', shipmentId: 'SH_V39B' });
+    ok(done.contracts.every(c => c.status === 'done') && done.stats.fulfilledTotal === 3,
+      'V39-04：批量救场三份逐份结算');
+  }
+  {
+    const st = reducer(initialGameState(), { type: 'NEW_GAME' });
+    const marker = JSON.stringify({ version: '2.39', marker: 'manual-slot' });
+    mockStorage[SAVE_KEY] = marker;
+    saveAutoSlot(st);
+    ok(mockStorage[SAVE_KEY] === marker, 'V39-16：自动槽不再覆盖 legacy 存档键');
+  }
+  {
+    const b = reducer(initialGameState(), { type: 'NEW_GAME' });
+    const st = reducer(b, { type: 'DEBUG_SET', patch: {
+      phase: 'playing', stage: 2,
+      resources: { ...b.resources, clean: 0 },
+      disciples: [{ id: 'D1', name: '甲', affinity: 'wood', salary: 10, hired: true, rank: 1 }],
+      trusteeship: [{ discipleId: 'D1', kind: 'brew', pref: {}, sprite: '灵仆', lastTarget: '',
+        task: { label: '空闲', etaDays: 0, status: '空闲' }, recentFail: '' }]
+    } });
+    const audited = reducer(st, { type: 'RUN_AUDIT' });
+    ok(String(audited.flags.pendingReliefAtAudit ?? '').includes('救济'),
+      'V39-21：托管救济写标记，账期弹窗可读');
   }
 
   fs.unlinkSync(outfile);

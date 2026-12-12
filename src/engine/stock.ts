@@ -25,8 +25,15 @@ export interface StockAllocation {
   ok: boolean;
   /** 实际分配到的每一堆（不足时不完整，不可用于扣货） */
   slices: StockSlice[];
+  /** v2.39 V39-05：按需求顺序分组的分配结果，一一对应该次发货的契约 */
+  groups?: StockSlice[][];
   /** 缺口说明（ok=false 时给出） */
   gap?: string;
+}
+
+/** v2.39 V39-14：成品归堆键含词条签名，避免同品不同词条被合并丢失 */
+export function productStackKey(id: string, quality: Quality, effects: string[]): string {
+  return `${id}|${quality}|${[...effects].sort().join(',')}`;
 }
 
 /** v2.24：所有满足「同 ID + 品质达标」的成品堆，按品质从高到低 */
@@ -47,7 +54,7 @@ export function describeAvailable(
   const parts = qualifyingStacks(state, productId, minQuality)
     .map(p => ({
       quality: p.quality,
-      qty: pool ? (pool.get(`${p.id}|${p.quality}`) ?? 0) : p.quantity
+      qty: pool ? (pool.get(productStackKey(p.id, p.quality, p.effects)) ?? 0) : p.quantity
     }))
     .filter(x => x.qty > 0)
     .map(x => `${qualityName(x.quality)}×${x.qty}`);
@@ -63,21 +70,25 @@ export function describeAvailable(
 export function allocateStacks(state: GameState, demands: StockDemand[]): StockAllocation {
   const pool = new Map<string, number>();
   for (const p of state.products) {
-    if (p.quantity > 0) pool.set(`${p.id}|${p.quality}`, p.quantity);
+    if (p.quantity > 0) pool.set(productStackKey(p.id, p.quality, p.effects), p.quantity);
   }
   const slices: StockSlice[] = [];
+  const groups: StockSlice[][] = [];
   for (const d of demands) {
     const stacks = qualifyingStacks(state, d.productId, d.minQuality);
+    const group: StockSlice[] = [];
     let need = d.qty;
     for (const st of stacks) {
       if (need <= 0) break;
-      const key = `${st.id}|${st.quality}`;
+      const key = productStackKey(st.id, st.quality, st.effects);
       const left = pool.get(key) ?? 0;
       if (left <= 0) continue;
       const take = Math.min(left, need);
       pool.set(key, left - take);
       need -= take;
-      slices.push({ productId: st.id, quality: st.quality, qty: take, effects: [...st.effects] });
+      const slice: StockSlice = { productId: st.id, quality: st.quality, qty: take, effects: [...st.effects] };
+      slices.push(slice);
+      group.push(slice);
     }
     if (need > 0) {
       const name = d.label ?? getProductDef(d.productId).name;
@@ -88,8 +99,9 @@ export function allocateStacks(state: GameState, demands: StockDemand[]): StockA
         gap: `库存不足：需 ${name}×${d.qty}（品质≥${qualityName(d.minQuality)}），现有 ${have}`
       };
     }
+    groups.push(group);
   }
-  return { ok: true, slices };
+  return { ok: true, slices, groups };
 }
 
 /** v2.24：把分配结果还原成「成品对象」，取该 ID 中品质最高的一堆（用于溢价词条判定） */
@@ -110,7 +122,8 @@ export function sliceProduct(slices: StockSlice[], productId: string): Product |
 export function mergeSlices(slices: StockSlice[]): StockSlice[] {
   const out: StockSlice[] = [];
   for (const s of slices) {
-    const hit = out.find(x => x.productId === s.productId && x.quality === s.quality);
+    const hit = out.find(x => productStackKey(x.productId, x.quality, x.effects)
+      === productStackKey(s.productId, s.quality, s.effects));
     if (hit) {
       hit.qty += s.qty;
     } else {

@@ -1,6 +1,6 @@
 {
   "name": "sanxiu-flow-prototype",
-  "version": "2.38",
+  "version": "2.50",
   "private": true,
   "description": "散修灵坊录 · 流程验证版",
   "main": "electron/main.cjs",
@@ -16,6 +16,7 @@
     "release": "npm run bump && npm run build:win",
     "build:win:zip": "npm run build && electron-builder --win --x64 --zip",
     "build:win:nsis": "npm run build && electron-builder --win --x64 --nsis",
+    "verify:v47": "node scripts/v47-engine-check.mjs && node scripts/v47-ui-check.mjs && node scripts/v47-slot-check.mjs",
     "audit:assets": "node scripts/asset-audit.mjs"
   },
   "dependencies": {
@@ -26,6 +27,7 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "0.21.5",
     "typescript": "^5.6.3",
     "vite": "^5.4.11",
     "electron": "^33.2.0",

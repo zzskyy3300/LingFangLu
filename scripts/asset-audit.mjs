@@ -11,6 +11,7 @@
 
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, extname, basename } from 'node:path';
+import { inflateSync } from 'node:zlib';
 
 const root = process.cwd();
 const FINAL = join(root, 'public', 'assets', 'final');
@@ -118,6 +119,9 @@ const EXPAND = {
   // 不补这两条 EXPAND 就会判成"无法穷举模板前缀"，22 张图永远算待接线。
   'buyer_portrait_': () => readJson('clients.json').map(c => `buyer_portrait_${c.id}.png`),
   'audit_scene_': () => [1, 2, 3, 4].map(i => `audit_scene_0${i}.png`),
+  // v2.48 V48-06：5 张事件选项精细图标（optionIconName 模板拼名）。
+  // 不补这条 EXPAND 会被判"无法穷举前缀"，5 张全进 PENDING（v2.33 起 PENDING 必须为空）。
+  'ui_opt_': () => ['trade', 'force', 'doc', 'aid', 'generic'].map(s => `ui_opt_${s}.png`),
 };
 
 const expanded = new Set();
@@ -212,6 +216,108 @@ for (const n of finalNames) {
   // 背景类（bg_ / dock_）本就是满幅不透明图，不要求 alpha 通道
 }
 
+// ---------- 5b. 立绘 alpha 主体孔洞检测（v2.43 V43-06） ----------
+// 历史坑：旧抠图脚本的 (sat<=30)&(mx>=150) 分支把肤色/白袍判成纸底，
+// 泛洪从四边沿 1px 细缝爬进人物内部，RGB 保留但 alpha=0，画面出现半透明孔洞。
+// 这里用与 tmp/recut_portraits.py 相同的口径：从四边泛洪标记「与边缘连通的透明区」
+// 视为正常背景；仍透明且不与边缘连通的像素才是主体内部孔洞。
+// 只查 final 交付立绘；placeholder 占位图不是抠图产物，不参与。
+function decodePngRgba(file) {
+  const b = readFileSync(file);
+  if (b.length < 33 || !(b[0] === 0x89 && b[1] === 0x50)) return null;
+  let pos = 8, w = 0, h = 0, depth = 0, ctype = 0, interlace = 0;
+  const chunks = [];
+  while (pos + 12 <= b.length) {
+    const len = b.readUInt32BE(pos);
+    const type = b.toString('ascii', pos + 4, pos + 8);
+    if (pos + 12 + len > b.length) return null;
+    if (type === 'IHDR') {
+      w = b.readUInt32BE(pos + 8); h = b.readUInt32BE(pos + 12);
+      depth = b[pos + 16]; ctype = b[pos + 17]; interlace = b[pos + 20];
+    } else if (type === 'IDAT') chunks.push(b.subarray(pos + 8, pos + 8 + len));
+    else if (type === 'IEND') break;
+    pos += 12 + len;
+  }
+  // 本库立绘均为 8bit RGBA、非隔行；遇到其他格式直接报不可检测，避免误判通过。
+  if (!w || !h || depth !== 8 || ctype !== 6 || interlace !== 0 || !chunks.length) return null;
+  const raw = inflateSync(Buffer.concat(chunks));
+  const stride = w * 4;
+  if (raw.length < h * (stride + 1)) return null;
+  const out = Buffer.alloc(h * stride);
+  const paeth = (a, b2, c) => {
+    const p = a + b2 - c;
+    const pa = Math.abs(p - a), pb = Math.abs(p - b2), pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : (pb <= pc ? b2 : c);
+  };
+  let p = 0;
+  for (let y = 0; y < h; y++) {
+    const ft = raw[p++];
+    const src = raw.subarray(p, p + stride); p += stride;
+    const dst = out.subarray(y * stride, (y + 1) * stride);
+    const up = y > 0 ? out.subarray((y - 1) * stride, y * stride) : null;
+    for (let i = 0; i < stride; i++) {
+      const a = i >= 4 ? dst[i - 4] : 0;
+      const upv = up ? up[i] : 0;
+      const c = up && i >= 4 ? up[i - 4] : 0;
+      let v = src[i];
+      if (ft === 1) v += a;
+      else if (ft === 2) v += upv;
+      else if (ft === 3) v += (a + upv) >> 1;
+      else if (ft === 4) v += paeth(a, upv, c);
+      else if (ft !== 0) return null;
+      dst[i] = v & 0xff;
+    }
+  }
+  return { w, h, data: out };
+}
+
+function centralHoleRatio(img) {
+  const { w, h, data } = img;
+  const n = w * h;
+  const trans = new Uint8Array(n);
+  for (let i = 0; i < n; i++) trans[i] = data[i * 4 + 3] < 40 ? 1 : 0;
+  const seen = new Uint8Array(n);
+  const q = new Int32Array(n);
+  let head = 0, tail = 0;
+  const push = idx => { if (trans[idx] && !seen[idx]) { seen[idx] = 1; q[tail++] = idx; } };
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+  while (head < tail) {
+    const idx = q[head++];
+    const y = Math.floor(idx / w), x = idx - y * w;
+    if (y > 0) push(idx - w);
+    if (y < h - 1) push(idx + w);
+    if (x > 0) push(idx - 1);
+    if (x < w - 1) push(idx + 1);
+  }
+  // 中心 60% 区域：主体所在范围，边缘正常透明不计入分母。
+  const x0 = Math.floor(w * 0.2), x1 = Math.ceil(w * 0.8);
+  const y0 = Math.floor(h * 0.2), y1 = Math.ceil(h * 0.8);
+  let holes = 0, total = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      total++;
+      const idx = y * w + x;
+      if (trans[idx] && !seen[idx]) holes++;
+    }
+  }
+  return total ? holes / total : 0;
+}
+
+const HOLE_LIMIT = 0.03;
+const portraitHoleErrors = [];
+const portraitHoleReport = [];
+for (const n of finalNames) {
+  if (!/^(buyer_portrait_|visitor_)/.test(n)) continue;
+  const img = decodePngRgba(join(FINAL, n));
+  if (!img) { portraitHoleErrors.push(`${n}: 非 8bit RGBA 非隔行 PNG，无法检测孔洞`); continue; }
+  const ratio = centralHoleRatio(img);
+  portraitHoleReport.push([n, ratio]);
+  if (ratio > HOLE_LIMIT) {
+    portraitHoleErrors.push(`${n}: 中心区主体透明孔洞 ${(ratio * 100).toFixed(2)}% > 3%`);
+  }
+}
+
 // ---------- 6. 报告 ----------
 const fail = [];
 const warn = [];
@@ -220,6 +326,7 @@ if (unused.length) fail.push(`零引用 ${unused.length} 张（不在 PENDING �
 if (missing.length) fail.push(`引用但缺文件 ${missing.length} 个`);
 if (onlyFinal.length || onlyPh.length) fail.push('final 与 placeholder 文件名集合不一致');
 if (specErrors.length) fail.push(`规格不符 ${specErrors.length} 项`);
+if (portraitHoleErrors.length) fail.push(`立绘主体孔洞 ${portraitHoleErrors.length} 张`);
 if (unexpandable.length) warn.push(`无法穷举的模板前缀：${unexpandable.join(', ')}`);
 
 const bar = '─'.repeat(64);
@@ -230,6 +337,10 @@ console.log(`源码引用  字面量 ${literalRefs.size} 个 / 模板前缀 ${te
   + (hasBareTemplate ? ' / 含无前缀模板' : ''));
 console.log(`目录      final ${finalNames.length} 张 / placeholder ${phNames.length} 张`);
 console.log(`分类      在用 ${used.length} / 待接线 ${pending.length} / 零引用 ${unused.length}`);
+if (portraitHoleReport.length) {
+  const worst = portraitHoleReport.reduce((a, b) => (b[1] > a[1] ? b : a));
+  console.log(`立绘孔洞  检测 ${portraitHoleReport.length} 张 / 上限 ${HOLE_LIMIT * 100}% / 最大 ${(worst[1] * 100).toFixed(2)}%（${worst[0]}）`);
+}
 if (process.argv.includes('--list')) {
   console.log(bar);
   console.log('在用清单：');
@@ -256,6 +367,10 @@ if (onlyPh.length) {
 if (specErrors.length) {
   console.log('✗ 规格不符：');
   specErrors.forEach(s => console.log('    ' + s));
+}
+if (portraitHoleErrors.length) {
+  console.log('✗ 立绘主体透明孔洞（RGB 保留、alpha 被误清）：');
+  portraitHoleErrors.forEach(s => console.log('    ' + s));
 }
 warn.forEach(w => console.log('! ' + w));
 if (pending.length) {

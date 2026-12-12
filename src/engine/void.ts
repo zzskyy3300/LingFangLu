@@ -35,7 +35,7 @@ export function voidTier(state: GameState): number {
 export function wellLevelOf(state: GameState): number {
   const flags = state.flags as Record<string, unknown> | undefined;
   const raw = Number(flags?.wishingWellLevel);
-  if (Number.isInteger(raw) && raw >= 0 && raw <= 3) return raw;
+  if (Number.isInteger(raw) && raw >= 0 && raw <= 5) return raw;
   return state.flags?.wishingWellBuilt === true ? 1 : 0;
 }
 

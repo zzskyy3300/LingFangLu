@@ -1,0 +1,53 @@
+{
+  "_meta": {
+    "source": "散修灵坊录_视频制作设计文档_V1.03 第9章风险#16 / 3.4.3 多音字表",
+    "purpose": "TTS 生成后逐句校对用；属制作期数据，不随游戏运行时加载。",
+    "format": "general 为全局固定读法；perLine 按 videoLines.json 的 id 精确标注易错字。",
+    "usage": "交给 CosyVoice3 / GPT-SoVITS 前按 pinyin 核对；若 TTS 支持拼音注入则直接注入，否则人工复听校验。"
+  },
+  "general": [
+    { "word": "坊市", "pinyin": "fang1 shi4", "note": "坊读 fāng，不读 fáng" },
+    { "word": "灵坊", "pinyin": "ling2 fang1", "note": "同上" },
+    { "word": "坊子", "pinyin": "fang1 zi5", "note": "同上" },
+    { "word": "散修", "pinyin": "san4 xiu1", "note": "散读 sàn（散漫、无组织），不读 sǎn" },
+    { "word": "玄圃玉", "pinyin": "xuan2 pu3 yu4", "note": "圃读 pǔ" },
+    { "word": "浊世", "pinyin": "zhuo2 shi4", "note": "浊读 zhuó，不读 zuó" },
+    { "word": "洞天", "pinyin": "dong4 tian1", "note": "洞读 dòng，不读 tóng" },
+    { "word": "拾云观", "pinyin": "shi2 yun2 guan4", "note": "拾读 shí，不读 shè；观此处读 guàn（道观）" },
+    { "word": "记账", "pinyin": "ji4 zhang4", "note": "账读 zhàng；不写「记帐」" },
+    { "word": "承接", "pinyin": "cheng2 jie1", "note": "承接读 chéng jiē" },
+    { "word": "债随丹至", "pinyin": "zhai4 sui2 dan1 zhi4", "note": "债读 zhài，不读 zhèn" },
+    { "word": "启炉", "pinyin": "qi3 lu2", "note": "启读 qǐ，不读 qì" },
+    { "word": "伺机", "pinyin": "si4 ji1", "note": "伺读 sì，不读 cí（伺候读 cì）" },
+    { "word": "沉冤", "pinyin": "chen2 yuan1", "note": "冤读 yuān" },
+    { "word": "撑着", "pinyin": "cheng1 zhe5", "note": "着读轻声 zhe，不读 zháo / zhāo" },
+    { "word": "还你", "pinyin": "huan2 ni3", "note": "还读 huán（归还），不读 hái" },
+    { "word": "不发一言", "pinyin": "bu4 fa1 yi4 yan2", "note": "发读 fā，不读 fà" },
+    { "word": "落笔", "pinyin": "luo4 bi3", "note": "落读 luò，不读 lào" },
+    { "word": "结局", "pinyin": "jie2 ju2", "note": "结读 jié，不读 jiē" },
+    { "word": "受贿录", "pinyin": "shou4 hui4 lu4", "note": "贿读 huì" },
+    { "word": "债据", "pinyin": "zhai4 ju4", "note": "债读 zhài" },
+    { "word": "香火", "pinyin": "xiang1 huo3", "note": "常规读法，防误读为 xiāng huǒ 以外的变调" }
+  ],
+  "watchList": [
+    { "char": "行", "readings": ["xing2", "hang2"], "inThisScript": "未出现在22句朗读台词中；后续加台词时须逐句确认" },
+    { "char": "重", "readings": ["zhong4", "chong2"], "inThisScript": "未出现在22句朗读台词中；后续加台词时须逐句确认" },
+    { "char": "乐", "readings": ["le4", "yue4"], "inThisScript": "未出现在22句朗读台词中；后续加台词时须逐句确认" },
+    { "char": "朝", "readings": ["chao2", "zhao1"], "inThisScript": "未出现在22句朗读台词中；后续加台词时须逐句确认" },
+    { "char": "数", "readings": ["shu4", "shu3", "shuo4"], "inThisScript": "未出现在22句朗读台词中；后续加台词时须逐句确认" }
+  ],
+  "perLine": [
+    { "id": "v00_01", "check": [["浊世", "zhuo2 shi4"]] },
+    { "id": "v00_02", "check": [["洞天", "dong4 tian1"], ["玄圃玉", "xuan2 pu3 yu4"]] },
+    { "id": "v00_03", "check": [["拾云观", "shi2 yun2 guan4"], ["记账", "ji4 zhang4"]] },
+    { "id": "v00_04", "check": [["承接", "cheng2 jie1"]] },
+    { "id": "v00_05", "check": [["债随丹至", "zhai4 sui2 dan1 zhi4"], ["启炉", "qi3 lu2"]] },
+    { "id": "v00_06", "check": [["伺机", "si4 ji1"]] },
+    { "id": "v00_07", "check": [["沉冤", "chen2 yuan1"]] },
+    { "id": "v00_08", "check": [["坊子", "fang1 zi5"], ["撑着", "cheng1 zhe5"]] },
+    { "id": "v05_02", "check": [["受贿录", "shou4 hui4 lu4"], ["债据", "zhai4 ju4"]] },
+    { "id": "v05_05", "check": [["不发一言", "bu4 fa1 yi4 yan2"]] },
+    { "id": "v05_08", "check": [["结局", "jie2 ju2"], ["落笔", "luo4 bi3"]] },
+    { "id": "v06_01", "check": [["还你", "huan2 ni3"]] }
+  ]
+}

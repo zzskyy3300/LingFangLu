@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { GameState } from '../types/game';
 import { AssetImage } from './AssetImage';
 import { ProductIcon } from './ProductIcon';
@@ -29,16 +29,18 @@ export function AccountRoom({ state, onNavigate, tab, onTab, onRest }: Props) {
   const recentLogs = state.log.slice(-5).reverse();
   // v2.33 V33-06：解除 pendingKey 禁用 —— 静修遇事弹窗，处理后自动续跑（需求第 2 条）
   const restDisabled = state.phase !== 'playing' || !onRest;
-  // v2.35 V35-04：reducer 遇 pending 会静默 return state；这里先拦下并说明原因，
-  // 避免玩家点了四个按钮都"没反应"。判定与引擎共用 pendingDecisionLabel，不新增口径。
+  // v2.49 V49-04：静修不再因挂起硬拦——引擎会把请求暂存 restResume，
+  // 当前事项处理完自动续跑。这里只保留一条非拦截式提示，告知玩家静修已排定。
+  // 判定与引擎共用 pendingDecisionLabel，不新增口径；挂起清掉后提示自动消失。
+  const pendingLabel = pendingDecisionLabel(state);
   const [restHint, setRestHint] = useState('');
+  useEffect(() => {
+    if (!pendingLabel) setRestHint('');
+  }, [pendingLabel]);
   const doRest = (days: number, toMonthEnd = false) => {
-    const reason = pendingDecisionLabel(state);
-    if (reason) {
-      setRestHint(`当前有未处理事项：${reason}，处理后再静修。`);
-      return;
-    }
-    setRestHint('');
+    setRestHint(pendingLabel
+      ? `当前有未处理事项：${pendingLabel}，静修已排定，处理完自动继续。`
+      : '');
     onRest?.(days, toMonthEnd);
   };
 
