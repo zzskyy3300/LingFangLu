@@ -114,8 +114,10 @@ public/assets/   final 正式图 + audio
 release/         打包产物与发布说明（不入库）
 ```
 
-## 许可
+## 许可与声明
 
-© ZS. All Rights Reserved.
+版权所有 © ZS. All Rights Reserved。
+
+本作品的**图形图像、音频音乐与程序代码均由 AI 辅助创作**，经作者筛选、修改与整合后定稿。AI 仅为辅助工具，作者对作品整体主张著作权。完整声明见发布包内 `版权与AI辅助声明.txt`。
 
 程序内附带的 Electron / Chromium 许可证见发布包内 `LICENSE` 与 `LICENSES.chromium.html`。
