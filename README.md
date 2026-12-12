@@ -26,7 +26,7 @@ npm run electron   # Electron 桌面窗口（读 dev 服务）
 
 ## 存档
 
-存档是 **exe 同级的 `sav/` 目录**，AES-256-GCM 加密，从此目录为唯一真源；不再读取浏览器 localStorage 旧档。
+存档是 **exe 同级的 `sav/` 目录**，AES-256-GCM 加密。
 
 | 文件 | 含义 |
 |---|---|
