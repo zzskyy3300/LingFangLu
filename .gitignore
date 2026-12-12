@@ -12,7 +12,9 @@ scripts/.tmp-*
 # ===== v2.38 游戏存档（运行时生成，exe 同级/项目根，不入库）=====
 sav/
 # AI 出图原始大图（MiniMax 2688×1504，中间产物，成品已入 final/placeholder）
+# v2.46 V46-01：原始大图统一移到 素材输出/gen/，不再放 public/ 参与构建
 public/assets/gen/
+素材输出/gen/
 
 # 生成的音频试听页（自包含 base64，单页 4MB+，属一次性验证产物，不入库）
 docs/*_试听.html
@@ -22,10 +24,10 @@ Thumbs.db
 Desktop.ini
 .DS_Store
 
-# ===== AI 工作目录 =====
-# backup 是历史快照垃圾；memory 保留（换机时恢复项目约定用）
-.workbuddy/backup/
-.workbuddy/tmp*
+# ===== 开发过程文档与内部工作记录（只留本地，不发布到 GitHub）=====
+# 需求 / 开发 / 变更文档、出图过程稿、AI 工作记忆一律不入库
+docs/
+.workbuddy/
 
 # ===== AI 出图原始大图（中间产物，17MB+）=====
 # 最终成品已入 public/assets/final|placeholder；原始 1024×1536 大图不入库
