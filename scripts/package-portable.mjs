@@ -93,12 +93,7 @@ const saveCryptoSrc = join(ROOT, 'electron', 'saveCrypto.cjs');
 if (existsSync(saveCryptoSrc)) cpSync(saveCryptoSrc, join(appDir, 'saveCrypto.cjs'), { force: true });
 else { console.error('✗ 缺少 electron/saveCrypto.cjs，打包后存档功能不可用'); process.exit(1); }
 
-// 4b. 内置测试存档（游戏内调试面板可分页读取，也可运行时改选外部目录）
-const savesSrc = join(ROOT, 'tests', 'ending-saves');
-if (existsSync(savesSrc)) {
-  cpSync(savesSrc, join(appDir, 'tests', 'ending-saves'), { recursive: true, force: true });
-  console.log(`已内置测试存档: ${savesSrc}`);
-}
+// v2.52 V52-01：测试存档目录已移除，不再内置（调试桥保留，目录缺失时返回空列表）
 
 // 5. 重命名 electron.exe -> LingFang(_PRV)_v{version}.exe
 const srcExe = join(outDir, 'electron.exe');

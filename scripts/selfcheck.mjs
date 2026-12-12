@@ -330,7 +330,7 @@ console.log('\n13) 成丹率新口径与连败必成（V42-32）');
 }
 
 console.log('\n14) 初始状态');
-ok(initial.version === '2.51', '初始存档版本为 2.51');
+ok(initial.version === '2.52', '初始存档版本为 2.52');
 ok(initial.resources.clean === 100 && Object.keys(initial.inventory).length === 12, '初始香火 100，12 味药材库存');
 ok(JSON.stringify(initial.brew) === '{"inputs":[],"heat":"medium","furnaceTier":1}',
   'brew 初始状态正确（v2.42：含 furnaceTier）');
@@ -1058,7 +1058,7 @@ console.log('\n24) v2.7 功德堂消业');
       'v2.7：migrate 补 absolveUsed 时未清空业障');
     const init = read('src/data/initialState.json');
     ok(init.absolveUsed === 0, 'v2.7：新档自带 absolveUsed = 0');
-    ok(migrateSeg.includes("next.version = '2.51'"), 'v2.25：migrate 将旧档版本号升级为 2.51');
+    ok(migrateSeg.includes("next.version = '2.52'"), 'v2.25：migrate 将旧档版本号升级为 2.52');
   }
 
   // 10) 消业降警戒：走 meritVirtue 规则
@@ -1298,15 +1298,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(main.includes("test-saves:list") && main.includes("test-saves:load") && preload.includes("testSaves"),
       'v2.15：Electron 提供只读存档目录桥');
     const pkgScript = readFileSync('scripts/package-portable.mjs', 'utf8');
-    ok(pkgScript.includes('ending-saves') && pkgScript.includes('preload.cjs'),
-      'v2.15：发布包内置测试存档与预加载脚本');
-    const manifest = read('tests/ending-saves/manifest.json');
-    ok(manifest.totalSaves === 144 && manifest.scenarios.length === 5,
-      'v2.15：五方案共 144 份存档齐全');
-    const sample = read('tests/ending-saves/wash/第01_结局wash_经营中.json');
-    const loaded = E.reducer(E.freshState(), { type: 'LOAD_TEST_SAVE', state: sample.state });
-    ok(loaded.month === sample.state.month && loaded.resources.merit === sample.state.resources.merit,
-      'v2.15：测试存档可原样载入引擎状态');
+    ok(!pkgScript.includes("'tests', 'ending-saves'") && pkgScript.includes('preload.cjs'),
+      'v2.52 V52-01：发布包不再内置测试存档，预加载脚本仍在');
+    ok(!existsSync('tests/ending-saves'),
+      'v2.52 V52-01：测试存档目录已从仓库移除');
   }
 }
 
@@ -1527,10 +1522,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     // CR-07：版本号四处同步
     const srcState = readFileSync('src/engine/state.ts', 'utf8');
     const migrateSeg2 = srcState.slice(srcState.indexOf('function migrate('), srcState.indexOf('export function loadGame()'));
-    ok(read('version.json').version === '2.51', 'v2.25：version.json 为 2.51');
-    ok(read('package.json').version === '2.51', 'v2.25：package.json 为 2.51');
-    ok(initial.version === '2.51', 'v2.25：initialState.json 为 2.51');
-    ok(migrateSeg2.includes("next.version = '2.51'"), 'v2.25：migrate 升级版本号为 2.51');
+    ok(read('version.json').version === '2.52', 'v2.25：version.json 为 2.52');
+    ok(read('package.json').version === '2.52', 'v2.25：package.json 为 2.52');
+    ok(initial.version === '2.52', 'v2.25：initialState.json 为 2.52');
+    ok(migrateSeg2.includes("next.version = '2.52'"), 'v2.25：migrate 升级版本号为 2.52');
   }
 
   // ========== v2.20：死事件激活 / 条件修正 / 频率 / 设置页按钮 ==========
@@ -1628,7 +1623,7 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(stateSrc.includes('savedAt: saveTimeStamp()') && stateSrc.includes('saveMonth: state.month'),
       'v2.21 CR-04：写盘时记录真实时间与游戏内月/日');
     const slotSrc = readFileSync('src/data/initialState.json', 'utf8');
-    ok(JSON.parse(slotSrc).version === '2.51', 'v2.25：初始存档版本 2.51');
+    ok(JSON.parse(slotSrc).version === '2.52', 'v2.25：初始存档版本 2.52');
 
     // CR-05：静修逐日推进与遇挂起即停
     const s = E.freshState(); s.phase = 'playing'; s.day = 5; s.resources.tainted = 0;
@@ -2258,10 +2253,10 @@ console.log('\n12) v2.28 视觉语法');
   const missingImgs = newImgs.filter(n => !existsSync(join('public/assets/final', n)));
   ok(missingImgs.length === 0, `v2.28：14 张新图 final 齐全（缺 ${missingImgs.join(',') || '无'}）`);
 
-  ok(readFileSync('version.json', 'utf8').includes('2.51')
-    && readFileSync('package.json', 'utf8').includes('2.51')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.51')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.51'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.52')
+    && readFileSync('package.json', 'utf8').includes('2.52')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.52')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.52'"),
     'v2.28：版本号四处同步');
 }
 
@@ -2318,10 +2313,10 @@ console.log('\n13) v2.29 资源接线');
   ok(/hub:\s*'lingfang'/.test(readFileSync('src/App.tsx', 'utf8')), 'v2.29：玄圃玉主页改用全景场景');
   ok(sceneSrc2.includes("data-pano"), 'v2.29：SceneBackdrop 已标记全景图（用于构图与压暗）');
 
-  ok(readFileSync('version.json', 'utf8').includes('2.51')
-    && readFileSync('package.json', 'utf8').includes('2.51')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.51')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.51'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.52')
+    && readFileSync('package.json', 'utf8').includes('2.52')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.52')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.52'"),
     'v2.29：版本号四处同步');
 }
 
@@ -4255,9 +4250,9 @@ console.log('\n50) v2.43 V43-06~19 补充条目');
   }
 
   // 16：版本号不变，旧冲突断言已反向改写
-  ok(read('version.json').version === '2.51'
+  ok(read('version.json').version === '2.52'
     && readFileSync('scripts/selfcheck.mjs', 'utf8').includes('V39-06：残丹不再被图鉴过滤'),
-    'V47：版本号升为 2.51，V37-07/V39-06 旧断言已反向改写');
+    'V47：版本号升为 2.52，V37-07/V39-06 旧断言已反向改写');
 }
 
 console.log('\n51) v2.44 V44-01~06 条目');
@@ -4595,10 +4590,10 @@ console.log('\n53) v2.45 V44-12 / V44-13 条目');
     'V45-12：加密类型保持 1/2/3 不变');
   ok(ap.includes('这是结局存档，只读；退出时会自动存为新的进度') && ts.includes('阶段 {s.stage}'),
     'V45-12：读档确认提示与结局行阶段字段');
-  ok(read('version.json').version === '2.51' && read('package.json').version === '2.51'
-    && read('src/data/initialState.json').version === '2.51'
-    && txt('src/engine/state.ts').includes("next.version = '2.51'"),
-  'V46-02：四处版本号一致为 2.51');
+  ok(read('version.json').version === '2.52' && read('package.json').version === '2.52'
+    && read('src/data/initialState.json').version === '2.52'
+    && txt('src/engine/state.ts').includes("next.version = '2.52'"),
+  'V46-02：四处版本号一致为 2.52');
 }
 
 console.log('\n54) v2.46 V46-01 打包体积治理');
@@ -4792,10 +4787,10 @@ console.log('\n55) v2.47 V47-01~08');
   }
 
   // ---- V47-03 版本 ----
-  ok(read('version.json').version === '2.51' && read('package.json').version === '2.51'
-    && read('src/data/initialState.json').version === '2.51'
-    && txt('src/engine/state.ts').includes("next.version = '2.51'"),
-    'V47-03：四处版本号一致为 2.51');
+  ok(read('version.json').version === '2.52' && read('package.json').version === '2.52'
+    && read('src/data/initialState.json').version === '2.52'
+    && txt('src/engine/state.ts').includes("next.version = '2.52'"),
+    'V47-03：四处版本号一致为 2.52');
 }
 
 // ===== v2.49 V48-01~04：账期标题 / 弹窗图位统一 =====

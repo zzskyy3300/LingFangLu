@@ -35,6 +35,10 @@ function walk(dir) {
 let cache = null;
 function allSaves() {
   if (!cache) {
+    // v2.52 V52-01：测试存档目录已移除，给出明确提示而非静默返回空列表
+    if (!existsSync(SAVE_ROOT)) {
+      console.warn('提示：测试存档目录不存在，请先运行 node scripts/ending-scenarios.mjs 生成。');
+    }
     cache = walk(SAVE_ROOT).map(p => {
       try {
         const d = JSON.parse(readFileSync(p, 'utf8'));
