@@ -15,7 +15,6 @@ import { inflateSync } from 'node:zlib';
 
 const root = process.cwd();
 const FINAL = join(root, 'public', 'assets', 'final');
-const PH = join(root, 'public', 'assets', 'placeholder');
 const IMG_EXT = /\.(png|webp)$/i;
 
 /**
@@ -27,9 +26,8 @@ const IMG_EXT = /\.(png|webp)$/i;
  *   · 三位固定 NPC 立绘（portrait_npc_steward / demon / assistant）——
  *     CR-30（v2.27）规划但从未安排登场位，PortraitSlot 的 npc 属性也无任何调用点，
  *     全库零引用；且与 v2.27 起的人脉立绘路线（20 位具名人物 + 访客）功能重叠。
- *     2026-12-02 连同 final/placeholder 两侧共 6 张一并撤除。
+ *     2026-12-02 连同 final 侧共 3 张一并撤除。
  *   · portrait_assistant.png —— V33-04 把阿墨换成四张情绪半身像后零引用。
- *     它并非"降级兜底"：AssetImage 的 onError 走的是同名 placeholder 双胞胎，
  *     assistantMoodImage() 另有 calm 兜底，没有任何代码路径会加载这一张。
  */
 const PENDING = [];
@@ -136,9 +134,7 @@ if (hasBareTemplate) for (const id of meritsIds()) expanded.add(`${id}.png`);
 // ---------- 3. 读目录 ----------
 const listImg = dir => readdirSync(dir).filter(f => IMG_EXT.test(f)).sort();
 const finalNames = listImg(FINAL);
-const phNames = listImg(PH);
 const finalSet = new Set(finalNames);
-const phSet = new Set(phNames);
 
 // ---------- 4. 分类 ----------
 const used = [];
@@ -154,11 +150,8 @@ for (const n of finalNames) {
 for (const n of literalRefs) {
   // 只校验带图片扩展名、且看起来像资源名的引用
   if (!IMG_EXT.test(n)) continue;
-  if (!finalSet.has(n) && !phSet.has(n)) missing.push(n);
+  if (!finalSet.has(n)) missing.push(n);
 }
-
-const onlyFinal = finalNames.filter(n => !phSet.has(n));
-const onlyPh = phNames.filter(n => !finalSet.has(n));
 
 // ---------- 5. 规格校验 ----------
 function imageInfo(path) {
@@ -221,7 +214,7 @@ for (const n of finalNames) {
 // 泛洪从四边沿 1px 细缝爬进人物内部，RGB 保留但 alpha=0，画面出现半透明孔洞。
 // 这里用与 tmp/recut_portraits.py 相同的口径：从四边泛洪标记「与边缘连通的透明区」
 // 视为正常背景；仍透明且不与边缘连通的像素才是主体内部孔洞。
-// 只查 final 交付立绘；placeholder 占位图不是抠图产物，不参与。
+// 只查 final 交付立绘（v2.51 V51-01 起 placeholder 目录已移除）。
 function decodePngRgba(file) {
   const b = readFileSync(file);
   if (b.length < 33 || !(b[0] === 0x89 && b[1] === 0x50)) return null;
@@ -324,7 +317,6 @@ const warn = [];
 
 if (unused.length) fail.push(`零引用 ${unused.length} 张（不在 PENDING 白名单内）`);
 if (missing.length) fail.push(`引用但缺文件 ${missing.length} 个`);
-if (onlyFinal.length || onlyPh.length) fail.push('final 与 placeholder 文件名集合不一致');
 if (specErrors.length) fail.push(`规格不符 ${specErrors.length} 项`);
 if (portraitHoleErrors.length) fail.push(`立绘主体孔洞 ${portraitHoleErrors.length} 张`);
 if (unexpandable.length) warn.push(`无法穷举的模板前缀：${unexpandable.join(', ')}`);
@@ -335,7 +327,7 @@ console.log('图片资源审计 · v2.26 A13');
 console.log(bar);
 console.log(`源码引用  字面量 ${literalRefs.size} 个 / 模板前缀 ${templatePrefixes.size} 个`
   + (hasBareTemplate ? ' / 含无前缀模板' : ''));
-console.log(`目录      final ${finalNames.length} 张 / placeholder ${phNames.length} 张`);
+console.log(`目录      final ${finalNames.length} 张`);
 console.log(`分类      在用 ${used.length} / 待接线 ${pending.length} / 零引用 ${unused.length}`);
 if (portraitHoleReport.length) {
   const worst = portraitHoleReport.reduce((a, b) => (b[1] > a[1] ? b : a));
@@ -355,14 +347,6 @@ if (unused.length) {
 if (missing.length) {
   console.log('✗ 引用但文件不存在：');
   missing.forEach(n => console.log('    ' + n));
-}
-if (onlyFinal.length) {
-  console.log('✗ 仅 final 有（placeholder 缺同名占位，缺图时会二次 404）：');
-  onlyFinal.forEach(n => console.log('    ' + n));
-}
-if (onlyPh.length) {
-  console.log('✗ 仅 placeholder 有（final 缺正式图）：');
-  onlyPh.forEach(n => console.log('    ' + n));
 }
 if (specErrors.length) {
   console.log('✗ 规格不符：');

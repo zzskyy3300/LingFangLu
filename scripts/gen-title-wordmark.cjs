@@ -1,6 +1,6 @@
 // v2.44 V44-10：首页标题毛笔字资源生成器
 // 输入：tmp/title_wordmark_src.png（用户提供的透明底毛笔字，887×278，墨迹 785×166）
-// 输出：public/assets/final/title_wordmark.png + public/assets/placeholder/title_wordmark.png
+// 输出：public/assets/final/title_wordmark.png（v2.51 V51-01 起 placeholder 已移除）
 // 处理：等比放大到墨迹宽 950 → 烘入米白描边（#FBF8F0，半径 6px）→ 裁到内容框
 //
 // 用法：electron scripts/gen-title-wordmark.cjs
@@ -11,7 +11,6 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const SRC = path.join(ROOT, 'tmp', 'title_wordmark_src.png');
 const OUT_FINAL = path.join(ROOT, 'public', 'assets', 'final', 'title_wordmark.png');
-const OUT_PH = path.join(ROOT, 'public', 'assets', 'placeholder', 'title_wordmark.png');
 const LOG = path.join(ROOT, 'tmp', 'gen-title.log');
 
 const TARGET_INK_W = 770;   // 显示用墨迹宽度（1920 基准下占页宽约 40%，14:51 用户要求调小）
@@ -100,12 +99,9 @@ app.whenReady().then(async () => {
 
   const buf = Buffer.from(result.dataUrl.split(',')[1], 'base64');
   fs.mkdirSync(path.dirname(OUT_FINAL), { recursive: true });
-  fs.mkdirSync(path.dirname(OUT_PH), { recursive: true });
   fs.writeFileSync(OUT_FINAL, buf);
-  fs.writeFileSync(OUT_PH, buf);
 
   log('写入', OUT_FINAL);
-  log('写入', OUT_PH);
   log('完成');
   app.exit(0);
 });

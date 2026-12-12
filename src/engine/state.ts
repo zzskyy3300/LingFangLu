@@ -644,7 +644,7 @@ export function migrate(raw: GameState): GameState {
     }
     (next.flags as Record<string, unknown>).codexResidueBackfilled = true;
   }
-  next.version = '2.50';
+  next.version = '2.51';
   return next;
 }
 

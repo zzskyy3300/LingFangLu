@@ -330,7 +330,7 @@ console.log('\n13) 成丹率新口径与连败必成（V42-32）');
 }
 
 console.log('\n14) 初始状态');
-ok(initial.version === '2.50', '初始存档版本为 2.50');
+ok(initial.version === '2.51', '初始存档版本为 2.51');
 ok(initial.resources.clean === 100 && Object.keys(initial.inventory).length === 12, '初始香火 100，12 味药材库存');
 ok(JSON.stringify(initial.brew) === '{"inputs":[],"heat":"medium","furnaceTier":1}',
   'brew 初始状态正确（v2.42：含 furnaceTier）');
@@ -1058,7 +1058,7 @@ console.log('\n24) v2.7 功德堂消业');
       'v2.7：migrate 补 absolveUsed 时未清空业障');
     const init = read('src/data/initialState.json');
     ok(init.absolveUsed === 0, 'v2.7：新档自带 absolveUsed = 0');
-    ok(migrateSeg.includes("next.version = '2.50'"), 'v2.25：migrate 将旧档版本号升级为 2.50');
+    ok(migrateSeg.includes("next.version = '2.51'"), 'v2.25：migrate 将旧档版本号升级为 2.51');
   }
 
   // 10) 消业降警戒：走 meritVirtue 规则
@@ -1448,7 +1448,6 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
 
     // CR-03：道路图落位
     ok(existsSync(join('public/assets/final', 'dock_road.png')), 'v2.19 CR-03：dock_road.png 已落位 final/');
-    ok(existsSync(join('public/assets/placeholder', 'dock_road.png')), 'v2.19 CR-03：dock_road.png 已落位 placeholder/');
     const dockSrc = readFileSync('src/components/ShipmentDock.tsx', 'utf8');
     ok(dockSrc.includes('JourneyProgress'), 'v2.28：浮窗行程改用驿道行旅组件');
     // v2.34 V34-04：底图回归「无人空路」（v2.33 V33-03 误换成带行旅人物的 fine 版，已撤回）
@@ -1528,10 +1527,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     // CR-07：版本号四处同步
     const srcState = readFileSync('src/engine/state.ts', 'utf8');
     const migrateSeg2 = srcState.slice(srcState.indexOf('function migrate('), srcState.indexOf('export function loadGame()'));
-    ok(read('version.json').version === '2.50', 'v2.25：version.json 为 2.50');
-    ok(read('package.json').version === '2.50', 'v2.25：package.json 为 2.50');
-    ok(initial.version === '2.50', 'v2.25：initialState.json 为 2.50');
-    ok(migrateSeg2.includes("next.version = '2.50'"), 'v2.25：migrate 升级版本号为 2.50');
+    ok(read('version.json').version === '2.51', 'v2.25：version.json 为 2.51');
+    ok(read('package.json').version === '2.51', 'v2.25：package.json 为 2.51');
+    ok(initial.version === '2.51', 'v2.25：initialState.json 为 2.51');
+    ok(migrateSeg2.includes("next.version = '2.51'"), 'v2.25：migrate 升级版本号为 2.51');
   }
 
   // ========== v2.20：死事件激活 / 条件修正 / 频率 / 设置页按钮 ==========
@@ -1629,7 +1628,7 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(stateSrc.includes('savedAt: saveTimeStamp()') && stateSrc.includes('saveMonth: state.month'),
       'v2.21 CR-04：写盘时记录真实时间与游戏内月/日');
     const slotSrc = readFileSync('src/data/initialState.json', 'utf8');
-    ok(JSON.parse(slotSrc).version === '2.50', 'v2.25：初始存档版本 2.50');
+    ok(JSON.parse(slotSrc).version === '2.51', 'v2.25：初始存档版本 2.51');
 
     // CR-05：静修逐日推进与遇挂起即停
     const s = E.freshState(); s.phase = 'playing'; s.day = 5; s.resources.tainted = 0;
@@ -2256,14 +2255,13 @@ console.log('\n12) v2.28 视觉语法');
     'road_strip_empty.webp',
     'marker_paper.png', 'marker_hire.png', 'marker_beast.png',
   ];
-  const missingImgs = newImgs.filter(n =>
-    !existsSync(join('public/assets/final', n)) || !existsSync(join('public/assets/placeholder', n)));
-  ok(missingImgs.length === 0, `v2.28：14 张新图 final/placeholder 双目录齐全（缺 ${missingImgs.join(',') || '无'}）`);
+  const missingImgs = newImgs.filter(n => !existsSync(join('public/assets/final', n)));
+  ok(missingImgs.length === 0, `v2.28：14 张新图 final 齐全（缺 ${missingImgs.join(',') || '无'}）`);
 
-  ok(readFileSync('version.json', 'utf8').includes('2.50')
-    && readFileSync('package.json', 'utf8').includes('2.50')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.50')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.50'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.51')
+    && readFileSync('package.json', 'utf8').includes('2.51')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.51')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.51'"),
     'v2.28：版本号四处同步');
 }
 
@@ -2320,10 +2318,10 @@ console.log('\n13) v2.29 资源接线');
   ok(/hub:\s*'lingfang'/.test(readFileSync('src/App.tsx', 'utf8')), 'v2.29：玄圃玉主页改用全景场景');
   ok(sceneSrc2.includes("data-pano"), 'v2.29：SceneBackdrop 已标记全景图（用于构图与压暗）');
 
-  ok(readFileSync('version.json', 'utf8').includes('2.50')
-    && readFileSync('package.json', 'utf8').includes('2.50')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.50')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.50'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.51')
+    && readFileSync('package.json', 'utf8').includes('2.51')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.51')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.51'"),
     'v2.29：版本号四处同步');
 }
 
@@ -2375,7 +2373,7 @@ console.log('\n15) v2.31 资源接线（52 张）');
   const g229 = readFileSync('src/styles/grammar-v229.css', 'utf8');
   const audit = readFileSync('scripts/asset-audit.mjs', 'utf8');
 
-  // CR-53：品质图标文件名不补零（ui_quality_1~6，补零成 02 会 404 到 placeholder）
+  // CR-53：品质图标文件名不补零（ui_quality_1~6，补零成 02 会 404）
   const qBlock = (names.match(/export const qualityIconName[\s\S]*?;\n/) || [''])[0];
   ok(/ui_quality_\$\{/.test(qBlock) && !/padStart/.test(qBlock),
     'v2.31 CR-53：品质图标文件名不补零（ui_quality_1~6，补零会 404）');
@@ -2436,11 +2434,10 @@ console.log('\n15) v2.31 资源接线（52 张）');
   const pendMatch = audit.match(/const PENDING = \[([\s\S]*?)\];/);
   ok(!!pendMatch && pendMatch[1].trim() === '',
     'V33-13：素材审计 PENDING 白名单已清空（零豁免）');
-  // 白名单清空后，三位 NPC 立绘与旧版阿墨半身像必须真的从两侧目录消失
+  // 白名单清空后，三位 NPC 立绘与旧版阿墨半身像必须真的从 final 消失
   const deadGone = ['portrait_npc_steward.png', 'portrait_npc_demon.png', 'portrait_npc_assistant.png',
-    'portrait_assistant.png'].every(n =>
-    !existsSync(join(root, 'public/assets/final', n)) && !existsSync(join(root, 'public/assets/placeholder', n)));
-  ok(deadGone, 'V33-13：已撤除的 4 张图在 final/placeholder 两侧均已删除');
+    'portrait_assistant.png'].every(n => !existsSync(join(root, 'public/assets/final', n)));
+  ok(deadGone, 'V33-13：已撤除的 4 张图在 final 均已删除');
   // 撤除后不留悬空接口：NpcKey / npcPortraitName 必须从源码消失
   // （names = src/engine/assetNames.ts；组件全量扫一遍防止漏掉别处的残留引用）
   const allComponents = readdirSync('src/components')
@@ -2634,7 +2631,7 @@ console.log('\nV32-3) 阶段3：18 客户 / 头像 / 预算 / 批量结算');
   ok(avatars.length === 20 && new Set(avatars).size === 20
     && avatars.every(n => /^contact_(0[1-9]|1[0-9]|20)\.png$/.test(n)),
   `V32-21：20 键头像一对一且不落兜底（实际去重 ${new Set(avatars).size}）`);
-  for (const dir of ['public/assets/final', 'public/assets/placeholder']) {
+  for (const dir of ['public/assets/final']) {
     const files = readdirSync(dir).filter(f => /^contact_\d{2}\.png$/.test(f));
     const bad = files.filter(f => {
       const b = readFileSync(join(dir, f));
@@ -2902,8 +2899,8 @@ console.log('\n33) v2.32 阶段 5 · 附件 C 视觉反馈收口（V32-13~20）'
   ok(!readSrc('src/styles/anim-v232.css').includes('event-scene-block'),
     'V48-06：anim-v232.css 的 5 色渐变场景块已删除');
   for (const n of ['dock_shiyunguan', 'ui_opt_trade', 'ui_opt_force', 'ui_opt_doc', 'ui_opt_aid', 'ui_opt_generic']) {
-    ok(existsSync(`public/assets/final/${n}.png`) && existsSync(`public/assets/placeholder/${n}.png`),
-      `V48-06：素材 ${n}.png final + placeholder 两侧均在`);
+    ok(existsSync(`public/assets/final/${n}.png`),
+      `V48-06：素材 ${n}.png final 在位`);
   }
   const trusteeSrc = readSrc('src/components/ShipmentDock.tsx');
   ok(trusteeSrc.includes('dock_shiyunguan.png') && trusteeSrc.includes('collapsed')
@@ -3409,9 +3406,8 @@ console.log('\n39) v2.38 V38-04 左栏图标键一致性');
     `V38-04：每个菜单的图标键都能在 NAV_ICON_IDS 命中${missing.length ? '（缺：' + missing.join(',') + '）' : ''}`);
   ok(pairs.find(p => p.page === 'inventory')?.key === 'inventory',
     'V38-04：库房图标键已由 storage 修正为 inventory');
-  ok(existsSync('public/assets/final/ui_nav_storage.png')
-    && existsSync('public/assets/placeholder/ui_nav_storage.png'),
-    'V38-04：库房图标 ui_nav_storage.png 在 final 与 placeholder 均在位');
+  ok(existsSync('public/assets/final/ui_nav_storage.png'),
+    'V38-04：库房图标 ui_nav_storage.png 在 final 在位');
 }
 
 
@@ -3543,12 +3539,11 @@ console.log('\n42) v2.42 炉区结构与新场景回迁');
   ok(global.includes('minmax(220px, .9fr) minmax(280px, 1.1fr) minmax(260px, 1fr)'),
     'V42-02：.brew-layout 三列列宽未改');
   for (const n of ['alchemy_room_bg.png']) {
-    ok(existsSync(`public/assets/final/${n}`) && existsSync(`public/assets/placeholder/${n}`),
-      `V42-01：${n} 在 final 与 placeholder 双目录在位`);
+    ok(existsSync(`public/assets/final/${n}`),
+      `V42-01：${n} 在 final 在位`);
   }
-  ok(!existsSync('public/assets/final/bg_alchemy_base.webp')
-    && !existsSync('public/assets/placeholder/bg_alchemy_base.webp'),
-  'V42-12：旧底图 bg_alchemy_base.webp 已从双目录撤除');
+  ok(!existsSync('public/assets/final/bg_alchemy_base.webp'),
+  'V42-12：旧底图 bg_alchemy_base.webp 已从 final 撤除');
 }
 
 // ------------------------------------------------------------------
@@ -4260,9 +4255,9 @@ console.log('\n50) v2.43 V43-06~19 补充条目');
   }
 
   // 16：版本号不变，旧冲突断言已反向改写
-  ok(read('version.json').version === '2.50'
+  ok(read('version.json').version === '2.51'
     && readFileSync('scripts/selfcheck.mjs', 'utf8').includes('V39-06：残丹不再被图鉴过滤'),
-    'V47：版本号升为 2.50，V37-07/V39-06 旧断言已反向改写');
+    'V47：版本号升为 2.51，V37-07/V39-06 旧断言已反向改写');
 }
 
 console.log('\n51) v2.44 V44-01~06 条目');
@@ -4395,9 +4390,8 @@ console.log('\n52) v2.44 V44-07~09 条目');
       'V44-10：资源名登记在 assetNames（字面量可被 asset-audit 识别为在用）');
     {
       const wmFinal = join(root, 'public', 'assets', 'final', 'title_wordmark.png');
-      const wmPh = join(root, 'public', 'assets', 'placeholder', 'title_wordmark.png');
-      ok(existsSync(wmFinal) && existsSync(wmPh),
-        'V44-10：final 与 placeholder 同名资源均已入仓（asset-audit 名集一致）');
+      ok(existsSync(wmFinal),
+        'V44-10：毛笔字图已入仓 final');
       if (existsSync(wmFinal)) {
         const b = readFileSync(wmFinal);
         ok(b[0] === 0x89 && b[1] === 0x50
@@ -4601,10 +4595,10 @@ console.log('\n53) v2.45 V44-12 / V44-13 条目');
     'V45-12：加密类型保持 1/2/3 不变');
   ok(ap.includes('这是结局存档，只读；退出时会自动存为新的进度') && ts.includes('阶段 {s.stage}'),
     'V45-12：读档确认提示与结局行阶段字段');
-  ok(read('version.json').version === '2.50' && read('package.json').version === '2.50'
-    && read('src/data/initialState.json').version === '2.50'
-    && txt('src/engine/state.ts').includes("next.version = '2.50'"),
-  'V46-02：四处版本号一致为 2.50');
+  ok(read('version.json').version === '2.51' && read('package.json').version === '2.51'
+    && read('src/data/initialState.json').version === '2.51'
+    && txt('src/engine/state.ts').includes("next.version = '2.51'"),
+  'V46-02：四处版本号一致为 2.51');
 }
 
 console.log('\n54) v2.46 V46-01 打包体积治理');
@@ -4798,10 +4792,10 @@ console.log('\n55) v2.47 V47-01~08');
   }
 
   // ---- V47-03 版本 ----
-  ok(read('version.json').version === '2.50' && read('package.json').version === '2.50'
-    && read('src/data/initialState.json').version === '2.50'
-    && txt('src/engine/state.ts').includes("next.version = '2.50'"),
-    'V47-03：四处版本号一致为 2.50');
+  ok(read('version.json').version === '2.51' && read('package.json').version === '2.51'
+    && read('src/data/initialState.json').version === '2.51'
+    && txt('src/engine/state.ts').includes("next.version = '2.51'"),
+    'V47-03：四处版本号一致为 2.51');
 }
 
 // ===== v2.49 V48-01~04：账期标题 / 弹窗图位统一 =====
@@ -4867,9 +4861,8 @@ console.log('\n55) v2.47 V47-01~08');
     'V48-04：theme-v227 的旧 .lore-modal 背景覆盖已删除');
   ok(naSrc.includes("lore: 'modal_lore.webp'"),
     'V48-04：MODAL_ART 新增 lore 字面量映射');
-  ok(existsSync(resolve(root, 'public/assets/final/modal_lore.webp'))
-    && existsSync(resolve(root, 'public/assets/placeholder/modal_lore.webp')),
-    'V48-04：modal_lore.webp 双侧落库');
+  ok(existsSync(resolve(root, 'public/assets/final/modal_lore.webp')),
+    'V48-04：modal_lore.webp 已落库 final');
 }
 
 // ===== v2.50 V50-01：许愿池 Lv5 满级 =====

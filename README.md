@@ -51,7 +51,7 @@ node scripts/package-portable.mjs --preview # 预览版 → release/LingFang_PRV
 3. `src/data/initialState.json`
 4. `src/engine/state.ts` 中 `migrate()` 的 `next.version`
 
-此外 `scripts/selfcheck.mjs`、`scripts/e2e.cjs`、`scripts/ui-audit.mjs` 里写死的版本断言也要同步。v2.50 门禁基线：selfcheck 1164 PASS / e2e 158 PASS / asset-audit 315 在用 · 0 零引用。
+此外 `scripts/selfcheck.mjs`、`scripts/e2e.cjs`、`scripts/ui-audit.mjs` 里写死的版本断言也要同步。v2.51 门禁基线：selfcheck 1162 PASS / e2e 158 PASS / asset-audit 315 在用 · 0 零引用。
 
 ## 玩法要点
 
@@ -82,8 +82,8 @@ node scripts/package-portable.mjs --preview # 预览版 → release/LingFang_PRV
 
 ## 图片与音频资源
 
-- `public/assets/final/` — 正式图 **315 张**；`public/assets/placeholder/` — 同名占位图 **315 张**
-- 程序优先读 `final`，失败自动回退 `placeholder`。替换正式图只需放同名文件，**不用改代码**，文件名大小写必须一致
+- `public/assets/final/` — 正式图 **315 张**，v2.51 起为**唯一图片目录**（占位图目录已移除）
+- 替换正式图只需放同名文件，**不用改代码**，文件名大小写必须一致；文件名写错会直接 404，发版前由资源审计拦住
 - 页面横幅 `bg_*` 与弹窗切片 `modal_*` 为 WebP，其余为 PNG；统一要求不出现界面元素与乱码文字
 - 音频 8 段在 `public/assets/audio/`（3 段 BGM + 5 个音效）
 - 文件名映射统一走 `src/engine/assetNames.ts`，**组件里不要自己拼字符串**（资源审计靠静态扫描，模板拼接会被误判缺文件）
@@ -110,7 +110,7 @@ src/
   styles/        全局样式
 electron/        主进程（main.cjs）
 scripts/         自检、e2e、UI 巡检、资源审计、打包、素材生成
-public/assets/   final 正式图 + placeholder 占位图 + audio
+public/assets/   final 正式图 + audio
 release/         打包产物与发布说明（不入库）
 ```
 

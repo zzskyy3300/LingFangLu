@@ -2,7 +2,7 @@
  * v2.28/v2.29：新增精细图的唯一入口。
  *
  * 资源文件名在此集中登记，asset-audit 会扫描这些字面量并检查
- * final / placeholder 两个目录是否同名同规格。
+ * final 目录里的同名图是否存在、规格是否一致。
  * Electron 走 file://，必须拼 import.meta.env.BASE_URL 的相对路径，
  * 不能在 CSS 里写绝对路径。
  *

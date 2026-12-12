@@ -691,16 +691,14 @@ report.push(`[v2.31 左栏滚动常驻] ${railSticky && !railSticky.hidden && ra
 await evaluate(`window.scrollTo(0, 0)`);
 await sleep(300);
 
-// v2.31 CR-64：52 张新接线的图标必须真的加载出来（文件名写错会静默落 placeholder）
+// v2.31 CR-64：52 张新接线的图标必须真的加载出来（文件名写错会 404 破图）
 const v231Icons = await evaluate(`(()=>{
   const imgs=[...document.querySelectorAll('.gib-topbar .res-icon, .gib-weather-icon, .nav-rail .nav-icon')];
   const broken=imgs.filter(i=>!(i.complete && i.naturalWidth>0));
-  const ph=imgs.filter(i=>i.getAttribute('src').includes('/placeholder/'));
-  return {total:imgs.length, broken:broken.length, placeholder:ph.length,
-    brokenSrcs:broken.map(i=>i.getAttribute('src')).slice(0,6),
-    phSrcs:ph.map(i=>i.getAttribute('src')).slice(0,6)};
+  return {total:imgs.length, broken:broken.length,
+    brokenSrcs:broken.map(i=>i.getAttribute('src')).slice(0,6)};
 })()`);
-report.push(`[v2.31 图标加载] ${v231Icons && v231Icons.total >= 20 && v231Icons.broken === 0 && v231Icons.placeholder === 0 ? '✅ 顶栏与左栏图标全部正常加载（' + v231Icons.total + ' 张，无破图/无落 placeholder）' : '❌ ' + JSON.stringify(v231Icons)}`);
+report.push(`[v2.31 图标加载] ${v231Icons && v231Icons.total >= 20 && v231Icons.broken === 0 ? '✅ 顶栏与左栏图标全部正常加载（' + v231Icons.total + ' 张，无破图）' : '❌ ' + JSON.stringify(v231Icons)}`);
 
 // v2.31 CR-65：左栏加宽后文字不应折行（170px 时标题会挤成两行）
 const v231Wrap = await evaluate(`(()=>{
@@ -717,8 +715,8 @@ const v231Wrap = await evaluate(`(()=>{
     titleH:tr?Math.round(tr.height):null};
 })()`);
 report.push(`[v2.31 左栏不折行] ${v231Wrap && v231Wrap.wrapped === 0 ? '✅ 左栏 ' + v231Wrap.total + ' 个按钮均单行显示（标题高 ' + v231Wrap.titleH + 'px）' : '❌ ' + JSON.stringify(v231Wrap)}`);
-const codexImgs = await evaluate(`(()=>{const imgs=[...document.images].filter(i=>/\\/(effect_|quality_|product_p)/.test(i.getAttribute('src')||''));return {total:imgs.length,broken:imgs.filter(i=>!i.complete||i.naturalWidth===0).map(i=>i.getAttribute('src')),fallback:imgs.filter(i=>(i.getAttribute('src')||'').includes('/placeholder/')).length};})()`);
-report.push(`[v2.12 丹方录图标] ${codexImgs.total >= 5 && codexImgs.broken.length === 0 && codexImgs.fallback === 0 ? '✅ ' + codexImgs.total + ' 张丹药/特性/品质图来自 final' : '❌ ' + JSON.stringify(codexImgs)}`);
+const codexImgs = await evaluate(`(()=>{const imgs=[...document.images].filter(i=>/\\/(effect_|quality_|product_p)/.test(i.getAttribute('src')||''));return {total:imgs.length,broken:imgs.filter(i=>!i.complete||i.naturalWidth===0).map(i=>i.getAttribute('src'))};})()`);
+report.push(`[v2.12 丹方录图标] ${codexImgs.total >= 5 && codexImgs.broken.length === 0  ? '✅ ' + codexImgs.total + ' 张丹药/特性/品质图来自 final' : '❌ ' + JSON.stringify(codexImgs)}`);
 await clickText('返回玄圃玉', false);
 
 // v2.10 阿墨头像：图片驱动（替换原内联 SVG），final 命中且加载成功
@@ -841,9 +839,9 @@ await clickText('丹卷');
 // v2.10：账房天气文案须说明影响成丹率，不再写「仅作氛围提示」
 const weatherText = await evaluate(`(()=>{const t=document.body.innerText;return {hint:t.includes('影响开炉成丹率'),stale:t.includes('仅作氛围提示'),rate:t.includes('成丹率 +5%')||t.includes('成丹率 -5%')||t.includes('炉温持平')};})()`);
 report.push(`[v2.10 账房天气文案] ${weatherText && weatherText.hint && weatherText.rate && !weatherText.stale ? '✅ 天气提示与成丹率关联，无过时文案' : '❌ ' + JSON.stringify(weatherText)}`);
-// v2.10：正式图全部加载（final 命中，不回退 placeholder）
-const imgLoad = await evaluate(`(()=>{const imgs=[...document.images];return {total:imgs.length,broken:imgs.filter(i=>!i.complete||i.naturalWidth===0).map(i=>i.getAttribute('src')),fallback:imgs.filter(i=>(i.getAttribute('src')||'').includes('/placeholder/')).length};})()`);
-report.push(`[v2.10 正式图加载] ${imgLoad && imgLoad.total > 0 && imgLoad.broken.length === 0 && imgLoad.fallback === 0 ? '✅ ' + imgLoad.total + ' 张图来自 final，无占位回退' : '❌ ' + JSON.stringify(imgLoad)}`);
+// v2.10：正式图全部加载（final 命中，无破图）
+const imgLoad = await evaluate(`(()=>{const imgs=[...document.images];return {total:imgs.length,broken:imgs.filter(i=>!i.complete||i.naturalWidth===0).map(i=>i.getAttribute('src'))};})()`);
+report.push(`[v2.10 正式图加载] ${imgLoad && imgLoad.total > 0 && imgLoad.broken.length === 0  ? '✅ ' + imgLoad.total + ' 张图加载成功，无破图' : '❌ ' + JSON.stringify(imgLoad)}`);
 await clickText('进入炼丹台', false);
 await checkPage('16_alchemy_table');
 const logLines = await evaluate(`document.querySelectorAll('.alchemy-log-line').length`);
