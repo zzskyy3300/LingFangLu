@@ -15,7 +15,7 @@ await build({
       export { seedFrom } from './src/utils/rng.ts';
       export {
         freshState, HERBS, RECIPES, HEATS, FURNACES, getFurnace, INITIAL_INVENTORY, CONTRACTS_TEMPLATE, CONTRACT_RULES,
-        getHerb, HEAT_CONFIG, STAGES, RELIEF, SHIPMENT_METHODS, getMonthConfig, monthLabel, getStage, getEvent,
+        getHerb, HEAT_CONFIG, STAGES, RELIEF, SHIPMENT_METHODS, getMonthConfig, monthLabel, ganzhiOf, getStage, getEvent,
         BALANCE, ODD_RECIPES, SEASONAL_EVENTS, OFFICES, CLIENTS, overflowRateFor, actionsForStage, feeMulForStage,
         weatherOf, MONTHS, basePriceFor, getEnding
       } from './src/engine/data.ts';
@@ -255,7 +255,8 @@ console.log('\n10) 词条冲突与图鉴');
 }
 
 console.log('\n11) 月份中文化');
-ok(E.monthLabel(1) === '第一月' && E.monthLabel(11) === '十一月' && E.monthLabel(21) === '二十一月', '月份中文标签正确');
+ok(E.monthLabel(1) === '玉京历甲子年 · 一月' && E.monthLabel(11) === '玉京历甲子年 · 十一月'
+  && E.monthLabel(21) === '玉京历乙丑年 · 九月', '月份纪年标签正确（甲子年·一月 / 乙丑年·九月）');
 ok(E.getMonthConfig(13).month === E.getMonthConfig(1).month, '12 条天时按月取模循环复用');
 
 console.log('\n12) 三档火候品质分布（每档 400 炉）');
@@ -330,7 +331,7 @@ console.log('\n13) 成丹率新口径与连败必成（V42-32）');
 }
 
 console.log('\n14) 初始状态');
-ok(initial.version === '2.52', '初始存档版本为 2.52');
+ok(initial.version === '2.53', '初始存档版本为 2.53');
 ok(initial.resources.clean === 100 && Object.keys(initial.inventory).length === 12, '初始香火 100，12 味药材库存');
 ok(JSON.stringify(initial.brew) === '{"inputs":[],"heat":"medium","furnaceTier":1}',
   'brew 初始状态正确（v2.42：含 furnaceTier）');
@@ -1058,7 +1059,7 @@ console.log('\n24) v2.7 功德堂消业');
       'v2.7：migrate 补 absolveUsed 时未清空业障');
     const init = read('src/data/initialState.json');
     ok(init.absolveUsed === 0, 'v2.7：新档自带 absolveUsed = 0');
-    ok(migrateSeg.includes("next.version = '2.52'"), 'v2.25：migrate 将旧档版本号升级为 2.52');
+    ok(migrateSeg.includes("next.version = '2.53'"), 'v2.25：migrate 将旧档版本号升级为 2.53');
   }
 
   // 10) 消业降警戒：走 meritVirtue 规则
@@ -1522,10 +1523,10 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     // CR-07：版本号四处同步
     const srcState = readFileSync('src/engine/state.ts', 'utf8');
     const migrateSeg2 = srcState.slice(srcState.indexOf('function migrate('), srcState.indexOf('export function loadGame()'));
-    ok(read('version.json').version === '2.52', 'v2.25：version.json 为 2.52');
-    ok(read('package.json').version === '2.52', 'v2.25：package.json 为 2.52');
-    ok(initial.version === '2.52', 'v2.25：initialState.json 为 2.52');
-    ok(migrateSeg2.includes("next.version = '2.52'"), 'v2.25：migrate 升级版本号为 2.52');
+    ok(read('version.json').version === '2.53', 'v2.25：version.json 为 2.53');
+    ok(read('package.json').version === '2.53', 'v2.25：package.json 为 2.53');
+    ok(initial.version === '2.53', 'v2.25：initialState.json 为 2.53');
+    ok(migrateSeg2.includes("next.version = '2.53'"), 'v2.25：migrate 升级版本号为 2.53');
   }
 
   // ========== v2.20：死事件激活 / 条件修正 / 频率 / 设置页按钮 ==========
@@ -1623,7 +1624,7 @@ console.log('\n25) v2.8 弟子解聘 / 访客灰显 / 任务文案');
     ok(stateSrc.includes('savedAt: saveTimeStamp()') && stateSrc.includes('saveMonth: state.month'),
       'v2.21 CR-04：写盘时记录真实时间与游戏内月/日');
     const slotSrc = readFileSync('src/data/initialState.json', 'utf8');
-    ok(JSON.parse(slotSrc).version === '2.52', 'v2.25：初始存档版本 2.52');
+    ok(JSON.parse(slotSrc).version === '2.53', 'v2.25：初始存档版本 2.53');
 
     // CR-05：静修逐日推进与遇挂起即停
     const s = E.freshState(); s.phase = 'playing'; s.day = 5; s.resources.tainted = 0;
@@ -2253,10 +2254,10 @@ console.log('\n12) v2.28 视觉语法');
   const missingImgs = newImgs.filter(n => !existsSync(join('public/assets/final', n)));
   ok(missingImgs.length === 0, `v2.28：14 张新图 final 齐全（缺 ${missingImgs.join(',') || '无'}）`);
 
-  ok(readFileSync('version.json', 'utf8').includes('2.52')
-    && readFileSync('package.json', 'utf8').includes('2.52')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.52')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.52'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.53')
+    && readFileSync('package.json', 'utf8').includes('2.53')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.53')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.53'"),
     'v2.28：版本号四处同步');
 }
 
@@ -2313,10 +2314,10 @@ console.log('\n13) v2.29 资源接线');
   ok(/hub:\s*'lingfang'/.test(readFileSync('src/App.tsx', 'utf8')), 'v2.29：玄圃玉主页改用全景场景');
   ok(sceneSrc2.includes("data-pano"), 'v2.29：SceneBackdrop 已标记全景图（用于构图与压暗）');
 
-  ok(readFileSync('version.json', 'utf8').includes('2.52')
-    && readFileSync('package.json', 'utf8').includes('2.52')
-    && readFileSync('src/data/initialState.json', 'utf8').includes('2.52')
-    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.52'"),
+  ok(readFileSync('version.json', 'utf8').includes('2.53')
+    && readFileSync('package.json', 'utf8').includes('2.53')
+    && readFileSync('src/data/initialState.json', 'utf8').includes('2.53')
+    && readFileSync('src/engine/state.ts', 'utf8').includes("next.version = '2.53'"),
     'v2.29：版本号四处同步');
 }
 
@@ -2936,12 +2937,22 @@ console.log('\n34) v2.33 十二项整改');
   const readSrc = f => readFileSync(f, 'utf8');
 
   // ---- V33-02：monthLabel 边界 ----
-  ok(E.monthLabel(1) === '第一月' && E.monthLabel(9) === '第九月'
-    && E.monthLabel(10) === '第十月' && E.monthLabel(11) === '十一月'
-    && E.monthLabel(12) === '十二月' && E.monthLabel(19) === '十九月'
-    && E.monthLabel(20) === '二十月' && E.monthLabel(21) === '二十一月'
-    && E.monthLabel(99) === '九十九月' && E.monthLabel(100) === '第100月',
-    'V33-02：月份中文标签边界全对（第十月 / 十一月 / 二十月）');
+  ok(E.monthLabel(1) === '玉京历甲子年 · 一月' && E.monthLabel(9) === '玉京历甲子年 · 九月'
+    && E.monthLabel(10) === '玉京历甲子年 · 十月' && E.monthLabel(11) === '玉京历甲子年 · 十一月'
+    && E.monthLabel(12) === '玉京历甲子年 · 十二月' && E.monthLabel(13) === '玉京历乙丑年 · 一月'
+    && E.monthLabel(19) === '玉京历乙丑年 · 七月' && E.monthLabel(20) === '玉京历乙丑年 · 八月'
+    && E.monthLabel(21) === '玉京历乙丑年 · 九月' && E.monthLabel(100) === '玉京历壬申年 · 四月',
+    'V53-01：纪年边界全对（甲子年一月 / 乙丑年跨年 / 壬申年四月）');
+
+  // ---- v2.53 V53-01：六十甲子纪年 ----
+  ok(E.ganzhiOf(1) === '甲子' && E.ganzhiOf(13) === '乙丑' && E.ganzhiOf(709) === '癸亥'
+    && E.ganzhiOf(721) === '甲子', 'V53-01：干支第 60 年癸亥、第 61 年回甲子（入参为月号）');
+  ok(E.monthLabel(720) === '玉京历癸亥年 · 十二月'
+    && E.monthLabel(721) === '玉京历甲子年 · 一月'
+    && E.monthLabel(732) === '玉京历甲子年 · 十二月'
+    && E.monthLabel(733) === '玉京历乙丑年 · 一月', 'V53-01：满一甲子回到甲子，年号连续不重复');
+  ok(!/第十三月|第十四月|第一月|第二月/.test(E.monthLabel(13) + E.monthLabel(14) + E.monthLabel(1)),
+    'V53-01：全量无裸月号残留');
 
   // ---- V33-02：6 处硬编码已清 ----
   const hardMonth = [
@@ -4250,9 +4261,9 @@ console.log('\n50) v2.43 V43-06~19 补充条目');
   }
 
   // 16：版本号不变，旧冲突断言已反向改写
-  ok(read('version.json').version === '2.52'
+  ok(read('version.json').version === '2.53'
     && readFileSync('scripts/selfcheck.mjs', 'utf8').includes('V39-06：残丹不再被图鉴过滤'),
-    'V47：版本号升为 2.52，V37-07/V39-06 旧断言已反向改写');
+    'V47：版本号升为 2.53，V37-07/V39-06 旧断言已反向改写');
 }
 
 console.log('\n51) v2.44 V44-01~06 条目');
@@ -4590,10 +4601,10 @@ console.log('\n53) v2.45 V44-12 / V44-13 条目');
     'V45-12：加密类型保持 1/2/3 不变');
   ok(ap.includes('这是结局存档，只读；退出时会自动存为新的进度') && ts.includes('阶段 {s.stage}'),
     'V45-12：读档确认提示与结局行阶段字段');
-  ok(read('version.json').version === '2.52' && read('package.json').version === '2.52'
-    && read('src/data/initialState.json').version === '2.52'
-    && txt('src/engine/state.ts').includes("next.version = '2.52'"),
-  'V46-02：四处版本号一致为 2.52');
+  ok(read('version.json').version === '2.53' && read('package.json').version === '2.53'
+    && read('src/data/initialState.json').version === '2.53'
+    && txt('src/engine/state.ts').includes("next.version = '2.53'"),
+  'V46-02：四处版本号一致为 2.53');
 }
 
 console.log('\n54) v2.46 V46-01 打包体积治理');
@@ -4787,10 +4798,10 @@ console.log('\n55) v2.47 V47-01~08');
   }
 
   // ---- V47-03 版本 ----
-  ok(read('version.json').version === '2.52' && read('package.json').version === '2.52'
-    && read('src/data/initialState.json').version === '2.52'
-    && txt('src/engine/state.ts').includes("next.version = '2.52'"),
-    'V47-03：四处版本号一致为 2.52');
+  ok(read('version.json').version === '2.53' && read('package.json').version === '2.53'
+    && read('src/data/initialState.json').version === '2.53'
+    && txt('src/engine/state.ts').includes("next.version = '2.53'"),
+    'V47-03：四处版本号一致为 2.53');
 }
 
 // ===== v2.49 V48-01~04：账期标题 / 弹窗图位统一 =====

@@ -224,24 +224,25 @@ export function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-const CN_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+// v2.53 V53-01：六十甲子纪年。甲子为第 0 年，年序 = floor((月号-1)/12)。
+const GANZHI_STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
+const GANZHI_BRANCHES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+const CN_MONTHS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+
+/** 六十甲子岁次：月号 n（从 1 起）所在年的干支，六十年一周而复始 */
+export function ganzhiOf(n: number): string {
+  const y = Math.floor((n - 1) / 12);
+  return GANZHI_STEMS[y % 10] + GANZHI_BRANCHES[y % 12];
+}
+
 /**
- * v2.33 V33-02：月份中文化，边界修正。
- * 1–9   → 第一月 … 第九月
- * 10    → 第十月
- * 11–19 → 十一月 … 十九月（中文习惯不冠"第"）
- * 20–99 → 二十月、二十一月 … 九十九月
- * 越界  → 回退 `第${n}月`
+ * v2.53 V53-01：完整纪年文案「玉京历甲子年 · 一月」。
+ * 保留旧函数名以收敛全站调用；只出干支，不写具体年数。
  */
 export function monthLabel(n: number): string {
-  if (!Number.isFinite(n) || n < 1) return `第${n}月`;
-  if (n <= 10) return `第${n === 10 ? '十' : CN_DIGITS[n]}月`;
-  if (n < 20) return `十${CN_DIGITS[n - 10]}月`;
-  // v2.33 V33-02：三位及以上（如 100）超出中文月份表达范围 → 回退数字
-  if (n > 99) return `第${n}月`;
-  const tens = Math.floor(n / 10);
-  const ones = n % 10;
-  return `${CN_DIGITS[tens]}十${ones ? CN_DIGITS[ones] : ''}月`;
+  if (!Number.isFinite(n) || n < 1) return `第${n}月`; // 非法值回退（正常游戏不触发）
+  const monthIdx = (n - 1) % 12;                       // 岁内月 0~11
+  return `玉京历${ganzhiOf(n)}年 · ${CN_MONTHS[monthIdx]}月`;
 }
 
 /** 证据中文化，严禁裸 E01/E02/E03 出现在 UI */
