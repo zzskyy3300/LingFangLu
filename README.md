@@ -6,13 +6,13 @@
 
 一个单机运行的修仙「灵坊」经营模拟：接榜文、布阵开炉、炼丹出货、驿站履约、功德转换，月末结算考评，走向四种结局。
 
-- **当前版本**：`v2.52` 预览版（`LingFang_PRV_v2.52.exe`）
+- **当前版本**：`v2.53` 预览版（`LingFang_PRV_v2.53.exe`）
 - **技术栈**：Vite + React 18 + TypeScript + Electron 33
 - **运行形态**：纯本地单机，无服务端、无账号、无联网上报
 
 ## 下载与运行
 
-GitHub 页面的 Releases 里下载 **`LingFang_PRV_v2.52.zip`**，解压后双击 `LingFang_PRV_v2.52.exe` 即可。
+GitHub 页面的 Releases 里下载 **`LingFang_PRV_v2.53.zip`**，解压后双击 `LingFang_PRV_v2.53.exe` 即可。
 
 > **必须解压整个目录再运行，不要只把 exe 单独拷出来。**
 > 同目录的 `ffmpeg.dll`、`locales/`、`resources/` 等都是运行时必需文件，缺了会启动失败。
@@ -20,7 +20,7 @@ GitHub 页面的 Releases 里下载 **`LingFang_PRV_v2.52.zip`**，解压后双�
 
 ## 快速开始
 
-标题页 →「新开一局」→ 序幕 → 账房。有存档时标题页会显示「继续上次进度（槽位 N · 第 X 月 · 第 Y 幕）」以及「读档」「结局快照」。
+标题页 →「新开一局」→ 序幕 → 账房。有存档时标题页会显示「继续上次进度（槽位 N · 玉京历甲子年 · 一月 · 第 Y 幕）」以及「读档」「结局快照」。
 
 ```bash
 npm install
@@ -45,7 +45,7 @@ npm run electron   # Electron 桌面窗口（读 dev 服务）
 
 ```bash
 npm run build                              # tsc --noEmit + vite build → dist/
-node scripts/package-portable.mjs --preview # 预览版 → release/LingFang_PRV_v2.52/
+node scripts/package-portable.mjs --preview # 预览版 → release/LingFang_PRV_v2.53/
 ```
 
 版本号以 `version.json` 为唯一源，发版时四处必须同步：
@@ -55,7 +55,7 @@ node scripts/package-portable.mjs --preview # 预览版 → release/LingFang_PRV
 3. `src/data/initialState.json`
 4. `src/engine/state.ts` 中 `migrate()` 的 `next.version`
 
-此外 `scripts/selfcheck.mjs`、`scripts/e2e.cjs`、`scripts/ui-audit.mjs` 里写死的版本断言也要同步。v2.52 门禁基线：selfcheck 1161 PASS / e2e 158 PASS / asset-audit 315 在用 · 0 零引用。
+此外 `scripts/selfcheck.mjs`、`scripts/e2e.cjs`、`scripts/ui-audit.mjs` 里写死的版本断言也要同步。v2.53 门禁基线：selfcheck 1164 PASS / e2e 158 PASS / asset-audit 315 在用 · 0 零引用。
 
 ## 玩法要点
 
